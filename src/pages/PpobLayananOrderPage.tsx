@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -167,6 +167,8 @@ export default function PpobLayananOrderPage() {
   /* ---------- kirim pesanan ---------- */
   const [memesan, setMemesan] = useState(false);
   const [hasil, setHasil] = useState<Hasil | null>(null);
+  /** Kartu konfirmasi pesanan — digulir ke tengah layar begitu muncul (lihat efek di bawah). */
+  const hasilRef = useRef<HTMLElement | null>(null);
   const [cek, setCek] = useState(false);
   const [tersalin, setTersalin] = useState(false);
 
@@ -226,6 +228,15 @@ export default function PpobLayananOrderPage() {
       });
     }
   };
+
+  /* Kartu konfirmasi pesanan dipindah ke tengah layar begitu muncul. Di mobile bar
+   * pembayaran menempel DI ATAS bottom navbar melayang, jadi kartu tidak boleh berhenti
+   * di belakang keduanya — dengan begini konfirmasi selalu terbaca tanpa ditutup navbar. */
+  useEffect(() => {
+    if (!hasil) return;
+    const t = window.setTimeout(() => hasilRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }), 80);
+    return () => window.clearTimeout(t);
+  }, [hasil]);
 
   /* Selama kartu hasil berstatus menunggu, status ditarik ulang otomatis: 30 detik
    * setelah order lalu tiap 60 detik (maks. 5 kali). Server juga memeriksa berkala tiap
@@ -298,7 +309,7 @@ export default function PpobLayananOrderPage() {
   const Ikon = IKON_LAYANAN[ikonLayanan(`${grup?.kategori || ''} ${grup?.layanan || ''} ${(grup?.labels || []).join(' ')}`)];
 
   return (
-    <div className="min-h-screen bg-[#F4F6FB] pb-[132px] dark:bg-slate-950">
+    <div className="min-h-screen bg-[#F4F6FB] pb-[240px] dark:bg-slate-950 lg:pb-[132px]">
       <Seo
         title={grup ? `Order ${grup.layanan}` : 'Order Layanan PPOB'}
         description={
@@ -587,8 +598,10 @@ export default function PpobLayananOrderPage() {
             {/* ============ HASIL PESANAN ============ */}
             {hasil && (
               <section
+                ref={hasilRef}
                 data-hasil={hasil.nada}
-                className={`mt-3 rounded-[20px] border p-4 shadow-[0_8px_24px_-18px_rgba(15,23,42,0.4)] md:p-5 ${
+                data-konfirmasi-pesanan="true"
+                className={`mt-3 scroll-mt-24 rounded-[20px] border p-4 shadow-[0_8px_24px_-18px_rgba(15,23,42,0.4)] md:p-5 ${
                   hasil.nada === 'gagal'
                     ? 'border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/40'
                     : hasil.nada === 'sukses'
@@ -715,9 +728,15 @@ export default function PpobLayananOrderPage() {
         )}
       </div>
 
-      {/* ============ BAR BAYAR (sticky) ============ */}
+      {/* ============ BAR BAYAR (sticky) ============
+          Mobile/tablet: bottom navbar melayang (fixed bottom-5, tinggi ~52px, z-30) menutup
+          bar ini bila menempel di bottom-0, jadi bar diangkat ke bottom-[72px] — tepat di
+          ATAS navbar — dan baru turun ke bottom-0 di lg (navbar disembunyikan di lg). */}
       {grup && !memuatKelompok && (
-        <div className="fixed inset-x-0 bottom-0 z-20 mx-auto w-full max-w-md px-4 pb-4 md:max-w-3xl lg:max-w-5xl lg:px-6">
+        <div
+          data-bar-bayar="true"
+          className="fixed inset-x-0 bottom-[72px] z-20 mx-auto w-full max-w-md px-4 pb-4 md:max-w-3xl lg:bottom-0 lg:max-w-5xl lg:px-6"
+        >
           <div className="rounded-2xl bg-white/95 p-3 shadow-[0_-6px_24px_-12px_rgba(15,23,42,0.45)] backdrop-blur dark:bg-slate-900/95">
             {kurangSaldo && (
               <p className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">

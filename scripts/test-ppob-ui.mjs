@@ -9,7 +9,8 @@
 //    operator, grid produk 2 kolom (badge available/unavailable, unavailable tidak bisa diklik,
 //    terpilih = border biru tebal + latar biru muda), skeleton loading, tombol "Beli Sekarang"
 //    sticky di bawah (bukan navbar);
-//  • TANPA bottom navigation bar & TANPA tombol scan QR melayang; padding bawah ±100px;
+//  • TANPA bottom navigation bar sendiri & TANPA tombol scan QR melayang; kartu sticky
+//    diangkat DI ATAS bottom navbar global pada mobile (bottom-[72px], lg:bottom-0);
 //  • menu PPOB terdaftar di side menu user (setelah Topup Game) & admin, rute /ppob +
 //    /ppob/pulsa-reguler dilindungi login; halaman profil tetap mempertahankan fitur lama.
 //
@@ -187,7 +188,7 @@ assert.match(beranda, /user\?\.balance/, 'saldo dari data user (siap disambung A
 const pulsa = read('src/pages/PpobPulsaRegulerPage.tsx');
 assert.ok(!pulsa.includes('BottomNavbar'), 'TANPA bottom navigation bar');
 assert.ok(!/QrCode|QrScan/.test(pulsa), 'TANPA tombol scan QR');
-assert.match(pulsa, /pb-\[120px\]/, 'padding bawah ±100px (ruang tombol sticky)');
+assert.match(pulsa, /pb-\[228px\][\s\S]{0,60}lg:pb-\[120px\]/, 'padding bawah mobile lega (kartu sticky berada DI ATAS bottom navbar), desktop tetap ±120px');
 assert.ok(!pulsa.includes('<header'), 'halaman pulsa tidak lagi merender header sendiri');
 assert.match(kepala, /setInterval\(\(\) => setJam\(new Date\(\)\), 1000\)/, 'jam real-time update tiap detik (di header)');
 assert.match(kepala, /formatJamPpob\(jam\)/, 'format jam HH:mm:ss AM/PM (di header)');
@@ -208,7 +209,9 @@ assert.match(pulsa, /disabled=\{!p\.tersedia\}/, 'produk habis tidak bisa diklik
 assert.match(pulsa, /border-\[3px\] border-\[#3B82F6\] bg-\[#EFF6FF\]/, 'produk terpilih: border biru tebal + latar biru sangat muda');
 assert.match(pulsa, /hargaPulsa\(p\.harga\)/, 'harga jual format "Rp 2.025,-"');
 assert.match(pulsa, /function SkeletonProduk/, 'state loading berupa skeleton daftar produk');
-assert.match(pulsa, /fixed inset-x-0 bottom-0 z-20/, 'tombol Beli Sekarang sticky di bawah (bukan navbar)');
+assert.match(pulsa, /data-bar-beli="true"/, 'kartu konfirmasi/beli sticky punya penanda');
+assert.match(pulsa, /fixed inset-x-0 bottom-\[72px\] z-20[\s\S]{0,140}lg:bottom-0/, 'kartu Beli Sekarang sticky DI ATAS bottom navbar mobile (bottom-[72px] = bottom-5 + tinggi pill 52px) dan kembali bottom-0 di desktop');
+assert.match(read('src/components/BottomNavbar.tsx'), /fixed bottom-5 left-1\/2 z-30 -translate-x-1\/2 lg:hidden/, 'bottom navbar global: melayang bottom-5 (20px) + pill 52px = ujung atas 72px, z-30, hanya di bawah lg');
 assert.match(pulsa, /Beli Sekarang/, 'label tombol beli');
 assert.match(pulsa, /\{terpilih \?/, 'tombol beli baru muncul setelah produk dipilih');
 assert.match(pulsa, /saldo < terpilih\.harga/, 'saldo user dibandingkan dengan harga sebelum beli');
@@ -349,4 +352,4 @@ for (const t of ['Pulsa Reguler', 'Nomor Tujuan', '08xx', 'Pilih Layanan', 'Masu
   assert.ok(htmlPulsa.includes(t), `halaman pulsa merender "${t}"`);
 assert.ok(!htmlPulsa.includes('Beli Sekarang'), 'tombol Beli Sekarang belum muncul sebelum produk dipilih');
 
-console.log('PASS PPOB: menu + rute /ppob, /ppob/pulsa-reguler & /ppob/layanan, data mock teruji (deteksi operator, produk, format Rupiah, jam, sapaan); header biru PPOB menjadi HEADER UTAMA situs di rute PPOB (ikon header lama pindah, sticky, responsif mobile+desktop), Beranda PPOB (saldo+point, marquee, card Menu 3/8 kolom yang diperbesar, kartu promo geser dari setelan admin, News Updates tanpa "View All" + modal isi admin, Exchange dihapus, Transfer/Top up ke layanan e-money) dan Pulsa Reguler (jam real-time di header, deteksi operator, grid 2/3 kolom available/unavailable, skeleton, tombol Beli sticky) tanpa bottom navbar/scan QR; halaman profil tanpa menu Referral & Tukar Poin.');
+console.log('PASS PPOB: menu + rute /ppob, /ppob/pulsa-reguler & /ppob/layanan, data mock teruji (deteksi operator, produk, format Rupiah, jam, sapaan); header biru PPOB menjadi HEADER UTAMA situs di rute PPOB (ikon header lama pindah, sticky, responsif mobile+desktop), Beranda PPOB (saldo+point, marquee, card Menu 3/8 kolom yang diperbesar, kartu promo geser dari setelan admin, News Updates tanpa "View All" + modal isi admin, Exchange dihapus, Transfer/Top up ke layanan e-money) dan Pulsa Reguler (jam real-time di header, deteksi operator, grid 2/3 kolom available/unavailable, skeleton, tombol Beli sticky DI ATAS bottom navbar mobile sehingga tidak tertutup) tanpa bottom navbar sendiri/scan QR; halaman profil tanpa menu Referral & Tukar Poin.');

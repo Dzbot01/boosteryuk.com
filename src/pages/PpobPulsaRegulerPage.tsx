@@ -94,7 +94,7 @@ export default function PpobPulsaRegulerPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F6FB] pb-[120px] dark:bg-slate-950">
+    <div className="min-h-screen bg-[#F4F6FB] pb-[228px] dark:bg-slate-950 lg:pb-[120px]">
       <Seo title="Pulsa Reguler" description={`Isi pulsa semua operator di ${namaApp} — Telkomsel, Indosat, XL, Tri, Smartfren. Deteksi operator otomatis, proses 24 jam.`} noindex />
 
 
@@ -230,9 +230,15 @@ export default function PpobPulsaRegulerPage() {
         </section>
       </div>
 
-      {/* ============ TOMBOL BELI (sticky, bukan navbar) ============ */}
+      {/* ============ TOMBOL BELI (sticky, bukan navbar) ============
+          Mobile/tablet: kartu konfirmasi ini diangkat ke bottom-[72px] supaya berada DI ATAS
+          bottom navbar melayang (fixed bottom-5, tinggi ~52px, z-30) dan tidak tertutupnya;
+          di lg navbar disembunyikan sehingga kartu kembali menempel di bottom-0. */}
       {terpilih ? (
-        <div className="fixed inset-x-0 bottom-0 z-20 mx-auto w-full max-w-md px-4 pb-4 md:max-w-3xl lg:max-w-5xl lg:px-6">
+        <div
+          data-bar-beli="true"
+          className="fixed inset-x-0 bottom-[72px] z-20 mx-auto w-full max-w-md px-4 pb-4 md:max-w-3xl lg:bottom-0 lg:max-w-5xl lg:px-6"
+        >
           <div className="rounded-2xl bg-white/95 p-3 shadow-[0_-6px_24px_-12px_rgba(15,23,42,0.45)] backdrop-blur dark:bg-slate-900/95">
             <div className="mb-2 flex items-center justify-between text-[12px]">
               <span className="truncate font-bold text-slate-600 dark:text-slate-300">

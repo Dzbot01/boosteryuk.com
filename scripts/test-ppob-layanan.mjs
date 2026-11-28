@@ -232,6 +232,32 @@ assert.match(teks(), /PPOB-26112812000011/, 'ref pesanan ditampilkan (dipakai ce
 assert.match(teks(), /Rp 1\.241\.500/, 'sisa saldo dari server ditampilkan');
 assert.match(teks(), /Riwayat pesanan/, 'ada jalan ke Riwayat Pesanan setelah order');
 
+/* ---------- kartu konfirmasi pesanan tidak tertutup bottom navbar (mobile) ---------- */
+// Bottom navbar global melayang hanya di bawah lg: bottom-5 (20px) + pill 52px = ujung atas
+// 72px dengan z-30. Kartu konfirmasi & bar bayar yang menempel di bottom-0 (z-20) pasti
+// tertutup, jadi keduanya dipindah ke ATAS navbar pada mobile.
+const navbarSrc = read('src/components/BottomNavbar.tsx');
+assert.match(navbarSrc, /fixed bottom-5 left-1\/2 z-30 -translate-x-1\/2 lg:hidden/, 'bottom navbar mobile: bottom-5 + z-30 + hanya di bawah lg');
+const orderSrc = read('src/pages/PpobLayananOrderPage.tsx');
+assert.match(orderSrc, /bottom-\[72px\] z-20[\s\S]{0,140}lg:bottom-0/, 'bar bayar diangkat ke 72px (= ujung atas navbar) di mobile, kembali bottom-0 di lg');
+assert.match(orderSrc, /pb-\[240px\][\s\S]{0,60}lg:pb-\[132px\]/, 'padding bawah halaman mobile lega untuk bar bayar + navbar, desktop tetap 132px');
+assert.match(orderSrc, /hasilRef\.current\?\.scrollIntoView\?\.\(\{ behavior: 'smooth', block: 'center' \}\)/, 'kartu konfirmasi digulir ke tengah layar saat muncul, tidak berhenti di belakang navbar');
+
+const barBayar = dom.window.document.querySelector('[data-bar-bayar="true"]');
+assert.ok(barBayar, 'bar bayar sticky dirender');
+assert.match(barBayar.className, /bottom-\[72px\]/, 'bar bayar berada DI ATAS bottom navbar pada tampilan mobile');
+assert.match(barBayar.className, /lg:bottom-0/, 'pada desktop (navbar disembunyikan) bar bayar kembali menempel di bawah');
+const kartuKonfirmasi = dom.window.document.querySelector('[data-konfirmasi-pesanan="true"]');
+assert.ok(kartuKonfirmasi, 'kartu konfirmasi pesanan dirender setelah order');
+assert.match(kartuKonfirmasi.className, /scroll-mt-24/, 'kartu konfirmasi punya scroll-margin agar tidak menempel di balik bar saat digulir');
+const akarHalaman = dom.window.document.querySelector('#root > div');
+assert.match(akarHalaman.className, /pb-\[240px\]/, 'ruang bawah halaman cukup: kartu konfirmasi tidak berhenti di belakang bar + navbar');
+assert.match(akarHalaman.className, /lg:pb-\[132px\]/, 'desktop tetap memakai padding lama');
+assert.ok(
+  !!(kartuKonfirmasi.compareDocumentPosition(barBayar) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING),
+  'kartu konfirmasi terletak SEBELUM bar sticky (dan sebelum bottom navbar global) pada urutan dokumen',
+);
+
 // Cek status menarik jawaban webhook/provider.
 await act(async () => [...dom.window.document.querySelectorAll('button')].find((b) => /Cek status/.test(b.textContent || '')).click());
 assert.match(teks(), /Pesanan berhasil/, 'status sukses dari webhook mengubah tampilan hasil');
@@ -327,4 +353,4 @@ assert.deepEqual(
   'aksi cepat Transfer & Top up menuju layanan e-money',
 );
 
-console.log('PASS Layanan PPOB: endpoint list produk penuh difilter berbasis KATEGORI penyedia (AIS/TrueMove H/DTAC/OVO lolos, 30 label game asli ditolak), tampil sebagai card Menu di /ppob dan grid card di /ppob/layanan yang menavigasi ke HALAMAN ORDER khusus per layanan/kategori (form tujuan sesuai jenis layanan, produk asli penyedia + markup, validasi, kirim transaksi, ref/status/serial, cek status, galat jujur tanpa data dummy).');
+console.log('PASS Layanan PPOB: endpoint list produk penuh difilter berbasis KATEGORI penyedia (AIS/TrueMove H/DTAC/OVO lolos, 30 label game asli ditolak), tampil sebagai card Menu di /ppob dan grid card di /ppob/layanan yang menavigasi ke HALAMAN ORDER khusus per layanan/kategori (form tujuan sesuai jenis layanan, produk asli penyedia + markup, validasi, kirim transaksi, ref/status/serial, cek status, galat jujur tanpa data dummy); kartu konfirmasi pesanan & bar bayar dipindah ke atas bottom navbar mobile (bottom-[72px], padding bawah 240px, auto-scroll ke tengah) sehingga tidak lagi tertutup navbar.');
