@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Maximize, Menu as MenuIcon, Pause, Play, Ratio, Scan } from 'lucide-react';
+import { Maximize, Menu as MenuIcon, Music2, Pause, Play, Ratio, Scan } from 'lucide-react';
 import { previewFilter, projectEnd, useEditor } from './store';
+import type { Clip, MediaAsset } from './types';
 
 /** play()/pause() defensif: beberapa lingkungan (jsdom/SSR) tidak mengembalikan Promise. */
 function safePlay(el: HTMLVideoElement | HTMLAudioElement) {
@@ -60,6 +61,7 @@ export default function Player() {
 
   const previewAssetId = useEditor((st) => st.previewAssetId);
   const assets = useEditor((st) => st.assets);
+  const trackMuted = useEditor((st) => st.trackMuted);
   const clip = useMemo(() => clips.find((c) => c.track === 'video' && playhead >= c.start && playhead <= c.start + c.duration) || null, [clips, playhead]);
   const clipAsset = useMemo(() => (clip?.assetId ? assets.find((a) => a.id === clip.assetId) || null : null), [clip, assets]);
   // Media terakhir yang di-import → preview Player otomatis menyesuaikan meski playhead di luar clip.
@@ -67,6 +69,60 @@ export default function Player() {
   const asset = clipAsset || previewAsset;
   // Total = ujung project; saat proyek kosong pakai durasi media preview.
   const end = useMemo(() => projectEnd(clips) || previewAsset?.duration || 0, [clips, previewAsset]);
+
+  /* ---------- Audio timeline: media atas (gambar/video) + audio bawah jalan BARENG ---------- */
+  const audioTracks = useMemo(
+    () =>
+      clips
+        .filter((c) => c.track === 'audio' && c.assetId)
+        .map((c) => ({ clip: c, asset: assets.find((a) => a.id === c.assetId) || null }))
+        .filter((x): x is { clip: Clip; asset: MediaAsset } => !!x.asset && x.asset.kind === 'audio' && !!x.asset.url),
+    [clips, assets],
+  );
+  const audioRefs = useRef(new Map<string, HTMLAudioElement>());
+  const audioAktif = useMemo(
+    () => audioTracks.filter(({ clip: c }) => playhead >= c.start && playhead <= c.start + c.duration).length,
+    [audioTracks, playhead],
+  );
+
+  // Satu efek untuk SEMUA clip audio: yang berada di bawah playhead ikut diputar
+  // bersama media preview (bukan hanya media di track atas), yang di luar di-pause,
+  // dan posisinya selalu mengikuti playhead (drift > 0.3 dtk dikoreksi saat play,
+  // > 0.05 dtk saat pause/scrub supaya preview audio akurat).
+  useEffect(() => {
+    const vol = Math.max(0, Math.min(1, volume / 100));
+    for (const { clip: c, asset: a } of audioTracks) {
+      const el = audioRefs.current.get(c.id);
+      if (!el) continue;
+      if (!el.src || el.src !== a.url) {
+        try { el.src = a.url; } catch { /* abaikan */ }
+      }
+      const aktif = playhead >= c.start && playhead <= c.start + c.duration;
+      const want = Math.max(0, (c.inPoint || 0) + (playhead - c.start));
+      try {
+        el.volume = vol;
+        el.muted = !!trackMuted.audio || vol === 0;
+        el.playbackRate = speed;
+      } catch { /* abaikan */ }
+      if (aktif && playing) {
+        if (el.readyState >= 1 && Math.abs(el.currentTime - want) > 0.3) {
+          try { el.currentTime = want; } catch { /* abaikan */ }
+        }
+        if (el.paused) safePlay(el);
+      } else {
+        if (!el.paused) safeStop(el);
+        if (el.readyState >= 1 && Math.abs(el.currentTime - want) > 0.05) {
+          try { el.currentTime = want; } catch { /* abaikan */ }
+        }
+      }
+    }
+  }, [audioTracks, playhead, playing, volume, speed, trackMuted.audio]);
+
+  // Melepas elemen audio clip yang sudah dihapus dari timeline.
+  useEffect(() => {
+    const hidup = new Set(audioTracks.map(({ clip: c }) => c.id));
+    for (const id of [...audioRefs.current.keys()]) if (!hidup.has(id)) audioRefs.current.delete(id);
+  }, [audioTracks]);
 
   // Preview mengikuti POSISI playhead walau sedang pause (scrub/klik clip/geser
   // ruler): elemen video di-seek ke waktu clip di bawah playhead, bukan tetap di
@@ -94,11 +150,14 @@ export default function Player() {
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    v.volume = volume / 100;
+    // Track video di-mute dari gutter timeline => suara media atas ikut mati, tetapi
+    // clip audio di track bawah TETAP berbunyi (keduanya dikendalikan terpisah).
+    v.volume = Math.max(0, Math.min(1, volume / 100));
+    v.muted = !!trackMuted.video;
     v.playbackRate = speed;
     if (playing) safePlay(v);
     else safeStop(v);
-  }, [playing, volume, speed, asset]);
+  }, [playing, volume, speed, asset, trackMuted.video]);
 
   const filter = previewFilter({ adjust, filterCss, filterStrength });
   // 100% = ukuran asli 1:1 (tanpa upscale/downscale => resolusi & ketajaman utuh).
@@ -152,6 +211,23 @@ export default function Player() {
         </div>
       </div>
 
+      {/* Elemen audio timeline: tidak terlihat, tetapi DIPUTAR bersama media preview.
+          Satu elemen per clip audio sehingga beberapa musik/voiceover bisa tumpang tindih. */}
+      {audioTracks.map(({ clip: c, asset: a }) => (
+        <audio
+          key={c.id}
+          data-audio-clip={c.id}
+          ref={(el) => {
+            if (el) audioRefs.current.set(c.id, el);
+            else audioRefs.current.delete(c.id);
+          }}
+          src={a.url}
+          preload="auto"
+          className="hidden"
+          aria-hidden
+        />
+      ))}
+
       {/* Scrub ruler + tooltip — digerakkan pointer (mouse & sentuh): tekan lalu geser,
           playhead ikut 1:1. touch-none supaya geser tidak ikut men-scroll halaman. */}
       <div
@@ -201,6 +277,17 @@ export default function Player() {
           <span style={{ color: C.text3 }}>|</span>
           <span style={{ color: C.text2 }}>{tc(end)}</span>
         </span>
+        {audioTracks.length > 0 ? (
+          <span
+            data-audio-aktif={audioAktif}
+            title={`${audioTracks.length} clip audio di timeline${audioAktif ? ` · ${audioAktif} berbunyi sekarang` : ''}`}
+            className="flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold"
+            style={{ background: C.raised, color: playing && audioAktif ? C.accent : C.text2 }}
+          >
+            <Music2 className="h-3 w-3" strokeWidth={2.2} />
+            <span className="hidden sm:inline">{audioAktif ? `${audioAktif}/${audioTracks.length}` : audioTracks.length}</span>
+          </span>
+        ) : null}
         <span className="hidden items-end gap-[2px] sm:flex" aria-hidden>
           {[6, 10, 8, 12, 7].map((h, i) => (
             <span key={i} className="w-[3px] rounded-sm" style={{ height: h, background: ['#22c55e', '#22c55e', '#eab308', '#f97316', '#ef4444'][i] }} />
