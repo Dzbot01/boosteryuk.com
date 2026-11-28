@@ -20,11 +20,17 @@ export const TRACKS: TrackDef[] = [
 
 /** Kolom gutter 60px untuk satu track (mute / lock / hide). */
 export function TrackGutter({ def, index }: { def: TrackDef; index: number }) {
-  const [muted, setMuted] = useState(false);
+  const [mutedLocal, setMutedLocal] = useState(false);
   const [locked, setLocked] = useState(false);
   const [hidden, setHidden] = useState(false);
   const video = def.track === 'video';
   const empty = def.track === 'empty';
+  // Mute track NYATA (video/audio) disimpan di store sehingga benar-benar mematikan suara
+  // track itu di Player dan saat export. Track kosong tetap visual saja (state lokal).
+  const trackMuted = useEditor((st) => st.trackMuted);
+  const toggleTrackMute = useEditor((st) => st.toggleTrackMute);
+  const trackNyata = def.track === 'empty' ? null : def.track;
+  const muted = trackNyata ? !!trackMuted[trackNyata] : mutedLocal;
   return (
     <div
       className="flex shrink-0 items-center justify-center gap-0.5 border-b"
@@ -35,7 +41,11 @@ export function TrackGutter({ def, index }: { def: TrackDef; index: number }) {
       </IconBtn>
       {!empty && (
         <>
-          <IconBtn label={muted ? 'Unmute' : 'Mute'} active={muted} onClick={() => setMuted((m) => !m)}>
+          <IconBtn
+            label={muted ? 'Unmute' : 'Mute'}
+            active={muted}
+            onClick={() => (trackNyata ? toggleTrackMute(trackNyata) : setMutedLocal((m) => !m))}
+          >
             <Music2 className="h-3 w-3" strokeWidth={2} />
           </IconBtn>
           <IconBtn label={locked ? 'Unlock' : 'Lock'} active={locked} onClick={() => setLocked((l) => !l)}>

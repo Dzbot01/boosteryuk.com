@@ -42,6 +42,9 @@ interface EditorState {
   setPlayheadDefault: (t: number) => void;
   playing: boolean;
   setPlaying: (p: boolean) => void;
+  /** Mute per track (gutter timeline): audio track mati tidak mematikan media atas. */
+  trackMuted: { video: boolean; audio: boolean };
+  toggleTrackMute: (track: 'video' | 'audio') => void;
   zoom: number;
   setZoom: (z: number) => void;
   snapping: boolean;
@@ -340,7 +343,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   resetProject: () => {
     historyStack.length = 0;
     redoStack.length = 0;
-    set({ assets: [], clips: [], selected: null, playhead: 0, playheadTouched: false, previewAssetId: '', title: 'This is a title', playing: false });
+    set({ assets: [], clips: [], selected: null, playhead: 0, playheadTouched: false, previewAssetId: '', title: 'This is a title', playing: false, trackMuted: { video: false, audio: false } });
   },
 
   playhead: 3.2,
@@ -349,6 +352,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   setPlayheadDefault: (t) => set((s) => (s.playheadTouched ? {} : { playhead: Math.max(0, t) })),
   playing: false,
   setPlaying: (p) => set({ playing: p }),
+  trackMuted: { video: false, audio: false },
+  toggleTrackMute: (track) => set((s) => ({ trackMuted: { ...s.trackMuted, [track]: !s.trackMuted[track] } })),
   zoom: 42,
   setZoom: (z) => set({ zoom: Math.min(160, Math.max(8, z)) }),
   snapping: true,

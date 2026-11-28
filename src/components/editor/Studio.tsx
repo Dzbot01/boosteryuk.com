@@ -9,8 +9,8 @@ import Inspector from './Inspector';
 import Timeline from './Timeline';
 import ExportModal from './ExportModal';
 import ShortcutModal from './ShortcutModal';
-import { RES_HEIGHT, exportPng, exportVideo } from './exporter';
-import type { ExportSettings } from './exporter';
+import { exportPng, exportVideo } from './exporter';
+import type { ExportProgress, ExportSettings, ExportSignal, ExportStyle } from './exporter';
 import { C } from './ui';
 
 /** Deteksi viewport sempit (< 1024px) → layout bottom-sheet. */
@@ -41,6 +41,9 @@ export default function Studio({ onOpenMenu }: { onOpenMenu?: () => void }) {
   const { leftW, setLeftW, rightW, setRightW, tlH, setTlH, sheet, setSheet, leftTab, setLeftTab } = useEditor();
   const narrow = useNarrow();
   const [busy, setBusy] = useState(false);
+  /** Progres ekspor (0-100%) + pembatalan dari modal. */
+  const [progress, setProgress] = useState<ExportProgress | null>(null);
+  const batalRef = useRef<ExportSignal>({ aborted: false });
   const [vh, setVh] = useState(0); // 0 = belum diukur (prerender/SSR)
   useEffect(() => {
     const onResize = () => setVh(window.innerHeight);
@@ -101,37 +104,45 @@ export default function Studio({ onOpenMenu }: { onOpenMenu?: () => void }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  /* ---------- Export nyata (canvas → PNG / .webm) ---------- */
+  /* ---------- Export nyata (canvas → PNG / video, media off-DOM + audio timeline) ---------- */
+  const batalkanExport = useCallback(() => {
+    batalRef.current.aborted = true;
+  }, []);
+
   const runExport = useCallback(async (settings: ExportSettings) => {
     setBusy(true);
+    batalRef.current = { aborted: false };
+    setProgress({ phase: 'menyiapkan', pct: 1, detik: 0, total: 0, pesan: 'Menyiapkan ekspor…' });
+    const s0 = useEditor.getState();
+    // Preview di-pause selama ekspor: perekaman memakai elemen media sendiri (off-DOM)
+    // sehingga decoder/CPU tidak dipakai dua kali dan hasil tidak berebut dengan preview.
+    const tadiPlaying = s0.playing;
+    if (tadiPlaying) s0.setPlaying(false);
     try {
-      const stage = document.querySelector<HTMLElement>('[data-player-stage]');
-      const videoEl = stage?.querySelector('video') || null;
-      const imageEl = stage?.querySelector('img') || null;
-      if (!videoEl && !imageEl) throw new Error('Tidak ada media di preview untuk diekspor');
       const s = useEditor.getState();
-      const h = RES_HEIGHT[settings.resolution] || 1080;
-      const srcW = videoEl?.videoWidth || imageEl?.naturalWidth || 16;
-      const srcH = videoEl?.videoHeight || imageEl?.naturalHeight || 9;
-      const w = Math.max(2, Math.round(h * (srcW / srcH || 16 / 9)));
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Canvas tidak tersedia di browser ini');
-      const args = {
-        ctx, w, h,
-        time: s.playhead,
-        assets: s.assets,
-        clips: s.clips,
-        videoEl,
-        imageEl,
-        style: { adjust: s.adjust, filterCss: s.filterCss, filterStrength: s.filterStrength, zoomPct: s.zoomPct, posX: s.posX, posY: s.posY, opacity: s.opacity },
+      if (!s.clips.length) throw new Error('Timeline masih kosong. Tambahkan media (gambar/video) atau audio terlebih dahulu.');
+      const rect = document.querySelector<HTMLElement>('[data-player-stage]')?.getBoundingClientRect();
+      const style: ExportStyle = {
+        adjust: s.adjust,
+        filterCss: s.filterCss,
+        filterStrength: s.filterStrength,
+        zoomPct: s.zoomPct,
+        posX: s.posX,
+        posY: s.posY,
+        opacity: s.opacity,
+        volume: s.volume,
+        speed: s.speed,
       };
-      if (videoEl) await exportVideo(args, settings);
-      else await exportPng(args, settings.filename);
+      const bahan = { assets: s.assets, clips: s.clips, style, stageW: rect?.width || 0, stageH: rect?.height || 0 };
+      if (settings.format === 'PNG') {
+        await exportPng({ ...bahan, time: s.playhead, filename: settings.filename, resolution: settings.resolution });
+        return;
+      }
+      await exportVideo({ ...bahan, settings, onProgress: setProgress, signal: batalRef.current });
     } finally {
       setBusy(false);
+      setProgress(null);
+      if (tadiPlaying) useEditor.getState().setPlaying(true);
     }
   }, []);
 
@@ -213,7 +224,7 @@ export default function Studio({ onOpenMenu }: { onOpenMenu?: () => void }) {
         </>
       )}
 
-      <ExportModal onExport={runExport} busy={busy} />
+      <ExportModal onExport={runExport} busy={busy} progress={progress} onCancel={batalkanExport} />
       <ShortcutModal />
     </div>
   );
