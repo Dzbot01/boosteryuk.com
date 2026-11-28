@@ -695,16 +695,19 @@ export default function PpobLayananOrderPage() {
               </section>
             )}
 
-            {/* ============ CATATAN KEAMANAN ============ */}
-            <section className="mt-3 rounded-[20px] bg-white p-4 dark:bg-slate-900 md:p-5">
+            {/* ============ CATATAN SYARAT & KETENTUAN ============ */}
+            <section data-catatan-sk="true" className="mt-3 rounded-[20px] bg-white p-4 dark:bg-slate-900 md:p-5">
               <p className="flex items-start gap-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#2563EB]" strokeWidth={2.2} />
                 <span>
-                  Pesanan dikirim ke penyedia resmi lewat server {namaApp}: harga dihitung ulang di server, saldo dipotong
-                  saat pesanan dibuat, dan pesanan yang DITOLAK PASTI oleh penyedia dibatalkan otomatis dengan saldo
-                  dikembalikan. Bila penyedia membalas HTTP error / tidak menjawab / saldonya sedang bermasalah, pesanan
-                  disimpan sebagai PENDING (bukan gagal) dan dipastikan lewat callback atau pemeriksaan berkala tiap 10
-                  menit. Status pesanan tampil di halaman Riwayat Pesanan.
+                  Order sama dengan mematuhi{' '}
+                  <Link
+                    to="/terms"
+                    className="font-bold text-[#2563EB] underline underline-offset-2 dark:text-blue-400"
+                  >
+                    syarat dan ketentuan
+                  </Link>{' '}
+                  yang berlaku.
                 </span>
               </p>
             </section>

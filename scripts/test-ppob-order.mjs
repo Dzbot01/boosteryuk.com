@@ -111,6 +111,16 @@ const app = read('src/App.tsx');
 assert.match(app, /<Route path="admin\/ppob-news" element=\{<ProtectedRoute adminOnly><AdminPpobNewsPage \/><\/ProtectedRoute>\} \/>/, 'rute admin News Update PPOB khusus admin');
 assert.match(app, /<Route path="ppob\/layanan\/:id" element=\{<ProtectedRoute><PpobLayananOrderPage \/><\/ProtectedRoute>\} \/>/, 'rute halaman order per layanan');
 
+// Catatan di bawah form order PPOB: kalimat panjang soal alur server/refund/PENDING
+// diganti pernyataan singkat bahwa order = menyetujui syarat & ketentuan (link /terms).
+const ppobOrder = read('src/pages/PpobLayananOrderPage.tsx');
+assert.match(ppobOrder, /Order sama dengan mematuhi/, 'catatan order PPOB memakai kalimat baru "Order sama dengan mematuhi ..."');
+assert.match(ppobOrder, /syarat dan ketentuan[\s\S]{0,120}yang berlaku\./, 'kalimat utuh: "... syarat dan ketentuan yang berlaku."');
+assert.match(ppobOrder, /to="\/terms"/, 'frasa "syarat dan ketentuan" menaut ke halaman Terms');
+assert.ok(!/Pesanan dikirim ke penyedia resmi lewat server/.test(ppobOrder), 'catatan lama (harga dihitung ulang di server, saldo dipotong, refund) dihapus');
+assert.ok(!/DITOLAK PASTI/.test(ppobOrder), 'istilah "DITOLAK PASTI" tidak lagi tampil di halaman order PPOB');
+assert.ok(!/disimpan sebagai PENDING \(bukan gagal\)/.test(ppobOrder), 'penjelasan PENDING/callback/10 menit tidak lagi ada di catatan bawah form');
+
 const sideMenu = read('src/components/SideMenu.tsx');
 assert.match(sideMenu, /id: 'ppob-news' as const, icon: Newspaper, label: 'News Update PPOB'[\s\S]{0,80}path: '\/admin\/ppob-news'/, 'menu Admin Panel "News Update PPOB" ada');
 
@@ -287,4 +297,4 @@ assert.ok(!dom.window.document.querySelector('[data-modal-berita="true"]'), 'mod
 /* ---------- saldo kurang: order top up/PPOB tidak bisa dipaksa ---------- */
 assert.match(teks(), /Saldo kurang|Rp 50\.000|IDR ••••••••••/, 'saldo user tampil di halaman PPOB');
 
-console.log('PASS Order Topup & PPOB: server menghitung harga+markup dari katalog penyedia, memotong saldo, menulis riwayat_pesanan (order_type topup/ppob) sehingga pesanan top up game & PPOB tampil di Riwayat Pesanan, membatalkan + mengembalikan saldo HANYA untuk penolakan pasti (HTTP error/timeout/gangguan penyedia = PENDING, diuji di test-tokovoucher-pending.mjs), webhook & cek status ikut menyinkron; News Update PPOB (card+modal) dan kartu promo geser diatur admin lewat halaman Admin Panel baru; halaman top up game masuk sitemap + prerender; Exchange dihapus, Transfer/Top up ke layanan e-money, Referral & Tukar Poin hilang dari profil.');
+console.log('PASS Order Topup & PPOB: server menghitung harga+markup dari katalog penyedia, memotong saldo, menulis riwayat_pesanan (order_type topup/ppob) sehingga pesanan top up game & PPOB tampil di Riwayat Pesanan, membatalkan + mengembalikan saldo HANYA untuk penolakan pasti (HTTP error/timeout/gangguan penyedia = PENDING, diuji di test-tokovoucher-pending.mjs), webhook & cek status ikut menyinkron; News Update PPOB (card+modal) dan kartu promo geser diatur admin lewat halaman Admin Panel baru; halaman top up game masuk sitemap + prerender; Exchange dihapus, Transfer/Top up ke layanan e-money, Referral & Tukar Poin hilang dari profil; catatan bawah form order PPOB disederhanakan menjadi "Order sama dengan mematuhi syarat dan ketentuan yang berlaku." dengan tautan ke /terms.');

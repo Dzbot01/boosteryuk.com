@@ -192,7 +192,14 @@ assert.match(teks(), /DTAC 10 THB/, 'produk asli penyedia tampil di halaman orde
 assert.match(teks(), /DTACDATA1/, 'kode produk asli penyedia tampil (bukan karangan)');
 assert.match(teks(), /Rp 4\.250/, 'harga produk termurah tampil');
 assert.match(teks(), /Bayar & Proses/, 'tombol order ada di halaman layanan');
-assert.match(teks(), /saldo dipotong\s*saat pesanan dibuat|saldo dipotong saat pesanan dibuat/, 'user diberi tahu saldo dipotong server saat pesanan dibuat');
+// Catatan bawah form: penjelasan panjang soal harga dihitung ulang di server / saldo
+// dipotong / refund / PENDING tiap 10 menit diganti pernyataan singkat + tautan S&K.
+assert.match(teks(), /Order sama dengan mematuhi\s*syarat dan ketentuan\s*yang berlaku\./, 'catatan order jadi "Order sama dengan mematuhi syarat dan ketentuan yang berlaku."');
+assert.ok(!/saldo dipotong\s*saat pesanan dibuat/.test(teks()), 'catatan lama (saldo dipotong saat pesanan dibuat) hilang dari halaman order');
+assert.ok(!/DITOLAK PASTI/.test(teks()), 'istilah "DITOLAK PASTI" hilang dari halaman order');
+const catatanSk = dom.window.document.querySelector('[data-catatan-sk="true"]');
+assert.ok(catatanSk, 'blok catatan syarat & ketentuan tetap dirender');
+assert.equal(catatanSk.querySelector('a[href="/terms"]')?.textContent?.trim(), 'syarat dan ketentuan', 'frasa "syarat dan ketentuan" menaut ke halaman /terms');
 
 // Tombol order mati sampai produk dipilih + nomor tujuan valid.
 const tombolPesan = () => dom.window.document.querySelector('[data-pesan="true"]');
