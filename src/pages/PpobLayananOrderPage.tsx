@@ -16,6 +16,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import Seo from '../components/Seo';
+import TransactionButton from '../components/TransactionButton';
 import { useAuth } from '../context/AuthContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { hargaMarkup, markupPpobPct } from '../lib/panelMarkup';
@@ -309,7 +310,7 @@ export default function PpobLayananOrderPage() {
   const Ikon = IKON_LAYANAN[ikonLayanan(`${grup?.kategori || ''} ${grup?.layanan || ''} ${(grup?.labels || []).join(' ')}`)];
 
   return (
-    <div className="min-h-screen bg-[#F4F6FB] pb-[240px] dark:bg-slate-950 lg:pb-[132px]">
+    <div className="min-h-screen bg-[#F4F6FB] pb-[280px] dark:bg-slate-950 lg:pb-[176px]">
       <Seo
         title={grup ? `Order ${grup.layanan}` : 'Order Layanan PPOB'}
         description={
@@ -758,16 +759,29 @@ export default function PpobLayananOrderPage() {
               </span>
               <span className="shrink-0 font-mono text-[13px] font-extrabold text-[#2563EB]">{terpilih ? jual(terpilih.harga) : '—'}</span>
             </div>
-            <button
-              type="button"
+            {/* Tombol transaksi beranimasi — komponen & animasi yang SAMA dengan card
+                "Buat Pesanan" (halaman /layanan): kartu masuk ke mesin EDC ~1,35 detik,
+                klik beruntun dikunci jadi satu pesanan, dan order baru dikirim setelah
+                animasi selesai (dibatalkan bila tombol keburu disabled/unmount). */}
+            <TransactionButton
               onClick={() => void pesan()}
               disabled={!siapPesan || memesan}
               data-pesan="true"
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#3B82F6] text-[14px] font-extrabold text-white shadow-md shadow-blue-600/30 transition hover:bg-[#2563EB] active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none dark:disabled:bg-slate-700"
+              aria-busy={memesan}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-[14px] font-bold shadow-lg shadow-blue-600/20 transition-all hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {memesan ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShoppingCart className="h-4 w-4" />}
-              {memesan ? 'Memproses…' : 'Bayar & Proses'}
-            </button>
+              {memesan ? (
+                <>
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                  Memproses…
+                </>
+              ) : (
+                <>
+                  <ShoppingCart className="h-4 w-4" strokeWidth={2.4} />
+                  Bayar & Proses
+                </>
+              )}
+            </TransactionButton>
           </div>
         </div>
       )}
