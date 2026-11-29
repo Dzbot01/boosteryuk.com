@@ -30,10 +30,13 @@ assert.match(profile, /md:mt-8 md:rounded-3xl md:bg-white md:p-6/, 'desktop: car
 assert.ok(!profile.includes('mt-4 rounded-2xl bg-white'), 'jarak lama (mt-4) yang membuat header menempel card sudah diganti');
 assert.ok(!profile.includes('-mt-10'), 'tidak ada lagi margin negatif yang menyelipkan body ke bawah header');
 assert.match(profile, /md:rounded-3xl md:bg-white md:p-6/, 'desktop: semua card profil menyatu menjadi SATU card');
-assert.match(profile, /VERSI_APP = '6\.1\.4'/, 'baris Versi App menampilkan 6.1.4 (variabel)');
+assert.match(profile, /VERSI_APP = '2\.1'/, 'baris Versi App menampilkan 2.1 (permintaan pemilik)');
 assert.match(profile, /formatRupiah\(/, 'semua nominal diformat Rupiah');
-for (const baris of ['Transfer', 'Riwayat', 'Kartu Saya', 'Pengaturan Profil', 'Saldo'])
-  assert.ok(profile.includes(`label="${baris}"`), `baris menu "${baris}" ada`);
+// Permintaan pemilik 29 Nov 2026: menu Saldo, Kartu Saya & Pengaturan Profil dihapus;
+// Transfer ikut hilang bersama halaman /payment; "Riwayat" jadi "Riwayat Pesanan".
+assert.ok(profile.includes('label="Riwayat Pesanan"'), 'menu Riwayat diganti nama menjadi Riwayat Pesanan');
+for (const baris of ['Transfer', 'Kartu Saya', 'Pengaturan Profil', 'Saldo', 'Riwayat"'])
+  assert.ok(!profile.includes(`label="${baris}`), `baris menu "${baris}" sudah dihapus`);
 // Menu Referral & Tukar Poin DIHAPUS dari halaman profil atas permintaan user.
 for (const baris of ['Referral', 'Tukar Poin'])
   assert.ok(!profile.includes(`label="${baris}"`), `baris menu "${baris}" sudah dihapus`);

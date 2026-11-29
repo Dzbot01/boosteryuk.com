@@ -80,7 +80,6 @@ export default function ProtectedRoute({
     !adminOnly &&
     isAdmin &&
     (pathname === '/profil' ||
-      pathname === '/payment' ||
       pathname === '/pengaturan-akun' ||
       pathname.startsWith('/deposit'))
   ) {

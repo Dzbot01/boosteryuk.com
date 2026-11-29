@@ -54,7 +54,7 @@ const twDesc = descOf(/<meta name="twitter:description" data-seo-static content=
 assert.equal(ogDesc, metaDesc, 'og:description sama dengan meta description');
 assert.equal(twDesc, metaDesc, 'twitter:description sama dengan meta description');
 assert.ok(metaDesc.length >= 140 && metaDesc.length <= 400, `deskripsi informatif, tidak terlalu pendek (${metaDesc.length} karakter)`);
-assert.ok(/followers/.test(metaDesc) && /24\/7/.test(metaDesc) && /child panel/.test(metaDesc), 'deskripsi memuat nilai jual, bukan sekadar judul');
+assert.ok(/followers/.test(metaDesc) && /TopUp Game/.test(metaDesc) && /Layanan PPOB/.test(metaDesc) && /boosteryuk\.com/.test(metaDesc), 'deskripsi memuat nilai jual (followers, TopUp Game, PPOB, satu platform boosteryuk.com)');
 assert.match(html, /<meta property="og:title" data-seo-static content="Boosteryuk — SMM Panel Indonesia & Jasa Booster Media Sosial" \/>/, 'judul OG tetap');
 
 /* ---------- 3. Config SEO & pages.json konsisten ---------- */

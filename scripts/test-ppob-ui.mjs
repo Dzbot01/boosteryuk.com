@@ -324,8 +324,12 @@ assert.equal(R.samarkanTengah('082212347543'), '0822••••7543', 'nomor te
 assert.equal(R.samarkanTengah(''), '', 'tanpa nomor → string kosong (UI fallback ke @username)');
 
 const htmlProfil = render('/profil', R.ProfilPage);
-for (const t of ['Akun Saya', 'Pemasukan', 'Pengeluaran', '0822••••7543', 'Melvi Husin', 'Rp 1.250.000', 'Rp 25.000', 'Kartu Saya', 'Versi App', '6.1.4', 'Isi saldo', 'Keluar'])
+for (const t of ['Akun Saya', 'Pemasukan', 'Pengeluaran', '0822••••7543', 'Melvi Husin', 'Rp 1.250.000', 'Rp 25.000', 'Versi App', '2.1', 'Riwayat Pesanan', 'Isi saldo', 'Keluar'])
   assert.ok(htmlProfil.includes(t), `profil merender "${t}"`);
+// Permintaan pemilik 29 Nov 2026: menu Saldo, Kartu Saya, Pengaturan Profil (& Transfer
+// yang menuju /payment) dihapus dari halaman profil.
+for (const t of ['Kartu Saya', 'Pengaturan Profil', 'Tukar poin', 'label="Saldo"', 'label="Transfer"'])
+  assert.ok(!htmlProfil.includes(t), `profil TIDAK lagi merender "${t}"`);
 // Menu Referral & Tukar Poin dihapus dari halaman profil (atas permintaan user).
 for (const t of ['Referral', 'Tukar Poin'])
   assert.ok(!htmlProfil.includes(`>${t}<`), `menu "${t}" tidak lagi ada di halaman profil`);

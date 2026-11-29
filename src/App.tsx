@@ -27,7 +27,6 @@ const HubungiPage = lazy(() => import('./pages/HubungiPage'));
 const AboutPage = lazy(() => import('./pages/AboutPage'));
 const PlusPage = lazy(() => import('./pages/PlusPage'));
 const SupportPage = lazy(() => import('./pages/SupportPage'));
-const PaymentPage = lazy(() => import('./pages/PaymentPage'));
 const TermsPage = lazy(() => import('./pages/TermsPage'));
 const ManualDepositPage = lazy(() => import('./pages/ManualDepositPage'));
 const StrukPage = lazy(() => import('./pages/StrukPage'));
@@ -131,7 +130,6 @@ export default function App() {
           <Route path="ordervps" element={<Navigate to="/nexspace" replace />} />
           <Route path="nexspace" element={<ProtectedRoute><NexSpacePage /></ProtectedRoute>} />
           <Route path="nexspace/portal" element={<ProtectedRoute><NexSpacePortalPage /></ProtectedRoute>} />
-          <Route path="payment" element={<ProtectedRoute><PaymentPage /></ProtectedRoute>} />
           <Route path="pengaturan-akun" element={<Navigate to="/profil#pengaturan-akun" replace />} />
 
           <Route path="admin" element={<ProtectedRoute adminOnly><AdminHomePage /></ProtectedRoute>} />
