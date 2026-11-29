@@ -120,22 +120,6 @@ export default function TopupGamePage() {
             </Link>
             .
           </p>
-          {/* Poin jual singkat: angka nyata dari katalog, bukan basa-basi. */}
-          <ul className="mt-2.5 flex flex-wrap items-center gap-1.5 sm:gap-2">
-            {[
-              { ikon: Gamepad2, teks: `${ANGKA(JUMLAH_JUDUL)}+ judul populer` },
-              { ikon: BadgeCheck, teks: `${ANGKA(JUMLAH_VARIAN)}+ varian nominal` },
-              { ikon: Zap, teks: 'Proses otomatis 24 jam' },
-            ].map(({ ikon: Ikon, teks }) => (
-              <li
-                key={teks}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-1 text-[11px] font-bold text-slate-700 shadow-sm sm:text-[11.5px]"
-              >
-                <Ikon className="h-3.5 w-3.5 text-[#14143c]" strokeWidth={2.2} />
-                {teks}
-              </li>
-            ))}
-          </ul>
         </header>
 
         {/* ============ PENCARIAN ============ */}
