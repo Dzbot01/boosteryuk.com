@@ -78,6 +78,9 @@ const PRODUK_DTAC = [
 ];
 
 const dom = new JSDOM('<div id="root"></div>', { url: 'https://boosteryuk.com/ppob/layanan' });
+// jsdom tidak mengimplementasikan matchMedia; TransactionButton (tombol animasi) memakainya
+// untuk menghormati prefers-reduced-motion sebelum mengirim order.
+dom.window.matchMedia = (q) => ({ matches: false, media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false });
 const { outputFiles } = await build({
   stdin: {
     contents:
@@ -202,6 +205,7 @@ assert.ok(catatanSk, 'blok catatan syarat & ketentuan tetap dirender');
 assert.equal(catatanSk.querySelector('a[href="/terms"]')?.textContent?.trim(), 'syarat dan ketentuan', 'frasa "syarat dan ketentuan" menaut ke halaman /terms');
 
 // Tombol order mati sampai produk dipilih + nomor tujuan valid.
+const orderSrcStatis = read('src/pages/PpobLayananOrderPage.tsx');
 const tombolPesan = () => dom.window.document.querySelector('[data-pesan="true"]');
 assert.ok(tombolPesan().disabled, 'order belum bisa dikirim sebelum produk dipilih');
 await act(async () => dom.window.document.querySelector('[data-produk="DTAC10"]').click());
@@ -223,7 +227,24 @@ assert.ok(tombolPesan().disabled, 'order terkunci selama nomor tujuan tidak vali
 
 await isiInput2(inputTujuan, '081234567890');
 assert.ok(!tombolPesan().disabled, 'order bisa dikirim setelah produk + nomor tujuan valid');
-await act(async () => tombolPesan().click());
+
+/* Tombol "Bayar & Proses" = TransactionButton beranimasi, komponen & animasi yang SAMA
+   dengan card Buat Pesanan di /layanan: animasi kartu→mesin EDC ~1,35 detik, klik beruntun
+   dikunci (tidak menggandakan pesanan), order baru dikirim setelah animasi selesai. */
+const tombol = tombolPesan();
+assert.ok(tombol.classList.contains('transaction-button'), 'tombol bayar memakai komponen animasi transaction-button');
+assert.ok(tombol.querySelector('.tx-left-side') && tombol.querySelector('.tx-card') && tombol.querySelector('.tx-post'), 'bagian animasi (sisi kiri, kartu, mesin EDC) ikut dirender');
+assert.ok(tombol.querySelector('.tx-arrow'), 'ikon panah animasi ada');
+assert.equal(tombol.querySelector('.tx-new')?.textContent?.trim(), 'Bayar & Proses', 'label tombol tetap "Bayar & Proses"');
+assert.match(orderSrcStatis, /import TransactionButton from '\.\.\/components\/TransactionButton';/, 'halaman order mengimpor TransactionButton');
+assert.match(orderSrcStatis, /<TransactionButton[\s\S]{0,400}data-pesan="true"[\s\S]{0,600}Bayar & Proses/, 'tombol Bayar & Proses dirender sebagai TransactionButton (penanda data-pesan dipertahankan)');
+assert.ok(!/<button[^>]*data-pesan="true"/.test(orderSrcStatis), 'tombol <button> biru polos yang lama sudah diganti');
+
+await act(async () => { tombol.click(); tombol.click(); });
+assert.equal(ctx.__PESANAN__.length, 0, 'order belum dikirim selama animasi tombol berjalan');
+assert.equal(tombol.getAttribute('aria-disabled'), 'true', 'tombol terkunci selama animasi (klik beruntun tidak menggandakan pesanan)');
+await act(async () => { await new Promise((r) => setTimeout(r, 1450)); });
+assert.equal(ctx.__PESANAN__.length, 1, 'dua klik cepat hanya menghasilkan SATU pesanan');
 assert.equal(JSON.stringify(ctx.__PESANAN__.at(-1)), JSON.stringify({ player_id: '081234567890', kode_produk: 'DTAC10' }), 'order mengirim kode produk asli + nomor tujuan ke proxy server');
 assert.match(teks(), /Pesanan PENDING — menunggu konfirmasi penyedia/, 'status pending dijelaskan ke user (bukan error)');
 assert.match(teks(), /tidak dibatalkan dan saldo tidak dikembalikan|PENDING di Riwayat Pesanan/, 'user diberi tahu pesanan PENDING tidak di-refund dan menunggu konfirmasi penyedia');
@@ -240,7 +261,7 @@ const navbarSrc = read('src/components/BottomNavbar.tsx');
 assert.match(navbarSrc, /fixed bottom-5 left-1\/2 z-30 -translate-x-1\/2 lg:hidden/, 'bottom navbar mobile: bottom-5 + z-30 + hanya di bawah lg');
 const orderSrc = read('src/pages/PpobLayananOrderPage.tsx');
 assert.match(orderSrc, /bottom-\[72px\] z-20[\s\S]{0,140}lg:bottom-0/, 'bar bayar diangkat ke 72px (= ujung atas navbar) di mobile, kembali bottom-0 di lg');
-assert.match(orderSrc, /pb-\[240px\][\s\S]{0,60}lg:pb-\[132px\]/, 'padding bawah halaman mobile lega untuk bar bayar + navbar, desktop tetap 132px');
+assert.match(orderSrc, /pb-\[280px\][\s\S]{0,60}lg:pb-\[176px\]/, 'padding bawah halaman menampung bar bayar berisi tombol animasi 76px + navbar (mobile 280px, desktop 176px)');
 assert.match(orderSrc, /hasilRef\.current\?\.scrollIntoView\?\.\(\{ behavior: 'smooth', block: 'center' \}\)/, 'kartu konfirmasi digulir ke tengah layar saat muncul, tidak berhenti di belakang navbar');
 
 const barBayar = dom.window.document.querySelector('[data-bar-bayar="true"]');
@@ -251,8 +272,8 @@ const kartuKonfirmasi = dom.window.document.querySelector('[data-konfirmasi-pesa
 assert.ok(kartuKonfirmasi, 'kartu konfirmasi pesanan dirender setelah order');
 assert.match(kartuKonfirmasi.className, /scroll-mt-24/, 'kartu konfirmasi punya scroll-margin agar tidak menempel di balik bar saat digulir');
 const akarHalaman = dom.window.document.querySelector('#root > div');
-assert.match(akarHalaman.className, /pb-\[240px\]/, 'ruang bawah halaman cukup: kartu konfirmasi tidak berhenti di belakang bar + navbar');
-assert.match(akarHalaman.className, /lg:pb-\[132px\]/, 'desktop tetap memakai padding lama');
+assert.match(akarHalaman.className, /pb-\[280px\]/, 'ruang bawah halaman cukup: kartu konfirmasi tidak berhenti di belakang bar + navbar');
+assert.match(akarHalaman.className, /lg:pb-\[176px\]/, 'desktop ikut menyesuaikan tinggi tombol animasi');
 assert.ok(
   !!(kartuKonfirmasi.compareDocumentPosition(barBayar) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING),
   'kartu konfirmasi terletak SEBELUM bar sticky (dan sebelum bottom navbar global) pada urutan dokumen',
@@ -353,4 +374,4 @@ assert.deepEqual(
   'aksi cepat Transfer & Top up menuju layanan e-money',
 );
 
-console.log('PASS Layanan PPOB: endpoint list produk penuh difilter berbasis KATEGORI penyedia (AIS/TrueMove H/DTAC/OVO lolos, 30 label game asli ditolak), tampil sebagai card Menu di /ppob dan grid card di /ppob/layanan yang menavigasi ke HALAMAN ORDER khusus per layanan/kategori (form tujuan sesuai jenis layanan, produk asli penyedia + markup, validasi, kirim transaksi, ref/status/serial, cek status, galat jujur tanpa data dummy); kartu konfirmasi pesanan & bar bayar dipindah ke atas bottom navbar mobile (bottom-[72px], padding bawah 240px, auto-scroll ke tengah) sehingga tidak lagi tertutup navbar.');
+console.log('PASS Layanan PPOB: endpoint list produk penuh difilter berbasis KATEGORI penyedia (AIS/TrueMove H/DTAC/OVO lolos, 30 label game asli ditolak), tampil sebagai card Menu di /ppob dan grid card di /ppob/layanan yang menavigasi ke HALAMAN ORDER khusus per layanan/kategori (form tujuan sesuai jenis layanan, produk asli penyedia + markup, validasi, kirim transaksi, ref/status/serial, cek status, galat jujur tanpa data dummy); kartu konfirmasi pesanan & bar bayar dipindah ke atas bottom navbar mobile (bottom-[72px], padding bawah 280px, auto-scroll ke tengah) sehingga tidak lagi tertutup navbar; tombol "Bayar & Proses" diganti TransactionButton beranimasi yang sama dengan card Buat Pesanan (animasi ~1,35 detik, klik beruntun terkunci jadi satu pesanan).');
