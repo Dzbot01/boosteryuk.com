@@ -98,18 +98,18 @@
     },
     {
       "path": "/topup",
-      "updated": "2026-11-28",
-      "title": "Topup Game Murah & Otomatis — Katalog Resmi Penyedia",
-      "description": "Top up game di Boosteryuk: Free Fire, Mobile Legends, PUBG Mobile, Genshin Impact, Honkai Star Rail, dan puluhan game lain. Katalog produk diambil langsung dari penyedia resmi, hanya server Indonesia, harga tampil sebelum bayar, proses otomatis 24 jam.",
+      "updated": "2026-11-29",
+      "title": "Topup Game Murah & Otomatis — 160+ Judul Game & Voucher",
+      "description": "Top up game di Boosteryuk: Free Fire, Mobile Legends, PUBG Mobile, Honor of Kings, Honkai Star Rail, Roblox, dan 160+ judul lain. Bayar pakai saldo, harga tampil sebelum bayar, proses otomatis 24 jam, diamond atau UC langsung masuk ke akun.",
       "h1": "Topup Game — isi diamond, UC, crystal & voucher game resmi",
       "intro": [
-        "Halaman Topup Game Boosteryuk menampilkan katalog produk langsung dari penyedia resmi: pilih game, masukkan Player ID (dan Server ID untuk Mobile Legends), pilih nominal, lalu bayar dari saldo akun. Tidak ada kode produk karangan — semua varian dan harga berasal dari katalog penyedia dan diperbarui otomatis.",
-        "Harga yang tampil sudah termasuk biaya layanan, jadi nominal yang kamu lihat adalah nominal yang dipotong dari saldo. Setelah transaksi dikirim, statusnya (pending, sukses, atau gagal) bisa dipantau di halaman Cek Status Pesanan dan Riwayat Pesanan. Pesanan yang ditolak penyedia dibatalkan otomatis dan saldonya dikembalikan."
+        "Halaman Topup Game Boosteryuk memuat 160+ judul game dan voucher populer: pilih game, masukkan Player ID (dan Server ID untuk Mobile Legends), pilih nominal, lalu bayar dari saldo akun. Daftar kartu game sudah tersimpan di aplikasi sehingga halaman terbuka instan, sementara varian dan harga produk tetap ditarik langsung saat halaman game dibuka — tidak ada kode produk karangan.",
+        "Harga yang tampil sudah termasuk biaya layanan, jadi nominal yang kamu lihat adalah nominal yang dipotong dari saldo. Setelah transaksi dikirim, statusnya (pending, sukses, atau gagal) bisa dipantau di halaman Cek Status Pesanan dan Riwayat Pesanan. Pesanan yang ditolak tegas oleh mitra dibatalkan otomatis dan saldonya dikembalikan; pesanan yang belum pasti berstatus PENDING sampai ada kabar lanjutan."
       ],
       "faq": [
         {
           "q": "Bagaimana cara top up game di Boosteryuk?",
-          "a": "Isi saldo lewat menu Deposit, buka Topup Game, pilih game, masukkan Player ID (dan Server ID bila diminta), pilih nominal produk, lalu klik Bayar & Proses. Saldo terpotong otomatis dan pesanan diteruskan ke penyedia resmi."
+          "a": "Isi saldo lewat menu Deposit, buka Topup Game, pilih game, masukkan Player ID (dan Server ID bila diminta), pilih nominal produk, lalu klik Bayar & Proses. Saldo terpotong otomatis dan pesanan langsung diteruskan untuk diproses."
         },
         {
           "q": "Apakah perlu memberikan password akun game?",
@@ -117,11 +117,11 @@
         },
         {
           "q": "Berapa lama proses top up game?",
-          "a": "Sebagian besar produk diproses otomatis dalam hitungan detik sampai beberapa menit. Statusnya bisa dipantau di Cek Status Pesanan; bila penyedia menolak transaksi, pesanan dibatalkan dan saldo dikembalikan."
+          "a": "Sebagian besar produk diproses otomatis dalam hitungan detik sampai beberapa menit. Statusnya bisa dipantau di Cek Status Pesanan; bila mitra menolak transaksi, pesanan dibatalkan dan saldo dikembalikan."
         },
         {
           "q": "Game apa saja yang tersedia?",
-          "a": "Katalog mengikuti penyedia resmi, antara lain Free Fire, Mobile Legends, PUBG Mobile, Genshin Impact, Honkai Star Rail, Call of Duty Mobile, Point Blank, Valorant, dan voucher game seperti Google Play, Unipin, Razer Gold, serta Steam Wallet."
+          "a": "Katalog mencakup 160+ judul, antara lain Free Fire, Mobile Legends, PUBG Mobile, Honor of Kings, Honkai Star Rail, Call of Duty Mobile, Point Blank, Valorant, Roblox, serta voucher game seperti Google Play, Razer Gold, dan Steam Wallet."
         }
       ]
     }
