@@ -99,11 +99,11 @@
     {
       "path": "/topup",
       "updated": "2026-11-29",
-      "title": "Topup Game Murah & Otomatis — 160+ Judul Game & Voucher",
-      "description": "Top up game di Boosteryuk: Free Fire, Mobile Legends, PUBG Mobile, Honor of Kings, Honkai Star Rail, Roblox, dan 160+ judul lain. Bayar pakai saldo, harga tampil sebelum bayar, proses otomatis 24 jam, diamond atau UC langsung masuk ke akun.",
+      "title": "Topup Game Murah & Otomatis — 130+ Judul Game",
+      "description": "Top up game di Boosteryuk: Free Fire, Mobile Legends, PUBG Mobile, Honor of Kings, Honkai Star Rail, Roblox, dan 130+ judul lain — diamond, UC, crystal, dan mata uang in-game. Bayar pakai saldo, harga tampil sebelum bayar, proses otomatis 24 jam, langsung masuk ke akun. Voucher game tersedia di menu PPOB.",
       "h1": "Topup Game — isi diamond, UC, crystal & voucher game resmi",
       "intro": [
-        "Halaman Topup Game Boosteryuk memuat 160+ judul game dan voucher populer: pilih game, masukkan Player ID (dan Server ID untuk Mobile Legends), pilih nominal, lalu bayar dari saldo akun. Daftar kartu game sudah tersimpan di aplikasi sehingga halaman terbuka instan, sementara varian dan harga produk tetap ditarik langsung saat halaman game dibuka — tidak ada kode produk karangan.",
+        "Halaman Topup Game Boosteryuk khusus top up game: 130+ judul dari Free Fire sampai Roblox — pilih game, masukkan Player ID (dan Server ID untuk Mobile Legends), pilih nominal, lalu bayar dari saldo akun. Daftar kartu game sudah tersimpan di aplikasi sehingga halaman terbuka instan, sementara varian dan harga produk tetap ditarik langsung saat halaman game dibuka — tidak ada kode produk karangan. Kategori voucher (Google Play, Steam Wallet, Razer Gold, PlayStation, Xbox, Wifi ID, dan lainnya) tidak bercampur di sini: semuanya pindah ke halaman Voucher Game di menu PPOB.",
         "Harga yang tampil sudah termasuk biaya layanan, jadi nominal yang kamu lihat adalah nominal yang dipotong dari saldo. Setelah transaksi dikirim, statusnya (pending, sukses, atau gagal) bisa dipantau di halaman Cek Status Pesanan dan Riwayat Pesanan. Pesanan yang ditolak tegas oleh mitra dibatalkan otomatis dan saldonya dikembalikan; pesanan yang belum pasti berstatus PENDING sampai ada kabar lanjutan."
       ],
       "faq": [
@@ -121,7 +121,7 @@
         },
         {
           "q": "Game apa saja yang tersedia?",
-          "a": "Katalog mencakup 160+ judul, antara lain Free Fire, Mobile Legends, PUBG Mobile, Honor of Kings, Honkai Star Rail, Call of Duty Mobile, Point Blank, Valorant, Roblox, serta voucher game seperti Google Play, Razer Gold, dan Steam Wallet."
+          "a": "Katalog game mencakup 130+ judul, antara lain Free Fire, Mobile Legends, PUBG Mobile, Honor of Kings, Honkai Star Rail, Call of Duty Mobile, Point Blank, Valorant, dan Roblox. Voucher seperti Google Play, Razer Gold, dan Steam Wallet tidak lagi di halaman ini — buka menu PPOB lalu Voucher Game."
         }
       ]
     }
