@@ -163,7 +163,11 @@ assert.equal(kartu().length, 4, 'satu grid card per layanan dari endpoint');
 assert.deepEqual(kartu().map((k) => k.getAttribute('data-layanan')).sort(), ['e-money-ovo', 'paket-data-truemove-h', 'pulsa-ais', 'pulsa-dtac'], 'id kelompok dipakai sebagai penanda kartu');
 for (const nama of ['AIS', 'TrueMove H', 'DTAC', 'OVO']) assert.ok(teks().includes(nama), `layanan "${nama}" tampil sebagai card`);
 for (const kat of ['Pulsa', 'Paket Data', 'E-Money']) assert.ok(teks().includes(kat), `kategori "${kat}" jadi judul seksi grid`);
-assert.match(teks(), /4 layanan · 25 produk/, 'ringkasan jumlah layanan & produk dari server');
+// Ringkasan kini mencakup voucher game hardcode: 4 layanan live + 33 kartu voucher = 37,
+// 25 produk live + 256 varian voucher = 281.
+assert.match(teks(), /37 layanan · 281 produk/, 'ringkasan jumlah layanan & produk (live + voucher game hardcode)');
+assert.ok(teks().includes('Hiburan & Voucher Digital'), 'kategori Hiburan & Voucher Digital jadi judul seksi (tempat voucher game)');
+assert.ok(teks().includes('Voucher Google Play') && teks().includes('Voucher Steam Wallet'), 'kartu voucher game dirender di dalam kategori tersebut');
 // Kartu = tautan ke HALAMAN ORDER khusus layanan itu (bukan membuka daftar harga di tempat).
 assert.equal(kartu()[0].tagName, 'A', 'card layanan adalah tautan (navigasi ke halaman order)');
 assert.deepEqual(

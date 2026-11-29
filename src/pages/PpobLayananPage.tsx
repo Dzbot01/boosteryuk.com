@@ -1,16 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ChevronRight, LayoutGrid, RefreshCw, Search, ShoppingCart } from 'lucide-react';
+import { AlertTriangle, ChevronRight, Gamepad2, LayoutGrid, RefreshCw, Search, ShoppingCart } from 'lucide-react';
 import Seo from '../components/Seo';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { hargaMarkup, markupPpobPct } from '../lib/panelMarkup';
 import { tvLayanan, type TvLayananKelompok } from '../services/tokovoucherApi';
 import { ikonLayanan, rupiahTitik } from '../data/ppob';
+import { TOPUP_KATALOG_VOUCHER, TOPUP_VOUCHER_TOTAL_PRODUK, type KatalogTopupItem } from '../data/topupKatalog';
 import { IKON_LAYANAN } from '../lib/ppobIkon';
 import { slugKategori } from '../lib/ppobOrder';
 
 /** Rute halaman order khusus satu layanan / satu kategori layanan. */
 export const ruteOrder = (id: string) => `/ppob/layanan/${encodeURIComponent(id)}`;
+
+/**
+ * Kategori tempat data voucher game hidup (permintaan pemilik 29 Nov 2026): kartu voucher
+ * dari snapshot hardcode (`TOPUP_KATALOG_VOUCHER`) dirender BERSAMA layanan live penyedia
+ * di dalam seksi kategori ini, bukan sebagai halaman tersendiri lagi.
+ */
+export const KATEGORI_VOUCHER_GAME = 'Hiburan & Voucher Digital';
+
+/** Rute order voucher game (halaman detail top up yang sudah teruji). */
+const ruteOrderVoucher = (slug: string) => `/ppob/voucher/${encodeURIComponent(slug)}`;
 
 /**
  * Halaman "Lainnya" PPOB — grid card SEMUA layanan dari katalog penuh penyedia
@@ -75,11 +86,23 @@ export default function PpobLayananPage() {
       if (!peta.has(nama)) peta.set(nama, []);
       peta.get(nama)!.push(k);
     }
-    return [...peta.entries()].sort((a, b) => a[0].localeCompare(b[0], 'id'));
+    // Voucher game (hardcode, tanpa API) ikut kategori "Hiburan & Voucher Digital";
+    // seksinya tetap ada walau katalog live gagal memuat kategori tersebut.
+    const voucherLolos = TOPUP_KATALOG_VOUCHER.filter(
+      (v) => !q || v.nama.toLowerCase().includes(q) || KATEGORI_VOUCHER_GAME.toLowerCase().includes(q),
+    );
+    if (voucherLolos.length && !peta.has(KATEGORI_VOUCHER_GAME)) peta.set(KATEGORI_VOUCHER_GAME, []);
+    return [...peta.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0], 'id'))
+      .map(
+        ([kat, daftar]) =>
+          [kat, daftar, kat === KATEGORI_VOUCHER_GAME ? voucherLolos : []] as [string, TvLayananKelompok[], KatalogTopupItem[]],
+      );
   }, [kelompok, cari]);
 
-  const totalLayanan = (kelompok || []).length;
-  const totalProduk = useMemo(() => (kelompok || []).reduce((n, k) => n + (k.jumlah || 0), 0), [kelompok]);
+  const totalLayanan = (kelompok || []).length + TOPUP_KATALOG_VOUCHER.length;
+  const totalProduk =
+    useMemo(() => (kelompok || []).reduce((n, k) => n + (k.jumlah || 0), 0), [kelompok]) + TOPUP_VOUCHER_TOTAL_PRODUK;
 
   /**
    * `?grup=<id>` dari tile Menu halaman PPOB: langsung buka halaman order layanan itu
@@ -90,6 +113,16 @@ export default function PpobLayananPage() {
     if (!id || memuat || !kelompok) return;
     if (kelompok.some((k) => k.id === id)) navigate(ruteOrder(id), { replace: true });
   }, [memuat, kelompok, param, navigate]);
+
+  /**
+   * `?seksi=<slug-kategori>` (dipakai tile "Hiburan & Voucher" di beranda PPOB dan tautan
+   * dari halaman Topup Game): gulung langsung ke kategori tujuan setelah daftar ready.
+   */
+  useEffect(() => {
+    const target = (param.get('seksi') || '').trim();
+    if (!target || memuat) return;
+    document.getElementById(`seksi-${target}`)?.scrollIntoView?.({ block: 'start' });
+  }, [memuat, kelompok, param]);
 
   return (
     <div className="min-h-screen bg-[#F4F6FB] pb-[100px] dark:bg-slate-950">
@@ -109,7 +142,8 @@ export default function PpobLayananPage() {
               <h1 className="text-[16px] font-extrabold tracking-tight text-slate-900 dark:text-white">Semua Layanan</h1>
               <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500 dark:text-slate-400">
                 Layanan dari katalog penyedia <span className="font-bold">selain top up game</span> — pulsa, paket data,
-                e-money, voucher, token listrik & tagihan. Ketuk layanan untuk membuka halaman ordernya.
+                e-money, voucher, token listrik & tagihan. Ketuk layanan untuk membuka halaman ordernya. Voucher game
+                (Google Play, Steam Wallet, Razer Gold, dll.) berkumpul di kategori {KATEGORI_VOUCHER_GAME}.
               </p>
             </div>
           </div>
@@ -169,21 +203,21 @@ export default function PpobLayananPage() {
             </div>
           )}
 
-          {!memuat && !galat && totalLayanan === 0 && (
+          {!memuat && !galat && totalLayanan === 0 && TOPUP_KATALOG_VOUCHER.length === 0 && (
             <p className="mt-4 rounded-2xl border border-dashed border-slate-200 p-4 text-center text-[12px] font-semibold leading-relaxed text-slate-500 dark:border-slate-700">
               Katalog penyedia belum mengirim layanan selain top up game. Coba lagi beberapa saat — daftar ini diambil
               langsung dari server, tidak diisi data karangan.
             </p>
           )}
 
-          {!memuat && !galat && totalLayanan > 0 && seksi.length === 0 && (
+          {!memuat && !galat && seksi.length === 0 && (
             <p className="mt-4 text-center text-[12px] font-semibold text-slate-500">
               Tidak ada layanan yang cocok dengan “{cari}”.
             </p>
           )}
 
           {/* ============ GRID CARD PER KATEGORI ============ */}
-          {seksi.map(([kategori, daftar]) => {
+          {seksi.map(([kategori, daftar, daftarVoucher]) => {
             const slug = slugKategori(kategori);
             const judul = slug ? (
               <Link
@@ -199,7 +233,7 @@ export default function PpobLayananPage() {
               <p className="text-[10.5px] font-extrabold uppercase tracking-[0.16em] text-slate-400">{kategori}</p>
             );
             return (
-              <div key={kategori} className="mt-4">
+              <div key={kategori} id={`seksi-${slug}`} className="mt-4 scroll-mt-24">
                 {judul}
                 <div className="mt-2.5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                   {daftar.map((k) => {
@@ -231,6 +265,33 @@ export default function PpobLayananPage() {
                       </Link>
                     );
                   })}
+                  {/* Kartu voucher game (hardcode) di dalam kategori ini. */}
+                  {daftarVoucher.map((v) => (
+                    <Link
+                      key={v.slug}
+                      to={ruteOrderVoucher(v.slug)}
+                      data-voucher-game={v.slug}
+                      title={`Order ${v.nama} — voucher game`}
+                      className="col-span-2 flex items-start gap-2.5 rounded-2xl border border-slate-100 bg-white p-3 transition hover:-translate-y-0.5 hover:border-[#3B82F6] hover:shadow-[0_10px_24px_-16px_rgba(15,23,42,0.45)] active:scale-[0.99] dark:border-slate-800 dark:bg-slate-900 sm:col-span-1"
+                    >
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-50 dark:bg-slate-800">
+                        {v.logo ? (
+                          <img src={v.logo} alt="" className="h-full w-full object-cover" loading="lazy" />
+                        ) : (
+                          <Gamepad2 className="h-5 w-5 text-[#2563EB]" strokeWidth={2.2} />
+                        )}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[12.5px] font-extrabold text-slate-800 dark:text-slate-100">{v.nama}</span>
+                        <span className="mt-0.5 block truncate text-[10.5px] font-semibold text-slate-400">
+                          {v.jumlah} varian · voucher game
+                        </span>
+                        <span className="mt-1.5 flex items-center gap-1 text-[10px] font-extrabold text-[#2563EB]">
+                          <ShoppingCart className="h-3 w-3" strokeWidth={2.6} /> Order sekarang
+                        </span>
+                      </span>
+                    </Link>
+                  ))}
                 </div>
               </div>
             );
