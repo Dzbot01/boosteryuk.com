@@ -109,6 +109,17 @@ export default function TopupGamePage() {
             Diamond, UC, crystal, sampai voucher game favoritmu ada di sini — bayar pakai saldo, tanpa ribet, dan
             langsung masuk ke akun dalam hitungan detik.
           </p>
+          {/* Permintaan pemilik 29 Nov 2026: teks penunjuk voucher tampil SEBELUM baris chip. */}
+          <p className="mt-2.5 text-[12px] text-slate-500 sm:text-[12.5px]">
+            Cari voucher (Google Play, Steam Wallet, Razer Gold, PlayStation, Xbox, dll.)? Kini tersedia pada{' '}
+            <Link
+              to="/ppob/layanan?seksi=hiburan-voucher-digital"
+              className="font-bold text-[#14143c] underline decoration-2 underline-offset-2"
+            >
+              halaman PPOB
+            </Link>
+            .
+          </p>
           {/* Poin jual singkat: angka nyata dari katalog, bukan basa-basi. */}
           <ul className="mt-2.5 flex flex-wrap items-center gap-1.5 sm:gap-2">
             {[
@@ -125,13 +136,6 @@ export default function TopupGamePage() {
               </li>
             ))}
           </ul>
-          <p className="mt-2.5 text-[12px] text-slate-500 sm:text-[12.5px]">
-            Cari voucher (Google Play, Steam Wallet, Razer Gold, PlayStation, Xbox, dll.)? Kini tersedia pada{' '}
-            <Link to="/ppob/voucher" className="font-bold text-[#14143c] underline decoration-2 underline-offset-2">
-              halaman PPOB
-            </Link>
-            .
-          </p>
         </header>
 
         {/* ============ PENCARIAN ============ */}

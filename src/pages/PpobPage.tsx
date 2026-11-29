@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Coins, Eye, EyeOff, Info, Megaphone, Plus, Send, ShoppingCart, X } from 'lucide-react';
+import { Eye, EyeOff, Info, Megaphone, Plus, Send, ShoppingCart, X } from 'lucide-react';
 import { IKON_LAYANAN } from '../lib/ppobIkon';
 import { AlertTriangle, LoaderCircle, RefreshCw } from 'lucide-react';
 import Seo from '../components/Seo';
@@ -14,7 +14,6 @@ import {
   PPOB_MENU_LOKAL,
   PPOB_NEWS_DEFAULT,
   PPOB_PENGUMUMAN,
-  PPOB_POINT_FALLBACK,
   RUTE_LAYANAN_PPOB,
   ikonLayanan,
   rupiahTitik,
@@ -86,8 +85,6 @@ export default function PpobPage() {
   }, [muatLayanan]);
 
   const saldo = Number(user?.balance) || 0;
-  /** Poin user — bila API belum mengirim, pakai nilai mock di data/ppob.ts. */
-  const poin = PPOB_POINT_FALLBACK;
 
   const bukaLayanan = (id: string, to?: string, pesan?: string) => {
     if (to) {
@@ -115,34 +112,24 @@ export default function PpobPage() {
       <div className="mx-auto w-full max-w-md px-4 md:max-w-3xl lg:max-w-5xl lg:px-6">
         {/* ============ CARD SALDO (overlap header) ============ */}
         <section className="mt-4 rounded-[20px] bg-white p-4 shadow-[0_10px_30px_-14px_rgba(37,99,235,0.45)] dark:bg-slate-900 md:p-5">
-          <div className="grid grid-cols-2 divide-x divide-slate-100 dark:divide-slate-800">
-            <div className="pr-3">
-              <p className="text-[11px] font-bold text-slate-400">Balance:</p>
-              <div className="mt-0.5 flex items-center gap-1.5">
-                <span className="truncate font-mono text-[13.5px] font-extrabold text-slate-800 dark:text-slate-100">
-                  {lihatSaldo ? `IDR ${saldo.toLocaleString('id-ID')}` : 'IDR ••••••••••'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setLihatSaldo((v) => !v)}
-                  aria-label={lihatSaldo ? 'Sembunyikan saldo' : 'Tampilkan saldo'}
-                  className="shrink-0 text-slate-400 transition active:scale-90 hover:text-slate-600"
-                >
-                  {lihatSaldo ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-              <p className="mt-0.5 text-[10.5px] text-slate-400">{lihatSaldo ? rupiahTitik(saldo) : 'Ketuk ikon mata untuk melihat saldo'}</p>
+          {/* Permintaan pemilik 29 Nov 2026: kolom poin beserta tautan tukarnya dihapus —
+              kartu saldo kini satu kolom penuh (balance saja). */}
+          <div>
+            <p className="text-[11px] font-bold text-slate-400">Balance:</p>
+            <div className="mt-0.5 flex items-center gap-1.5">
+              <span className="truncate font-mono text-[13.5px] font-extrabold text-slate-800 dark:text-slate-100">
+                {lihatSaldo ? `IDR ${saldo.toLocaleString('id-ID')}` : 'IDR ••••••••••'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setLihatSaldo((v) => !v)}
+                aria-label={lihatSaldo ? 'Sembunyikan saldo' : 'Tampilkan saldo'}
+                className="shrink-0 text-slate-400 transition active:scale-90 hover:text-slate-600"
+              >
+                {lihatSaldo ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
-            <div className="pl-3 text-right">
-              <p className="text-[11px] font-bold text-slate-400">Point</p>
-              <p className="mt-0.5 flex items-center justify-end gap-1.5 text-[13.5px] font-extrabold text-slate-800 dark:text-slate-100">
-                <Coins className="h-4 w-4 text-[#F5B73B]" strokeWidth={2.2} />
-                {poin}
-              </p>
-              <Link to="/event/daily-streak" className="mt-0.5 inline-block text-[10.5px] font-bold text-[#2563EB]">
-                Tukar poin
-              </Link>
-            </div>
+            <p className="mt-0.5 text-[10.5px] text-slate-400">{lihatSaldo ? rupiahTitik(saldo) : 'Ketuk ikon mata untuk melihat saldo'}</p>
           </div>
 
           <div className="my-3 border-t border-slate-100 dark:border-slate-800" />

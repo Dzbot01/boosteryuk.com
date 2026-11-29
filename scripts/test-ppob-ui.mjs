@@ -86,8 +86,8 @@ assert.equal(data.PPOB_MENU_LOKAL[0].label, 'Pulsa Reguler', 'label layanan loka
 assert.equal(data.PPOB_MENU_LOKAL[0].to, '/ppob/pulsa-reguler', 'klik "Pulsa Reguler" membuka Halaman B');
 // Kategori voucher pindah dari grid Topup Game ke PPOB: tile keduanya membuka halaman
 // voucher hardcode (bukan mock layanan — isinya snapshot katalog kanal voucher).
-assert.equal(data.PPOB_MENU_LOKAL[1].label, 'Voucher Game', 'tile kedua = Voucher Game (pindahan dari Topup Game)');
-assert.equal(data.PPOB_MENU_LOKAL[1].to, '/ppob/voucher', 'klik "Voucher Game" membuka halaman voucher PPOB');
+assert.equal(data.PPOB_MENU_LOKAL[1].label, 'Hiburan & Voucher', 'tile kedua = Hiburan & Voucher (voucher game hidup di kategori itu)');
+assert.equal(data.PPOB_MENU_LOKAL[1].to, '/ppob/layanan?seksi=hiburan-voucher-digital', 'klik tile melompat ke kategori Hiburan & Voucher Digital di Semua Layanan');
 assert.equal(data.PPOB_MENU_LAINNYA.label, 'Lainnya', 'tile terakhir = Lainnya');
 assert.equal(data.PPOB_MENU_LAINNYA.to, '/ppob/layanan', 'klik "Lainnya" membuka grid semua layanan selain top up game');
 assert.equal(data.RUTE_LAYANAN_PPOB, '/ppob/layanan', 'rute halaman layanan diekspor (dipakai tile live + Lainnya)');
@@ -146,8 +146,12 @@ assert.match(beranda, /md:max-w-3xl lg:max-w-5xl/, 'kontainer halaman melebar di
 assert.match(beranda, /grid-cols-3 gap-2\.5 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8/, 'grid card Menu: 3 kolom mobile (card lebih besar) → 8 kolom desktop');
 assert.match(beranda, /IDR ••••••••••/, 'saldo tersamar default');
 assert.match(beranda, /setLihatSaldo\(\(v\) => !v\)/, 'toggle mata berfungsi');
-assert.match(beranda, /divide-x divide-slate-100/, 'dua kolom dipisah garis vertikal tipis');
-assert.match(beranda, /<Coins[\s\S]{0,120}\{poin\}/, 'kolom Point dengan ikon koin');
+// Permintaan pemilik 29 Nov 2026: blok "Point 120 / Tukar poin" DIHAPUS dari card saldo.
+assert.ok(!beranda.includes('Tukar poin'), 'tautan "Tukar poin" ke daily-streak dihapus dari beranda PPOB');
+assert.ok(!beranda.includes('>Point<'), 'label "Point" dihapus dari card saldo');
+assert.ok(!/<Coins/.test(beranda), 'ikon koin poin tidak lagi dirender di beranda PPOB');
+assert.ok(!beranda.includes('divide-x divide-slate-100'), 'card saldo kini satu kolom balance saja');
+assert.match(beranda, /Balance:/, 'kolom balance tetap ada');
 for (const aksi of ['Transfer', 'Top up'])
   assert.ok(beranda.includes(`label: '${aksi}'`), `aksi cepat ${aksi} ada`);
 assert.ok(!beranda.includes("'Exchange'"), 'aksi cepat Exchange DIHAPUS dari halaman PPOB');
@@ -339,9 +343,10 @@ assert.ok(htmlKepalaPulsa.includes('Kembali ke beranda PPOB'), 'tombol kembali d
 assert.ok(!htmlKepalaPulsa.includes('Berita & pengumuman'), 'lonceng hanya di header beranda');
 
 const htmlPpob = render('/ppob', R.PpobPage);
-for (const t of ['Balance:', 'IDR ••••••••••', 'Point', '120', 'Transfer', 'Top up', 'Menu', 'Pulsa Reguler', 'Lainnya', 'Memuat layanan dari katalog penyedia', 'Selamat datang', 'BAYAR TAGIHANMU', 'HANYA DI Boosteryuk', 'News Updates'])
+for (const t of ['Balance:', 'IDR ••••••••••', 'Transfer', 'Top up', 'Menu', 'Pulsa Reguler', 'Hiburan &amp; Voucher', 'Lainnya', 'Memuat layanan dari katalog penyedia', 'Selamat datang', 'BAYAR TAGIHANMU', 'HANYA DI Boosteryuk', 'News Updates'])
   assert.ok(htmlPpob.includes(t), `beranda PPOB merender "${t}"`);
-for (const t of ['Exchange', 'Menu Service', 'View All'])
+// Permintaan pemilik 29 Nov 2026: blok poin (label, angka, tautan tukar) dihapus dari beranda.
+for (const t of ['Exchange', 'Menu Service', 'View All', 'Point', 'Tukar poin', '/event/daily-streak'])
   assert.ok(!htmlPpob.includes(t), `beranda PPOB TIDAK lagi merender "${t}"`);
 assert.match(htmlPpob, /href="\/ppob\/layanan\/e-money"/, 'aksi cepat Transfer & Top up menuju layanan e-money');
 // Layanan selain top up game datang dari server: sebelum data tiba yang tampil

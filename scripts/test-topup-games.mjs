@@ -47,7 +47,8 @@ assert.ok(!page.includes('../services/tokovoucherApi'), 'halaman indeks tidak me
 assert.match(page, /from '\.\.\/data\/topupKatalog'/, 'grid dirender dari snapshot hardcode src/data/topupKatalog.ts');
 assert.match(page, /TOPUP_KATALOG_GAME\.map\(/, 'kartu grid dipetakan dari daftar GAME snapshot, bukan dari state hasil fetch');
 assert.ok(!page.includes('TOPUP_KATALOG_VOUCHER'), 'kartu voucher tidak dirender di halaman /topup (pindah ke PPOB)');
-assert.match(page, /to="\/ppob\/voucher"/, 'halaman Topup Game menunjuk halaman voucher di PPOB');
+assert.match(page, /to="\/ppob\/layanan\?seksi=hiburan-voucher-digital"/, 'halaman Topup Game menunjuk kategori voucher di PPOB');
+assert.ok(page.indexOf('Kini tersedia pada') < page.indexOf('judul populer'), 'teks penunjuk voucher tampil SEBELUM baris chip (permintaan pemilik)');
 assert.match(page, /Kini tersedia pada/, 'teks penunjuk voucher versi baru ("Kini tersedia pada halaman PPOB")');
 assert.ok(!page.includes('punya rumah sendiri'), 'teks penunjuk voucher versi lama dihapus');
 assert.match(page, /data-katalog-hardcode="true"/, 'grid punya penanda katalog hardcode');
@@ -142,15 +143,16 @@ for (const slug of ['genshin-impact', 'zenless-zone-zero']) {
 
 /* ---------- kategori voucher pindah ke halaman PPOB ---------- */
 const appRoutes = read('src/App.tsx');
-assert.match(appRoutes, /path="ppob\/voucher"/, 'route /ppob/voucher (grid voucher) terdaftar');
-assert.match(appRoutes, /path="ppob\/voucher\/:slug"/, 'route order voucher /ppob/voucher/:slug terdaftar');
+assert.ok(!appRoutes.includes('path="ppob/voucher" element'), 'grid /ppob/voucher tersendiri DIHAPUS (data voucher masuk kategori Hiburan & Voucher Digital)');
+assert.match(appRoutes, /path="ppob\/voucher\/:slug"/, 'route order voucher /ppob/voucher/:slug tetap terdaftar');
 const ppobDataSrc = read('src/data/ppob.ts');
-assert.match(ppobDataSrc, /to: '\/ppob\/voucher'/, 'tile "Voucher Game" ada di card Menu halaman PPOB');
-const voucherPageSrc = read('src/pages/PpobVoucherPage.tsx');
-assert.match(voucherPageSrc, /TOPUP_KATALOG_VOUCHER/, 'halaman voucher memakai kartu snapshot kanal voucher');
-assert.match(voucherPageSrc, /data-voucher-grid="true"/, 'grid voucher punya penanda');
-assert.match(voucherPageSrc, /to=\{`\/ppob\/voucher\/\$\{it\.slug\}`\}/, 'kartu voucher membuka halaman order di bawah /ppob');
-assert.ok(!voucherPageSrc.includes('tokovoucherApi') && !/useEffect/.test(voucherPageSrc), 'halaman voucher juga hardcode: tanpa API & tanpa efek muat data');
+assert.match(ppobDataSrc, /to: '\/ppob\/layanan\?seksi=hiburan-voucher-digital'/, 'tile menu PPOB melompat ke kategori Hiburan & Voucher Digital');
+const layananSrc = read('src/pages/PpobLayananPage.tsx');
+assert.match(layananSrc, /TOPUP_KATALOG_VOUCHER/, 'halaman Semua Layanan merender kartu voucher game dari snapshot hardcode');
+assert.match(layananSrc, /KATEGORI_VOUCHER_GAME = 'Hiburan & Voucher Digital'/, 'voucher game hidup di kategori Hiburan & Voucher Digital');
+assert.match(layananSrc, /data-voucher-game=/, 'kartu voucher punya penanda data-voucher-game');
+assert.match(layananSrc, /seksi-\$\{slug\}/, 'tiap seksi kategori punya id untuk lompatan ?seksi=');
+assert.ok(!layananSrc.includes('tokovoucherApi') === false, 'halaman layanan tetap memakai API live untuk layanan non-voucher');
 const detailSrc = read('src/pages/TopupGameDetailPage.tsx');
 assert.match(detailSrc, /ruteKembali/, 'tautan kembali halaman detail mengikuti rute asal');
 assert.match(detailSrc, /pathname\.startsWith\('\/ppob\/voucher'\)/, 'halaman detail mengenali rute voucher PPOB');
