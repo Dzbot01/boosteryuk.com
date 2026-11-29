@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useLocation } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Gamepad2, LoaderCircle, Server, ShieldAlert, UserRound } from 'lucide-react';
 import Seo from '../components/Seo';
 import { useAuth } from '../context/AuthContext';
@@ -22,6 +22,15 @@ const BANNER_PER_SLUG: Record<string, string> = {
  */
 export default function TopupGameDetailPage() {
   const { slug = '' } = useParams();
+  const { pathname } = useLocation();
+  /**
+   * Halaman detail ini dipakai dua rute: `/topup/:slug` (game) dan
+   * `/ppob/voucher/:slug` (voucher yang pindah ke PPOB). Tautan "kembali"
+   * mengikuti rute asal supaya user tidak dilempar ke halaman yang salah.
+   */
+  const dariVoucher = pathname.startsWith('/ppob/voucher');
+  const ruteKembali = dariVoucher ? '/ppob/voucher' : '/topup';
+  const labelKembali = dariVoucher ? 'Voucher Game' : 'Topup Game';
   const { tenant } = useSiteSettings();
   /** Markup top up game: sistem 2% (atau setelan child panel yang sudah beli akses). */
   const pctTopup = markupTopupPct(tenant);
@@ -270,8 +279,8 @@ export default function TopupGameDetailPage() {
       <div className="mx-auto max-w-md px-4 pb-32 pt-16 text-center">
         <Gamepad2 className="mx-auto h-10 w-10 text-slate-300" strokeWidth={1.6} />
         <p className="mt-3 font-display text-[16px] font-extrabold text-slate-800">Game tidak ditemukan</p>
-        <Link to="/topup" className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#14143c] px-5 py-2 text-[12.5px] font-bold text-white">
-          <ArrowLeft className="h-3.5 w-3.5" /> Kembali ke Topup Game
+        <Link to={ruteKembali} className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#14143c] px-5 py-2 text-[12.5px] font-bold text-white">
+          <ArrowLeft className="h-3.5 w-3.5" /> Kembali ke {labelKembali}
         </Link>
       </div>
     );
@@ -340,8 +349,8 @@ export default function TopupGameDetailPage() {
     <div className="min-h-screen px-4 pb-32 pt-6 md:px-6" style={{ backgroundColor: '#e5e5e7' }}>
       <Seo title={`Top Up ${game.nama}`} description={`Top up ${game.nama} — ${game.tagline}. Proses otomatis lewat penyedia resmi.`} />
       <div className="mx-auto max-w-3xl lg:max-w-6xl">
-        <Link to="/topup" className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-slate-600 transition hover:text-[#14143c]">
-          <ArrowLeft className="h-3.5 w-3.5" /> Topup Game
+        <Link to={ruteKembali} className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-slate-600 transition hover:text-[#14143c]">
+          <ArrowLeft className="h-3.5 w-3.5" /> {labelKembali}
         </Link>
 
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-6">

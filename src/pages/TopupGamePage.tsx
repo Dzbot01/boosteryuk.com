@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { BadgeCheck, Gamepad2, Search, SearchX, Zap } from 'lucide-react';
 import Seo from '../components/Seo';
 import { filterByName } from '../data/topupGames';
-import { TOPUP_KATALOG, TOPUP_KATALOG_DIBULATKAN, TOPUP_KATALOG_TOTAL_PRODUK } from '../data/topupKatalog';
+import { TOPUP_GAME_DIBULATKAN, TOPUP_GAME_TOTAL_PRODUK, TOPUP_KATALOG_GAME } from '../data/topupKatalog';
 
 /**
  * Marketplace "Topup Game": pencarian realtime + grid kartu game.
@@ -15,6 +15,11 @@ import { TOPUP_KATALOG, TOPUP_KATALOG_DIBULATKAN, TOPUP_KATALOG_TOTAL_PRODUK } f
  * halaman ini kini terbuka instan tanpa satu pun permintaan jaringan, dan tidak punya
  * lagi state "server tidak dapat dihubungi". Harga & kode produk tetap live di halaman
  * detail `/topup/:slug`, jadi pesanan tidak pernah memakai data basi.
+ *
+ * Permintaan pemilik 29 Nov 2026 (lanjutan): halaman ini HANYA memuat kartu game
+ * (`TOPUP_KATALOG_GAME`). Kategori voucher (Google Play, Steam Wallet, Razer Gold,
+ * PlayStation, Xbox, Wifi ID, …) tidak lagi bercampur di sini — rumahnya sekarang di
+ * PPOB: `/ppob/voucher`, dirender dari daftar kartu voucher di file data yang sama.
  */
 const PATTERN_SVG =
   "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'>" +
@@ -38,8 +43,8 @@ interface CardItem {
 }
 
 /** Jumlah kartu & varian dibulatkan ke bawah supaya copy jujur ("160+", "2.100+"). */
-const JUMLAH_JUDUL = TOPUP_KATALOG_DIBULATKAN;
-const JUMLAH_VARIAN = Math.floor(TOPUP_KATALOG_TOTAL_PRODUK / 100) * 100;
+const JUMLAH_JUDUL = TOPUP_GAME_DIBULATKAN;
+const JUMLAH_VARIAN = Math.floor(TOPUP_GAME_TOTAL_PRODUK / 100) * 100;
 const ANGKA = (n: number) => new Intl.NumberFormat('id-ID').format(n);
 
 /**
@@ -73,10 +78,10 @@ function GameThumb({ item }: { item: CardItem }) {
 export default function TopupGamePage() {
   const [query, setQuery] = useState('');
 
-  /** Grid kartu game dari snapshot hardcode — tidak ada permintaan API di halaman ini. */
+  /** Grid kartu GAME dari snapshot hardcode — voucher tidak ikut (pindah ke PPOB). */
   const items = useMemo<CardItem[]>(
     () =>
-      TOPUP_KATALOG.map((g) => ({
+      TOPUP_KATALOG_GAME.map((g) => ({
         slug: g.slug,
         nama: g.nama,
         sub: g.jumlah > 0 ? `${ANGKA(g.jumlah)} varian nominal · proses otomatis` : 'Top up resmi · proses otomatis',
@@ -95,7 +100,7 @@ export default function TopupGamePage() {
     >
       <Seo
         title="Topup Game"
-        description={`Top up game di Boosteryuk: ${ANGKA(JUMLAH_JUDUL)}+ judul populer dan ${ANGKA(JUMLAH_VARIAN)}+ varian nominal — diamond, UC, crystal, sampai voucher game. Bayar pakai saldo, harga tampil sebelum bayar, proses otomatis 24 jam, langsung masuk ke akun.`}
+        description={`Top up game di Boosteryuk: ${ANGKA(JUMLAH_JUDUL)}+ judul game populer dan ${ANGKA(JUMLAH_VARIAN)}+ varian nominal — diamond, UC, crystal, dan mata uang in-game lainnya. Bayar pakai saldo, harga tampil sebelum bayar, proses otomatis 24 jam, langsung masuk ke akun.`}
       />
       <div className="mx-auto max-w-[1900px]">
         <header className="mb-5">
@@ -120,6 +125,14 @@ export default function TopupGamePage() {
               </li>
             ))}
           </ul>
+          <p className="mt-2.5 text-[12px] text-slate-500 sm:text-[12.5px]">
+            Cari voucher (Google Play, Steam Wallet, Razer Gold, PlayStation, Xbox, dll.)? Kategori voucher kini
+            punya rumah sendiri:{' '}
+            <Link to="/ppob/voucher" className="font-bold text-[#14143c] underline decoration-2 underline-offset-2">
+              Voucher Game
+            </Link>{' '}
+            di menu PPOB.
+          </p>
         </header>
 
         {/* ============ PENCARIAN ============ */}

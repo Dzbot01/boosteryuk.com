@@ -12,6 +12,17 @@
  *   source: "provider", sumber_katalog: "full", updated_at: "2026-11-29 02:37"
  *   163 kelompok (kanal Topup Game + Voucher Game), diurut penyedia secara alfabetis.
  *
+ * PISAH KANAL (permintaan pemilik 29 Nov 2026): halaman Topup Game hanya boleh memuat
+ * game (top up diamond/UC/mata uang in-game), sedangkan kategori VOUCHER (nama berawalan
+ * "Voucher …" plus isi non-game yang nyasar di katalog game: Wifi ID & Momo Live) pindah
+ * ke halaman PPOB `/ppob/voucher`. Pemisahnya `topupKanalVoucher()` di bawah; hasilnya
+ * `TOPUP_KATALOG_GAME` (kartu /topup) dan `TOPUP_KATALOG_VOUCHER` (kartu PPOB).
+ *
+ * LOGO DIPERBAIKI 29 Nov 2026: Blood Strike dulu menunjuk file CDN bernama "Bstation-…"
+ * (logo situs streaming, bukan game-nya); Genshin Impact & Zenless Zone Zero tidak punya
+ * logo sama sekali. Ketiganya kini memakai ikon resmi dari halaman Play Store masing-masing
+ * (play-lh.googleusercontent.com), sama seperti kartu Monster Hunter Outlanders.
+ *
  * CARA MEMPERBARUI (bila ada game baru / logo berganti):
  *   1. buka URL di atas, salin isi `groups`;
  *   2. tiap kelompok jadi satu baris di SNAPSHOT: [slug, nama, jumlahProduk, logo];
@@ -53,7 +64,7 @@ const SNAPSHOT: [string, string, number, string][] = [
   ['be-the-king', 'Be The King', 12, 'undefined/2024/04/Be-The-King-94b1ec1be0043c8ffce140220fcb733c.jpg'],
   ['black-clover-m', 'Black Clover M', 14, 'undefined/2024/04/Black-Clover-M-e306e859ecdfc6d8b802802f6055c9c9.jpg'],
   ['bleach-mobile-3d', 'Bleach Mobile 3D', 15, 'undefined/2024/04/Bleach-Mobile-3D-1f517263dca4a9173c85f9c7ef5853b7.jpg'],
-  ['blood-strike', 'Blood Strike', 25, 'undefined/2024/04/Bstation-156a8190546339693571b310c4262b02.png'],
+  ['blood-strike', 'Blood Strike', 25, 'https://play-lh.googleusercontent.com/ceJ6Da2LHBtlGJBIzMb_qo3O6aLV-nToPUZZEq18Z2DdV95qx9irRKtyK8kR8G7VDdkfnpswAic3gUwOyl8V'],
   ['cabal-infinite-combo-sea', 'Cabal Infinite Combo SEA', 4, 'tokovoucher/2024/12/download-4f3664ab81d2d2ca2f098000558c455b.jpeg'],
   ['call-of-duty-mobile', 'Call of Duty Mobile', 52, 'undefined/2024/04/cod-2717af80b56f5010f23803b39fe41267.jpg'],
   ['captain-tsubasa-ace', 'Captain Tsubasa : Ace', 9, 'undefined/2024/04/Captain-Tsubasa-Ace-26808ac3e329828b13fdbbc4f50a4213.jpg'],
@@ -217,6 +228,16 @@ const urlLogo = (logo: string) => (!logo ? '' : logo.startsWith('http') ? logo :
  * Zenless Zone Zero) supaya tidak ada halaman yatim. Urutan mengikuti urutan katalog
  * (alfabetis peka kapital, sama seperti sebelumnya).
  */
+/**
+ * Logo resmi untuk kartu yang TIDAK ada di katalog live tetapi halamannya sudah ada di
+ * repo (Genshin Impact & Zenless Zone Zero): ikon aplikasi dari halaman Play Store
+ * masing-masing, diambil 29 Nov 2026 supaya kartu tidak lagi tampil tanpa gambar.
+ */
+const LOGO_KARTU_TAMBAHAN: Record<string, string> = {
+  'genshin-impact': 'https://play-lh.googleusercontent.com/YQqyKaXX-63krqsfIzUEJWUWLINxcb5tbS6QVySdxbS7eZV7YB2dUjUvX27xA0TIGtfxQ5v-tQjwlT5tTB-O',
+  'zenless-zone-zero': 'https://play-lh.googleusercontent.com/N8j-t_IXvDvqFzN3U_19OJPIyAHHgljwVa7TMyCYpdRXRykalU3HKq9u9oPnzDXEkUOX1yyuX16yuWNDrUC_Uw',
+};
+
 export const TOPUP_KATALOG: KatalogTopupItem[] = (() => {
   const punya = new Set(SNAPSHOT.map((b) => b[0]));
   const daftar: KatalogTopupItem[] = SNAPSHOT.map(([slug, nama, jumlah, logo]) => ({
@@ -226,13 +247,36 @@ export const TOPUP_KATALOG: KatalogTopupItem[] = (() => {
     logo: urlLogo(logo),
   }));
   for (const g of TOPUP_GAMES) {
-    if (!punya.has(g.slug)) daftar.push({ slug: g.slug, nama: g.nama, jumlah: 0, logo: '' });
+    if (!punya.has(g.slug)) daftar.push({ slug: g.slug, nama: g.nama, jumlah: 0, logo: LOGO_KARTU_TAMBAHAN[g.slug] || '' });
   }
   return daftar.sort((a, b) => (a.nama < b.nama ? -1 : a.nama > b.nama ? 1 : 0));
 })();
 
-/** Jumlah kartu dibulatkan ke puluhan terdekat (dipakai di copy "160+ judul"). */
-export const TOPUP_KATALOG_DIBULATKAN = Math.floor(TOPUP_KATALOG.length / 10) * 10;
+/**
+ * Apakah kelompok ini kategori VOUCHER (bukan top up game)? Penandanya nama kelompok
+ * berawalan "Voucher …" (kanal Voucher Game penyedia: Google Play, Steam Wallet, Razer
+ * Gold, PlayStation, Xbox, …) plus dua isi non-game yang ikut terbawa katalog game
+ * (Wifi ID = voucher internet, Momo Live = koin live streaming). Roblox sengaja TETAP
+ * game: produknya Robux untuk game Roblox dan memang diminta tampil di Topup Game.
+ */
+export const TOPUP_SLUG_NON_GAME = new Set(['wifi-id', 'momo-live-cn']);
+export const topupKanalVoucher = (slug: string): boolean =>
+  slug.startsWith('voucher-') || TOPUP_SLUG_NON_GAME.has(slug);
 
-/** Total varian produk di seluruh kartu (dipakai di copy penunjuk skala katalog). */
-export const TOPUP_KATALOG_TOTAL_PRODUK = TOPUP_KATALOG.reduce((n, g) => n + (g.jumlah || 0), 0);
+/** Kartu khusus halaman Topup Game: hanya game, tanpa kategori voucher. */
+export const TOPUP_KATALOG_GAME = TOPUP_KATALOG.filter((g) => !topupKanalVoucher(g.slug));
+
+/** Kartu khusus halaman PPOB "Voucher Game": voucher & hiburan digital. */
+export const TOPUP_KATALOG_VOUCHER = TOPUP_KATALOG.filter((g) => topupKanalVoucher(g.slug));
+
+/** Jumlah kartu game dibulatkan ke puluhan terdekat (dipakai di copy "130+ judul"). */
+export const TOPUP_GAME_DIBULATKAN = Math.floor(TOPUP_KATALOG_GAME.length / 10) * 10;
+
+/** Total varian produk game (dipakai di copy penunjuk skala katalog). */
+export const TOPUP_GAME_TOTAL_PRODUK = TOPUP_KATALOG_GAME.reduce((n, g) => n + (g.jumlah || 0), 0);
+
+/** Jumlah kartu voucher dibulatkan ke puluhan terdekat (dipakai di copy halaman PPOB). */
+export const TOPUP_VOUCHER_DIBULATKAN = Math.floor(TOPUP_KATALOG_VOUCHER.length / 10) * 10;
+
+/** Total varian produk voucher (dipakai di copy halaman PPOB). */
+export const TOPUP_VOUCHER_TOTAL_PRODUK = TOPUP_KATALOG_VOUCHER.reduce((n, g) => n + (g.jumlah || 0), 0);

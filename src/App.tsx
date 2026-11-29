@@ -68,6 +68,7 @@ const PpobPage = lazy(() => import('./pages/PpobPage'));
 const PpobPulsaRegulerPage = lazy(() => import('./pages/PpobPulsaRegulerPage'));
 const PpobLayananPage = lazy(() => import('./pages/PpobLayananPage'));
 const PpobLayananOrderPage = lazy(() => import('./pages/PpobLayananOrderPage'));
+const PpobVoucherPage = lazy(() => import('./pages/PpobVoucherPage'));
 
 export default function App() {
   return (
@@ -105,6 +106,9 @@ export default function App() {
           <Route path="ppob/layanan" element={<ProtectedRoute><PpobLayananPage /></ProtectedRoute>} />
           {/* Halaman order KHUSUS per layanan (mis. ACT AXIS, OVO) atau per kategori (mis. Aktivasi Perdana). */}
           <Route path="ppob/layanan/:id" element={<ProtectedRoute><PpobLayananOrderPage /></ProtectedRoute>} />
+          {/* Kategori voucher (dipindah dari grid Topup Game): grid hardcode + halaman order-nya. */}
+          <Route path="ppob/voucher" element={<ProtectedRoute><PpobVoucherPage /></ProtectedRoute>} />
+          <Route path="ppob/voucher/:slug" element={<ProtectedRoute><TopupGameDetailPage /></ProtectedRoute>} />
           <Route path="playground" element={IS_CHILD_PANEL ? <Navigate to="/" replace /> : <PlaygroundPage />} />
           <Route path="sewa-agen-ai" element={<SewaAgenAiPage />} />
           <Route path="overview" element={<ProtectedRoute><OverviewPage /></ProtectedRoute>} />

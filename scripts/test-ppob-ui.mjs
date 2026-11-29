@@ -81,9 +81,13 @@ for (const op of Object.keys(data.PPOB_PULSA_REGULER))
 // Card Menu Service tidak lagi mock: isinya layanan ASLI dari endpoint list produk
 // penuh penyedia, difilter HANYA layanan selain top up game. Yang di data hanya
 // layanan halaman lokal + tile "Lainnya" (grid semua layanan non-game).
-assert.equal(data.PPOB_MENU_LOKAL.length, 1, 'satu layanan lokal dipatok di grid Menu Service');
-assert.equal(data.PPOB_MENU_LOKAL[0].label, 'Pulsa Reguler', 'label layanan lokal');
+assert.equal(data.PPOB_MENU_LOKAL.length, 2, 'dua layanan lokal dipatok di grid Menu Service');
+assert.equal(data.PPOB_MENU_LOKAL[0].label, 'Pulsa Reguler', 'label layanan lokal pertama');
 assert.equal(data.PPOB_MENU_LOKAL[0].to, '/ppob/pulsa-reguler', 'klik "Pulsa Reguler" membuka Halaman B');
+// Kategori voucher pindah dari grid Topup Game ke PPOB: tile keduanya membuka halaman
+// voucher hardcode (bukan mock layanan — isinya snapshot katalog kanal voucher).
+assert.equal(data.PPOB_MENU_LOKAL[1].label, 'Voucher Game', 'tile kedua = Voucher Game (pindahan dari Topup Game)');
+assert.equal(data.PPOB_MENU_LOKAL[1].to, '/ppob/voucher', 'klik "Voucher Game" membuka halaman voucher PPOB');
 assert.equal(data.PPOB_MENU_LAINNYA.label, 'Lainnya', 'tile terakhir = Lainnya');
 assert.equal(data.PPOB_MENU_LAINNYA.to, '/ppob/layanan', 'klik "Lainnya" membuka grid semua layanan selain top up game');
 assert.equal(data.RUTE_LAYANAN_PPOB, '/ppob/layanan', 'rute halaman layanan diekspor (dipakai tile live + Lainnya)');

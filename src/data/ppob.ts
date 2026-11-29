@@ -123,6 +123,9 @@ export interface PpobMenu {
  */
 export const PPOB_MENU_LOKAL: PpobMenu[] = [
   { id: 'pulsa-reguler', label: 'Pulsa Reguler', icon: 'smartphone', to: '/ppob/pulsa-reguler', desc: 'Isi pulsa semua operator, masuk 24 jam nonstop.' },
+  // Kategori voucher dipindah dari grid Topup Game ke PPOB (permintaan pemilik 29 Nov 2026):
+  // tile ini membuka halaman hardcode /ppob/voucher berisi voucher game & hiburan digital.
+  { id: 'voucher-game', label: 'Voucher Game', icon: 'gamepad', to: '/ppob/voucher', desc: 'Voucher game & hiburan digital: Google Play, Steam Wallet, Razer Gold, PlayStation, Xbox, Wifi ID, dan lainnya.' },
 ];
 
 /** Tile terakhir grid Menu Service: semua layanan selain top up game (grid card). */
