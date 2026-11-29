@@ -36,13 +36,31 @@ assert.match(page, /data:image\/svg\+xml/, 'pola watermark gamepad (SVG inline, 
 for (const c of ['Topup', 'Voucher', 'Pulsa', 'Join Reseller', 'Token Listrik', 'Paket Data', 'Voucher Data', 'Telpon & SMS', 'Inject Voucher']) {
   assert.ok(read('src/data/topupGames.ts').includes(`'${c}'`), `kategori "${c}" ada di data`);
 }
-// Permintaan pemilik: tombol menu kategori (Voucher, Pulsa, dst) DIHAPUS dari /topup;
-// grid kartu game diambil LIVE dari API katalog penyedia, bukan hardcode.
+// Permintaan pemilik: tombol menu kategori (Voucher, Pulsa, dst) DIHAPUS dari /topup.
+// Permintaan pemilik 29 Nov 2026: grid kartu game HARD CODE dari snapshot katalog penuh
+// (src/data/topupKatalog.ts) supaya user yang kembali ke /topup tidak terus memuat data
+// baru / memanggil API daftar produk penuh (action=katalog) setiap kunjungan.
 assert.ok(!page.includes('TOPUP_CATEGORIES'), 'tombol tab kategori (Voucher dkk) dihapus dari halaman /topup');
 assert.ok(!page.includes('TOPUP_OTHER'), 'daftar voucher/pulsa/reseller hardcode tidak lagi dirender');
-assert.ok(page.includes('tvKatalog'), 'grid kartu game diambil dari API katalog penyedia (action=katalog)');
-assert.ok(page.includes('item.logo') && page.includes('onError'), 'kartu game memakai logo resmi penyedia dengan fallback ikon gamepad');
-assert.ok(page.includes('server ID (Indonesia)'), 'sub kartu menyebut hanya server ID Indonesia');
+assert.ok(!page.includes('tvKatalog'), 'halaman /topup tidak lagi memanggil API katalog (action=katalog) tiap kunjungan');
+assert.ok(!page.includes('../services/tokovoucherApi'), 'halaman indeks tidak mengimpor service API sama sekali');
+assert.match(page, /from '\.\.\/data\/topupKatalog'/, 'grid dirender dari snapshot hardcode src/data/topupKatalog.ts');
+assert.match(page, /TOPUP_KATALOG\.map\(/, 'kartu grid dipetakan dari snapshot, bukan dari state hasil fetch');
+assert.match(page, /data-katalog-hardcode="true"/, 'grid punya penanda katalog hardcode');
+assert.ok(!/useEffect/.test(page), 'tidak ada efek samping/muat data di halaman indeks');
+assert.ok(page.includes('item.logo') && page.includes('onError'), 'kartu game memakai logo resmi dengan fallback ikon gamepad');
+// Copy baru: deskripsi lebih menarik TANPA kata "penyedia"; teks lama dihapus.
+assert.match(page, /data-deskripsi-topup/, 'deskripsi halaman punya penanda');
+assert.ok(!/katalog live penyedia/i.test(page), 'teks lama "katalog live penyedia …" dihapus');
+assert.ok(!/hanya server ID \(Indonesia\)/.test(page), 'frasa "hanya server ID (Indonesia)" dihapus dari deskripsi');
+assert.ok(!/penyedia/i.test(page), 'kata "penyedia" tidak dipakai lagi di halaman Topup Game');
+assert.match(page, /Proses otomatis 24 jam/, 'chip nilai jual: proses otomatis 24 jam');
+assert.match(page, /judul populer/, 'chip nilai jual menyebut jumlah judul dari snapshot');
+assert.match(page, /varian nominal/, 'chip nilai jual menyebut jumlah varian nominal dari snapshot');
+// SEO statis (prerender + sitemap) ikut bebas kata "penyedia" di halaman /topup.
+const seoTopup = JSON.parse(read('src/seo/pages.json')).static.find((x) => x.path === '/topup');
+assert.ok(seoTopup && !/penyedia/i.test(JSON.stringify(seoTopup)), 'SEO /topup (title, description, intro, FAQ) tidak memakai kata "penyedia"');
+assert.match(seoTopup.title, /160\+ Judul Game & Voucher/, 'judul SEO /topup menyebut skala katalog');
 assert.match(page, /placeholder="Cari game…"/, 'placeholder search tetap ada');
 assert.match(page, /rounded-full border border-slate-200 bg-white pl-11/, 'search bar rounded-full putih ber-border + ikon kaca');
 assert.match(page, /grid grid-cols-3 items-stretch gap-4 md:grid-cols-4 md:gap-5 lg:grid-cols-6 xl:gap-6 2xl:grid-cols-8/, 'grid 3/4/6/8 kolom responsif + items-stretch');
@@ -53,25 +71,53 @@ assert.ok(!page.includes('bg-gradient-to-t from-[#14143c]'), 'overlay gradasi na
 assert.ok(!page.includes('linear-gradient(155deg'), 'card background berwarna pada thumbnail dihapus');
 assert.ok(!/rounded-2xl bg-white p-3 shadow-sm/.test(page), 'kartu grid tidak lagi memakai card background putih');
 assert.match(page, /object-cover transition-transform duration-300 group-hover:scale/, 'image API langsung tanpa background + zoom halus saat hover');
-assert.match(page, /login ulang/i, 'PHP error: pesan wajib login ulang (tanpa fallback snapshot repo)');
-assert.ok(!page.includes('TOPUP_GAMES.map'), 'fallback snapshot repo dihapus dari grid /topup');
+assert.ok(!/login ulang/i.test(page), 'state "server tidak dapat dihubungi / login ulang" hilang — halaman tidak bergantung API');
+assert.ok(!page.includes('TOPUP_GAMES.map'), 'grid tidak lagi memetakan TOPUP_GAMES (sumbernya snapshot katalog penuh)');
 assert.match(page, /text-\[13px\] leading-snug text-slate-800 md:text-\[18px\]/, 'nama game 13px mobile / 18px desktop, rata tengah');
 assert.match(page, /Game tidak ditemukan/, 'state kosong "Game tidak ditemukan"');
-assert.match(page, /animate-pulse/, 'skeleton loading kartu');
-assert.match(page, /loading\s*\n\s*\? Array\.from/, 'skeleton tampil selama katalog live penyedia dimuat');
+assert.ok(!page.includes('SkeletonCard') && !/animate-pulse/.test(page), 'skeleton loading dihapus: grid hardcode tampil instan tanpa state memuat');
 assert.match(page, /to=\{`\/topup\/\$\{it\.slug\}`\}/, 'klik kartu membuka /topup/{slug}');
 assert.match(page, /max-w-\[1900px\]/, 'container maks ±1900px');
 
 /* ---------- 3. Data dummy & helper (fungsional) ---------- */
 const dir = mkdtempSync(path.join(tmpdir(), 'topup-games-'));
 const { outputFiles } = await build({
-  stdin: { contents: `export {TOPUP_GAMES, TOPUP_CATEGORIES, slugify, filterByName, hargaJual, TOPUP_MARKUP_PCT} from './src/data/topupGames';`, resolveDir: process.cwd(), sourcefile: 'entry.tsx' },
+  stdin: { contents: `export {TOPUP_GAMES, TOPUP_CATEGORIES, slugify, filterByName, hargaJual, TOPUP_MARKUP_PCT} from './src/data/topupGames';
+export {TOPUP_KATALOG, CDN_LOGO_TOPUP, TOPUP_KATALOG_SNAPSHOT_AT, TOPUP_KATALOG_DIBULATKAN, TOPUP_KATALOG_TOTAL_PRODUK} from './src/data/topupKatalog';`, resolveDir: process.cwd(), sourcefile: 'entry.tsx' },
   bundle: true, platform: 'node', format: 'cjs', write: false, jsx: 'automatic',
   loader: { '.css': 'empty', '.png': 'dataurl', '.gif': 'dataurl' },
   define: { 'process.env.NODE_ENV': '"development"', 'import.meta.env': '{}' },
 });
 const file = path.join(dir, 'bundle.cjs'); writeFileSync(file, outputFiles[0].text);
-const { TOPUP_GAMES, TOPUP_CATEGORIES, slugify, filterByName, hargaJual, TOPUP_MARKUP_PCT } = require(file);
+const { TOPUP_GAMES, TOPUP_CATEGORIES, slugify, filterByName, hargaJual, TOPUP_MARKUP_PCT, TOPUP_KATALOG, CDN_LOGO_TOPUP, TOPUP_KATALOG_SNAPSHOT_AT, TOPUP_KATALOG_DIBULATKAN, TOPUP_KATALOG_TOTAL_PRODUK } = require(file);
+
+/* ---------- snapshot katalog hardcode: grid /topup tanpa API ---------- */
+assert.equal(TOPUP_KATALOG.length, 165, 'snapshot = 163 kelompok katalog penuh + 2 game repo (Genshin Impact, Zenless Zone Zero)');
+assert.equal(new Set(TOPUP_KATALOG.map((g) => g.slug)).size, TOPUP_KATALOG.length, 'tidak ada slug ganda di snapshot');
+assert.ok(TOPUP_KATALOG.every((g) => g.slug && g.nama), 'tiap kartu punya slug & nama');
+const namaKatalog = TOPUP_KATALOG.map((g) => g.nama);
+assert.deepEqual(namaKatalog, [...namaKatalog].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), 'kartu terurut alfabetis seperti katalog');
+assert.ok(
+  TOPUP_KATALOG.filter((g) => g.logo).every((g) => g.logo.startsWith(CDN_LOGO_TOPUP) || g.logo.startsWith('https://play-lh.googleusercontent.com/')),
+  'logo relatif dipetakan ke URL CDN absolut (URL non-CDN dibiarkan utuh)',
+);
+assert.ok(TOPUP_KATALOG.filter((g) => g.logo).length >= 160, 'hampir semua kartu punya logo resmi');
+assert.equal(TOPUP_KATALOG_DIBULATKAN, 160, 'angka untuk copy "160+ judul populer"');
+assert.ok(TOPUP_KATALOG_TOTAL_PRODUK > 1500, `total varian produk dari snapshot (${TOPUP_KATALOG_TOTAL_PRODUK})`);
+assert.match(TOPUP_KATALOG_SNAPSHOT_AT, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/, 'snapshot mencatat waktu pengambilan katalog');
+for (const [slug, nm, jumlah] of [['free-fire', 'Free Fire', 229], ['mobile-legends', 'Mobile Legends', 123], ['pubg-mobile', 'PUBG Mobile', 45], ['roblox', 'Roblox', 25], ['voucher-steam-wallet', 'Voucher Steam Wallet', 40]]) {
+  const g = TOPUP_KATALOG.find((x) => x.slug === slug);
+  assert.ok(g, `kartu ${nm} ada di snapshot`);
+  assert.equal(g.nama, nm, `nama ${slug} sesuai katalog`);
+  assert.equal(g.jumlah, jumlah, `jumlah varian ${slug} sesuai katalog`);
+  assert.ok(g.logo.startsWith('https://'), `logo ${slug} berupa URL absolut`);
+}
+for (const slug of ['genshin-impact', 'zenless-zone-zero']) {
+  const g = TOPUP_KATALOG.find((x) => x.slug === slug);
+  assert.ok(g, `${slug} tetap punya kartu (halaman detail + sitemap-nya sudah ada)`);
+  assert.equal(g.logo, '', `${slug} tanpa logo → memakai ikon gamepad netral`);
+  assert.equal(g.jumlah, 0, `${slug} tanpa angka varian (tidak mengarang jumlah)`);
+}
 
 assert.equal(TOPUP_CATEGORIES.length, 9, 'sembilan tab kategori');
 assert.equal(TOPUP_GAMES.length, 17, '17 kartu game (16 kanal Topup Game + Roblox kanal Voucher Game)');
@@ -479,5 +525,5 @@ const perilaku = execFileSync(
 ).trim();
 assert.equal(perilaku, 'OK', 'perilaku nama tampilan & rapihkanKatalog sesuai konvensi pricelist resmi');
 
-console.log('PASS Topup Game: menu tampil untuk pengunjung/user/child panel DAN admin (ADMIN_MENU) + route /topup & /topup/:slug, UI marketplace sesuai spesifikasi (latar #E5E5E7 berpola, tab pill navy, search realtime, grid 3/4/6/8, skeleton, state kosong), 17 game (termasuk Roblox dari kanal Voucher Game) + helper teruji, halaman detail dengan Player/Server ID, dan transaksi lewat proxy server (signature MD5 user_code:secret:ref_id dihitung di server, secret tidak pernah ke browser).');
+console.log('PASS Topup Game: menu tampil untuk pengunjung/user/child panel DAN admin (ADMIN_MENU) + route /topup & /topup/:slug, UI marketplace sesuai spesifikasi (latar #E5E5E7 berpola, search realtime, grid 3/4/6/8, state kosong); grid kartu kini HARD CODE dari snapshot katalog penuh (165 kartu: 163 kelompok dari action=katalog + Genshin Impact & Zenless Zone Zero, logo CDN absolut, terurut alfabetis) sehingga halaman terbuka instan tanpa memanggil API daftar produk penuh, tanpa skeleton, dan tanpa state "server tidak dapat dihubungi"; deskripsi baru lebih menarik dan bebas kata "penyedia" (termasuk SEO /topup); 17 game + helper teruji, halaman detail dengan Player/Server ID tetap menarik harga & kode live, dan transaksi lewat proxy server (signature MD5 user_code:secret:ref_id dihitung di server, secret tidak pernah ke browser).');
 process.exit(0);
