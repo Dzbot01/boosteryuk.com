@@ -47,7 +47,9 @@ assert.ok(!page.includes('../services/tokovoucherApi'), 'halaman indeks tidak me
 assert.match(page, /from '\.\.\/data\/topupKatalog'/, 'grid dirender dari snapshot hardcode src/data/topupKatalog.ts');
 assert.match(page, /TOPUP_KATALOG_GAME\.map\(/, 'kartu grid dipetakan dari daftar GAME snapshot, bukan dari state hasil fetch');
 assert.ok(!page.includes('TOPUP_KATALOG_VOUCHER'), 'kartu voucher tidak dirender di halaman /topup (pindah ke PPOB)');
-assert.match(page, /to="\/ppob\/voucher"/, 'halaman Topup Game menunjuk rumah baru voucher di PPOB');
+assert.match(page, /to="\/ppob\/voucher"/, 'halaman Topup Game menunjuk halaman voucher di PPOB');
+assert.match(page, /Kini tersedia pada/, 'teks penunjuk voucher versi baru ("Kini tersedia pada halaman PPOB")');
+assert.ok(!page.includes('punya rumah sendiri'), 'teks penunjuk voucher versi lama dihapus');
 assert.match(page, /data-katalog-hardcode="true"/, 'grid punya penanda katalog hardcode');
 assert.ok(!/useEffect/.test(page), 'tidak ada efek samping/muat data di halaman indeks');
 assert.ok(page.includes('item.logo') && page.includes('onError'), 'kartu game memakai logo resmi dengan fallback ikon gamepad');
@@ -59,6 +61,9 @@ assert.ok(!/penyedia/i.test(page), 'kata "penyedia" tidak dipakai lagi di halama
 assert.match(page, /Proses otomatis 24 jam/, 'chip nilai jual: proses otomatis 24 jam');
 assert.match(page, /judul populer/, 'chip nilai jual menyebut jumlah judul dari snapshot');
 assert.match(page, /varian nominal/, 'chip nilai jual menyebut jumlah varian nominal dari snapshot');
+// Permintaan pemilik 29 Nov 2026: baris chip sempat terender DUA kali di header; hanya boleh satu.
+assert.equal(page.split('bg-white/85').length - 1, 1, 'baris chip nilai jual hanya tampil sekali (duplikat dihapus)');
+assert.equal(page.split('Poin jual singkat').length - 1, 1, 'blok chip tidak diduplikasi di header');
 // SEO statis (prerender + sitemap) ikut bebas kata "penyedia" di halaman /topup.
 const seoTopup = JSON.parse(read('src/seo/pages.json')).static.find((x) => x.path === '/topup');
 assert.ok(seoTopup && !/penyedia/i.test(JSON.stringify(seoTopup)), 'SEO /topup (title, description, intro, FAQ) tidak memakai kata "penyedia"');
