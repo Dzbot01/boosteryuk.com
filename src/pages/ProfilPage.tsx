@@ -11,17 +11,13 @@ import {
   Check,
   ChevronRight,
   Copy,
-  CreditCard,
   Crown,
   Hash,
   LogOut,
   Mail,
   Receipt,
-  Send,
-  Settings,
   User,
   UserRound,
-  Wallet,
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -29,7 +25,8 @@ import { useOrderHistory } from '../context/OrderHistoryContext';
 import { formatRupiah } from '../constants';
 
 /** Versi app yang ditampilkan pada baris "Versi App" (variabel — mudah dinaikkan). */
-const VERSI_APP = '6.1.4';
+// Permintaan pemilik 29 Nov 2026: versi app ditampilkan sebagai 2.1.
+const VERSI_APP = '2.1';
 
 /**
  * Samarkan nomor/teks di tengah: "082212347543" → "0822••••7543".
@@ -53,7 +50,7 @@ function BarisMenu({
   onClick,
   chevron = true,
 }: {
-  ikon: typeof Wallet;
+  ikon: typeof Receipt;
   warnaIkon: string;
   latarIkon: string;
   label: string;
@@ -121,7 +118,6 @@ export default function ProfilPage() {
     } catch { /* clipboard ditolak browser */ }
   };
 
-  const bukaPengaturan = () => document.getElementById('pengaturan-akun')?.scrollIntoView({ behavior: 'smooth' });
 
   return (
     <div className="min-h-screen bg-[#F5F5F7] pb-[100px] dark:bg-slate-950">
@@ -202,39 +198,20 @@ export default function ProfilPage() {
             </div>
           </div>
 
-          <div className="my-3 border-t border-slate-100 dark:border-slate-800" />
-
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            <BarisMenu
-              ikon={Wallet}
-              warnaIkon="text-violet-600 dark:text-violet-400"
-              latarIkon="bg-violet-50 dark:bg-violet-900/25"
-              label="Saldo"
-              to="/payment"
-              nilai={formatRupiah(saldo)}
-            />
-            <BarisMenu
-              ikon={CreditCard}
-              warnaIkon="text-amber-600"
-              latarIkon="bg-amber-50 dark:bg-amber-900/25"
-              label="Kartu Saya"
-              to="/deposit"
-            />
-          </div>
         </section>
 
         {/* ============ CARD 2: MENU UTAMA ============ */}
         <section className="mt-4 overflow-hidden rounded-2xl bg-white shadow-[0_8px_24px_-16px_rgba(15,23,42,0.35)] dark:bg-slate-900 md:mt-6 md:rounded-none md:bg-transparent md:shadow-none md:dark:bg-transparent md:border-t md:border-slate-100 md:pt-6 md:dark:border-slate-800 md:overflow-visible">
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            <BarisMenu ikon={Send} warnaIkon="text-emerald-600" latarIkon="bg-emerald-50 dark:bg-emerald-900/25" label="Transfer" to="/payment" />
-            <BarisMenu ikon={Receipt} warnaIkon="text-rose-600" latarIkon="bg-rose-50 dark:bg-rose-900/25" label="Riwayat" to="/riwayat-pesanan" />
+            {/* Permintaan pemilik 29 Nov 2026: menu Transfer (ke /payment) dihapus bersama
+                halamannya; "Riwayat" diganti nama menjadi "Riwayat Pesanan". */}
+            <BarisMenu ikon={Receipt} warnaIkon="text-rose-600" latarIkon="bg-rose-50 dark:bg-rose-900/25" label="Riwayat Pesanan" to="/riwayat-pesanan" />
           </div>
         </section>
 
         {/* ============ CARD 3: PENGATURAN ============ */}
         <section className="mt-4 overflow-hidden rounded-2xl bg-white shadow-[0_8px_24px_-16px_rgba(15,23,42,0.35)] dark:bg-slate-900 md:mt-6 md:rounded-none md:bg-transparent md:shadow-none md:dark:bg-transparent md:border-t md:border-slate-100 md:pt-6 md:dark:border-slate-800 md:overflow-visible">
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            <BarisMenu ikon={Settings} warnaIkon="text-violet-600 dark:text-violet-400" latarIkon="bg-violet-50 dark:bg-violet-900/25" label="Pengaturan Profil" onClick={bukaPengaturan} />
             <BarisMenu ikon={Hash} warnaIkon="text-slate-500" latarIkon="bg-slate-100 dark:bg-slate-800" label="Versi App" nilai={VERSI_APP} chevron={false} />
           </div>
         </section>

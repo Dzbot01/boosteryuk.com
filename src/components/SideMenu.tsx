@@ -153,7 +153,9 @@ const authMenu: typeof baseMenu = [
   { id: 'payment', icon: Wallet, label: 'Payment', desc: 'Saldo & transaksi' },
 ];
 
-const HIDDEN_USER_ITEMS = ['payment', 'struk'];
+// Permintaan pemilik 29 Nov 2026: menu NexSpace disembunyikan dari modal side menu
+// (route /nexspace tetap ada untuk tautan langsung).
+const HIDDEN_USER_ITEMS = ['payment', 'struk', 'ordervps'];
 const HIDDEN_PROFILE_ITEM = 'profil';
 
 export { baseMenu, authMenu };
