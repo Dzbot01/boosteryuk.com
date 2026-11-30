@@ -173,6 +173,12 @@ export default function DepositPage() {
      Fallback hanya dipakai sebelum ping kembali supaya kartu tetap tampil. */
   const isHeleket = terpilih?.provider === 'heleket';
   const kursKripto = kursHeleket && kursHeleket > 0 ? kursHeleket : HELEKET_KURS_FALLBACK;
+  /* Kolom nominal berformat DOLAR dipakai metode yang memang menagih dalam USD:
+     PayPal (tagihan final USD) dan Heleket (invoice kripto dalam USD). Keduanya
+     tetap mengirim Rupiah bulat ke server, hanya kursnya yang milik masing-masing
+     metode (paypal.php / heleket.php action=ping). */
+  const pakaiUsd = isPaypal || isHeleket;
+  const kursAktif = isPaypal ? kurs : kursKripto;
   useEffect(() => {
     if (!isPaypal || kursPaypal !== null) return;
     let hidup = true;
@@ -210,37 +216,39 @@ export default function DepositPage() {
 
   const min = terpilih?.minimum_amount ?? 1000;
   const maks = terpilih?.maximum_amount ?? 10000000;
-  /** Nominal USD yang diketik (PayPal) — maksimal 2 desimal seperti aturan PayPal. */
+  /** Nominal USD yang diketik (PayPal & Heleket) — maksimal 2 desimal. */
   const usd = Number(usdText) || 0;
   const usdValid = !!usdText && usd > 0 && /^\d+(\.\d{1,2})?$/.test(usdText.trim());
-  /* Yang dikirim ke server SELALU Rupiah bulat: untuk PayPal hasilnya dikonversi
-     dengan kurs server, untuk channel lain langsung dari input Rupiah. */
-  const amount = isPaypal ? Math.round(usd * kurs) : Number(amountText) || 0;
+  /* Yang dikirim ke server SELALU Rupiah bulat: untuk metode dolar hasilnya
+     dikonversi dengan kurs server metode itu, untuk channel lain langsung dari
+     input Rupiah. */
+  const amount = pakaiUsd ? Math.round(usd * kursAktif) : Number(amountText) || 0;
   const bonus = Math.floor((amount * 3) / 100);
   const valid =
     !!terpilih &&
     Number.isInteger(amount) &&
     amount >= min &&
     amount <= maks &&
-    (!isPaypal || usdValid);
-  /** Batas channel dalam USD (untuk label + placeholder input PayPal). */
-  const minUsd = min / kurs;
-  const maksUsd = maks / kurs;
+    (!pakaiUsd || usdValid);
+  /** Batas channel dalam USD (untuk label + placeholder input dolar). */
+  const minUsd = min / kursAktif;
+  const maksUsd = maks / kursAktif;
   const adaAktif = depositPending(aktif);
 
   /* Nominal cepat: hanya yang berada di dalam batas channel terpilih. */
-  /* Nominal cepat PayPal dalam DOLAR, tetap disaring dengan batas Rupiah channel. */
+  /* Nominal cepat dalam DOLAR (PayPal & Heleket), tetap disaring dengan batas
+     Rupiah channel. Daftar USD-nya sama: PAYPAL_QUICK_USD di constants.ts. */
   const nominalCepatUsd = useMemo(() => {
-    if (!isPaypal) return [];
+    if (!pakaiUsd) return [];
     const cocok = PAYPAL_QUICK_USD.filter((nilai) => {
-      const rupiah = Math.round(nilai * kurs);
+      const rupiah = Math.round(nilai * kursAktif);
       return rupiah >= min && rupiah <= maks;
     });
     if (cocok.length >= 2) return cocok;
     return [Math.ceil(minUsd * 100) / 100, Math.ceil(maksUsd * 0.1 * 100) / 100].filter(
       (nilai, index, list) => nilai > 0 && list.indexOf(nilai) === index,
     );
-  }, [isPaypal, kurs, min, maks, minUsd, maksUsd]);
+  }, [pakaiUsd, kursAktif, min, maks, minUsd, maksUsd]);
 
   const nominalCepat = useMemo(() => {
     if (!terpilih) return [];
@@ -497,7 +505,7 @@ export default function DepositPage() {
                   </div>
                   <p className="mt-1.5 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">{deskripsiKanal(terpilih)}</p>
                   <p className="mt-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    {isPaypal ? (
+                    {pakaiUsd ? (
                       <>
                         Min. {formatUsd(minUsd)} · Maks. {formatUsd(maksUsd)} · bonus 3% masuk sebagai saldo
                       </>
@@ -516,7 +524,7 @@ export default function DepositPage() {
                   {isHeleket ? (
                     <p className="mt-1 text-[11px] font-bold text-amber-600 dark:text-amber-400" data-kurs-heleket={kursKripto}>
                       Kurs server 1 {koinHeleket?.mataUang || 'USD'} = {formatRupiah(kursKripto)}
-                      {kursHeleket === null ? ' (memuat kurs terbaru…)' : ''}
+                      {kursHeleket === null ? ' (memuat kurs terbaru…)' : ''} · setara {formatRupiah(min)} s/d {formatRupiah(maks)}
                       {koinHeleket?.koin
                         ? ` · dibayar dalam ${koinHeleket.koin}${koinHeleket.jaringan ? ` jaringan ${koinHeleket.jaringan}` : ''}`
                         : ' · koin dipilih di halaman pembayaran'}
@@ -536,13 +544,18 @@ export default function DepositPage() {
               <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)]">
                 <div>
                   <label className="block text-[12px] font-bold text-slate-700 dark:text-slate-200" htmlFor="deposit-amount">
-                    {isPaypal ? 'Nominal deposit (USD)' : 'Nominal deposit'}
+                    {pakaiUsd ? 'Nominal deposit (USD)' : 'Nominal deposit'}
                   </label>
-                  {isPaypal ? (
-                    /* KHUSUS PAYPAL: kolom nominal berformat DOLAR. PayPal tidak menerima
-                       Rupiah, jadi user mengetik USD; konversi ke Rupiah memakai kurs server. */
+                  {pakaiUsd ? (
+                    /* Metode yang menagih dalam USD (PayPal & Heleket): kolom nominal
+                       berformat DOLAR. Konversi ke Rupiah memakai kurs server metode itu;
+                       yang dikirim ke server tetap Rupiah bulat. */
                     <div className="relative mt-1.5">
-                      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-[17px] font-black text-[#003087] dark:text-sky-300">
+                      <span
+                        className={`pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-[17px] font-black ${
+                          isPaypal ? 'text-[#003087] dark:text-sky-300' : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
                         $
                       </span>
                       <input
@@ -577,7 +590,7 @@ export default function DepositPage() {
                     />
                   )}
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {isPaypal
+                    {pakaiUsd
                       ? nominalCepatUsd.map((nilai) => (
                           <button
                             key={nilai}
@@ -607,10 +620,10 @@ export default function DepositPage() {
                   <div className="flex items-center justify-between gap-3 py-1.5 text-[12px]">
                     <span className="text-slate-500 dark:text-slate-400">Nominal</span>
                     <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
-                      {isPaypal ? formatUsd(usd) : formatRupiah(amount)}
+                      {pakaiUsd ? formatUsd(usd) : formatRupiah(amount)}
                     </span>
                   </div>
-                  {isPaypal ? (
+                  {pakaiUsd ? (
                     <div className="flex items-center justify-between gap-3 border-t border-slate-100 py-1.5 text-[12px] dark:border-slate-800">
                       <span className="text-slate-500 dark:text-slate-400">Setara Rupiah</span>
                       <span className="font-mono font-bold tabular-nums text-slate-700 dark:text-slate-200">{formatRupiah(amount)}</span>
@@ -658,7 +671,7 @@ export default function DepositPage() {
                   ? ` Nominal diketik dalam USD lalu dikonversi ke Rupiah memakai kurs server (1 USD = ${formatRupiah(kurs)}); tagihan final di PayPal tetap dalam USD.`
                   : ''}
                 {isHeleket
-                  ? ` Nominal Rupiah ditukar ke kripto memakai kurs server (1 ${koinHeleket?.mataUang || 'USD'} = ${formatRupiah(kursKripto)}). Jumlah koin, jaringan, dan alamat final dikirim Heleket setelah invoice dibuat — kirim persis jumlah itu supaya saldo tidak tertahan.`
+                  ? ` Nominal diketik dalam USD seperti tagihan Heleket; saldo masuk dihitung dalam Rupiah memakai kurs server (1 ${koinHeleket?.mataUang || 'USD'} = ${formatRupiah(kursKripto)}). Jumlah koin, jaringan, dan alamat final dikirim Heleket setelah invoice dibuat — kirim persis jumlah itu supaya saldo tidak tertahan.`
                   : ''}
               </p>
             </div>

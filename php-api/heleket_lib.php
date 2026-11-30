@@ -99,6 +99,65 @@ function hk_configured($cfg = null) {
     return $cfg['merchant'] !== '' && $cfg['api_key'] !== '';
 }
 
+/**
+ * Diagnostik konfigurasi untuk admin: apa yang benar-benar terbaca di server.
+ * Nilai merchant/api_key TIDAK pernah ikut dikirim - hanya boolean, nama kunci,
+ * dan kesimpulan berbahasa Indonesia. Dipakai action=ping dan pesan error
+ * "deposit kripto belum aktif" supaya admin tahu bagian mana yang kurang,
+ * bukan menebak-nebak (file belum terunggah? masih placeholder? salah nama
+ * kunci? bukan UUID?).
+ */
+function hk_diagnosa($cfg = null) {
+    $cfg = $cfg ?: hk_cfg(); // sekaligus memastikan file config sudah ikut terbaca
+    $file = __DIR__ . '/heleket_config.php';
+    $ada = is_file($file);
+    $mentah = $ada ? @include $file : null;
+    $array = is_array($mentah);
+    $merchantFile = $array ? trim((string)($mentah['merchant'] ?? '')) : '';
+    $keyFile = $array ? trim((string)($mentah['api_key'] ?? '')) : '';
+    $placeholderMerchant = str_contains($merchantFile, 'ISI_MERCHANT');
+    $placeholderKey = str_contains($keyFile, 'ISI_API_KEY');
+    $envMerchant = getenv('HELEKET_MERCHANT');
+    $envKey = getenv('HELEKET_API_KEY');
+    $uuidOk = (bool)preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', (string)$cfg['merchant']);
+
+    if (!$ada) {
+        $kesimpulan = 'File php-api/heleket_config.php belum ada di server. Salin heleket_config.example.php menjadi heleket_config.php di folder yang sama dengan heleket.php, lalu isi merchant dan api_key.';
+    } elseif (!$array) {
+        $kesimpulan = 'File php-api/heleket_config.php ada, tapi isinya tidak terbaca sebagai array PHP. Pastikan file diawali <?php dan diakhiri return [ ... ]; (bukan JSON, bukan $config = [...]), dan izin filenya bisa dibaca PHP (mis. 644).';
+    } elseif ($placeholderMerchant || $placeholderKey) {
+        $bagian = trim(($placeholderMerchant ? 'merchant' : '') . ($placeholderMerchant && $placeholderKey ? ' dan ' : '') . ($placeholderKey ? 'api_key' : ''));
+        $kesimpulan = 'Masih ada teks contoh (placeholder) pada ' . $bagian . ' di php-api/heleket_config.php. Selama salah satunya masih placeholder, merchant dan api_key dianggap kosong.';
+    } elseif ($cfg['merchant'] === '' || $cfg['api_key'] === '') {
+        $kesimpulan = $cfg['merchant'] === ''
+            ? 'merchant di php-api/heleket_config.php masih kosong. Isi dengan UUID merchant dari dashboard Heleket (Business - Merchants - Settings).'
+            : 'api_key di php-api/heleket_config.php masih kosong. Isi dengan API key PAYMENT (key payout tidak bisa dipakai menerima pembayaran).';
+    } elseif (!$uuidOk) {
+        $kesimpulan = 'merchant di php-api/heleket_config.php bukan format UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx). Salin ulang dari Settings merchant di dashboard Heleket.';
+    } else {
+        $kesimpulan = 'Konfigurasi Heleket terbaca lengkap di server.';
+    }
+
+    return [
+        'file_config' => 'php-api/heleket_config.php',
+        'file_ada' => $ada,
+        'file_mengembalikan_array' => $array,
+        // Nama kunci saja (tanpa nilai) supaya salah tulis seperti "merchant_id" langsung terlihat.
+        'kunci_dalam_file' => $array ? array_values(array_map('strval', array_keys($mentah))) : [],
+        'merchant_terisi' => $cfg['merchant'] !== '',
+        'api_key_terisi' => $cfg['api_key'] !== '',
+        'merchant_format_uuid' => $uuidOk,
+        'placeholder_merchant' => $placeholderMerchant,
+        'placeholder_api_key' => $placeholderKey,
+        'env_merchant' => is_string($envMerchant) && trim($envMerchant) !== '',
+        'env_api_key' => is_string($envKey) && trim($envKey) !== '',
+        'base_url' => (string)$cfg['base_url'],
+        'webhook_url' => (string)$cfg['webhook_url'],
+        'idr_rate' => (float)$cfg['idr_rate'],
+        'kesimpulan' => $kesimpulan,
+    ];
+}
+
 /** Domain halaman deposit untuk url_return / url_success (server-side saja). */
 function hk_site_url($cfg = null) {
     $cfg = $cfg ?: hk_cfg();
@@ -314,7 +373,7 @@ function hk_auth_message($code, $r) {
 function hk_api($path, $payload = null, $cfg = null) {
     $cfg = $cfg ?: hk_cfg();
     if (!hk_configured($cfg)) {
-        throw new Exception('Deposit kripto belum diaktifkan di server. Minta admin mengisi php-api/heleket_config.php (merchant + api_key).');
+        throw new Exception('Deposit kripto belum aktif di server. ' . hk_diagnosa($cfg)['kesimpulan']);
     }
     if (!function_exists('curl_init')) throw new Exception('Ekstensi cURL server diperlukan.');
     $json = json_encode($payload === null ? new stdClass() : $payload);

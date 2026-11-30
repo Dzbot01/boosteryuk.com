@@ -39,7 +39,7 @@ $event = json_decode($raw, true);
 if (!is_array($event) || strlen($raw) > 200000) hw_out(['ok' => false, 'message' => 'Body webhook tidak valid.'], 400);
 $cfg = hk_cfg();
 if (!hk_configured($cfg)) {
-    error_log('heleket webhook: konfigurasi belum lengkap (merchant/api_key).');
+    error_log('heleket webhook: ' . hk_diagnosa($cfg)['kesimpulan']);
     hw_out(['ok' => false, 'message' => 'Webhook Heleket belum dikonfigurasi di server.'], 501);
 }
 

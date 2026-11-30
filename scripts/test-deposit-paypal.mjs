@@ -103,7 +103,10 @@ assert.ok(!kat.includes('= 16000'), 'tidak ada sisa kurs lama di depositKategori
 const depo = read('src/pages/DepositPage.tsx');
 assert.match(depo, /paypalPing\(\)/, 'halaman deposit meminta kurs server');
 assert.match(depo, /PAYPAL_KURS_FALLBACK/, 'fallback kurs dipakai sebelum ping kembali');
-assert.match(depo, /const amount = isPaypal \? Math\.round\(usd \* kurs\)/, 'USD dikonversi ke Rupiah dengan kurs server');
+// Kolom nominal dolar kini dipakai PayPal dan Heleket; kursnya tetap milik metode.
+assert.match(depo, /const pakaiUsd = isPaypal \|\| isHeleket;/, 'metode berdolar: PayPal + Heleket');
+assert.match(depo, /const kursAktif = isPaypal \? kurs : kursKripto;/, 'kurs PayPal tetap dari paypal.php');
+assert.match(depo, /const amount = pakaiUsd \? Math\.round\(usd \* kursAktif\)/, 'USD dikonversi ke Rupiah dengan kurs server');
 assert.match(lib, /function pp_amount_ok\(\$amount, \$expect\)/, 'nominal order divalidasi terhadap invoice');
 assert.match(lib, /Nominal order PayPal tidak sama dengan invoice tersimpan/, 'penolakan bila nominal berbeda');
 assert.match(lib, /in_array\(\$cfg\['currency'\], \['JPY', 'KRW', 'TWD', 'HUF'\], true\) \? 0 : 2/, 'desimal mengikuti mata uang');
