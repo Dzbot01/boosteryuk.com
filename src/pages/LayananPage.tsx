@@ -28,14 +28,19 @@ export default function LayananPage() {
   }, [next]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-32 pt-8 sm:px-6">
+    /* DESKTOP: konten halaman Buat Pesanan rata KIRI (menempel rail side menu),
+       bukan di tengah layar — sisi kanan layar dipakai card vertikal panduan. */
+    <div
+      className="mx-auto max-w-6xl px-4 pb-32 pt-8 sm:px-6 lg:mx-0 lg:max-w-[1680px]"
+      data-halaman-buat-pesanan="rata-kiri"
+    >
       <Seo
         title={staticSeo('/layanan')?.title}
         fullTitle={staticSeo('/layanan')?.fullTitle}
         description={staticSeo('/layanan')?.description}
         jsonLd={faqJsonLd(staticSeo('/layanan')?.faq || [])}
       />
-      <header className="mx-auto mb-6 max-w-2xl text-center">
+      <header className="mx-auto mb-6 max-w-2xl text-center lg:mx-0 lg:max-w-3xl lg:text-left">
         <h1 className="font-display text-[22px] font-extrabold leading-tight tracking-tight text-slate-900 sm:text-[26px] dark:text-white">
           {staticSeo('/layanan')?.h1}
         </h1>
@@ -45,7 +50,7 @@ export default function LayananPage() {
       </header>
 
       {/* ================= SLIDER (atas, ukuran lebih kecil) ================= */}
-      <Reveal delay={40}>
+      <Reveal delay={40} className="lg:max-w-3xl">
         <div
           className="relative mx-auto aspect-[16/9] w-full max-w-2xl overflow-hidden rounded-[22px] border border-slate-200 shadow-[0_18px_44px_-28px_rgba(15,23,42,0.5)] dark:border-slate-700/60 sm:aspect-[21/8] lg:!aspect-[21/7]"
           onMouseEnter={() => (paused.current = true)}
@@ -96,7 +101,9 @@ export default function LayananPage() {
         <BuatPesananCard />
       </Reveal>
 
-      <SmmPanelInfo />
+      <div className="lg:max-w-6xl">
+        <SmmPanelInfo />
+      </div>
     </div>
   );
 }

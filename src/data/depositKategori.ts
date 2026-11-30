@@ -55,8 +55,14 @@ export interface KanalDeposit extends PaymentChannel {
 /** Batas nominal PayPal: konversi ke USD membuat nominal kecil tidak praktis. */
 export const PAYPAL_MINIMUM = 50000;
 export const PAYPAL_MAKSIMUM = 10000000;
-/** Kurs tampilan bila server belum mengirim kurs (angka final tetap dari server). */
-export const PAYPAL_KURS_FALLBACK = 16000;
+/**
+ * Kurs tampilan bila server belum mengirim kurs (angka final tetap dari server).
+ * Sumber: kurs tengah Bank Indonesia / JISDOR terbaru 2026 (Rp 18.375 per USD,
+ * per 30 November 2026; kisaran sepekan Rp 18.200 - Rp 18.400).
+ */
+export const PAYPAL_KURS_FALLBACK = 18375;
+/** Tanggal acuan kurs fallback di atas (ditampilkan sebagai keterangan). */
+export const PAYPAL_KURS_TANGGAL = 'kurs tengah BI/JISDOR 2026';
 
 export const PAYPAL_CHANNEL: KanalDeposit = {
   group: 'E-Wallet',

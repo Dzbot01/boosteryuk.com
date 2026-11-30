@@ -24,7 +24,8 @@ assert.match(app, /<Route path="topup" element=\{<TopupGamePage \/>} \/>/, 'rout
 assert.match(app, /<Route path="topup\/:slug" element=\{<TopupGameDetailPage \/>} \/>/, 'route detail /topup/:slug terdaftar');
 assert.match(app, /const TopupGamePage = lazy\(\(\) => import\('\.\/pages\/TopupGamePage'\)\);/, 'halaman dimuat malas (tidak membebani bundle awal)');
 const menu = read('src/components/SideMenu.tsx');
-assert.match(menu, /\| 'topup'\n  \| 'ppob';/, 'PageId topup (dan ppob) ada');
+assert.match(menu, /\| 'topup'\n  \| 'ppob'\n/, 'PageId topup (dan ppob) ada');
+assert.match(menu, /\| 'buat-pesanan';/, 'PageId induk grup Buat Pesanan ada');
 assert.match(menu, /topup: '\/topup',/, 'ROUTE_PATH topup = /topup');
 assert.match(menu, /\{ id: 'topup', icon: Gamepad2, label: 'Topup Game', desc: 'Top up game & produk digital' \},/, 'menu "Topup Game" ada di SideMenu');
 assert.match(menu, /Gamepad2,/, 'ikon Gamepad2 diimpor');
@@ -365,18 +366,19 @@ const ids = (arr) => arr.map((i) => i.id);
 const guest = getUserMenuItems(false, false, false);      // belum login, root domain
 const userIn = getUserMenuItems(true, false, false);      // user login, root domain
 const childIn = getUserMenuItems(true, false, true);      // user login, child panel
-assert.ok(ids(guest).includes('topup'), 'menu Topup Game tampil untuk pengunjung (belum login)');
-assert.ok(ids(userIn).includes('topup'), 'menu Topup Game tampil untuk user login');
-assert.ok(ids(childIn).includes('topup'), 'menu Topup Game tampil di child panel');
-// Posisi: di baseMenu topup tepat setelah "Buat Pesanan" (layanan). Untuk user login, "Buat Pesanan"
-// & "Order Nomor" berada di depan grup deposit sehingga topup mengikuti "Order Nomor"; untuk
-// pengunjung (belum login) layanan/nokos tersembunyi sehingga topup langsung setelah Dashboard.
-assert.equal(ids(userIn).indexOf('nokos'), ids(userIn).indexOf('layanan') + 1, 'user login: "Order Nomor" (OTP) di atas, tepat setelah Buat Pesanan');
-assert.equal(ids(userIn).indexOf('topup'), ids(userIn).indexOf('nokos') + 1, 'user login: Topup Game berdampingan dengan Order Nomor');
-assert.equal(ids(guest).indexOf('topup'), ids(guest).indexOf('home') + 1, 'pengunjung: item pertama setelah Dashboard');
-assert.equal(ids(childIn).indexOf('topup'), ids(childIn).indexOf('nokos') + 1, 'child panel: urutan sama dengan root domain');
-const topupGuest = guest.find((i) => i.id === 'topup');
-assert.equal(topupGuest.label, 'Topup Game', 'label menu sesuai permintaan');
+/* Permintaan pemilik: TopUp Game tidak lagi menu tersendiri — ia menjadi ANAK menu
+   grup "Buat Pesanan" (SMM, Nomor/OTP, TopUp Game, PPOB, AI Agent). */
+const anak = (arr) => (arr.find((i) => i.id === 'buat-pesanan')?.children || []).map((c) => c.id);
+assert.ok(anak(guest).includes('topup'), 'anak TopUp Game tampil untuk pengunjung (belum login)');
+assert.ok(anak(userIn).includes('topup'), 'anak TopUp Game tampil untuk user login');
+assert.ok(anak(childIn).includes('topup'), 'anak TopUp Game tampil di child panel');
+assert.equal(ids(userIn).indexOf('buat-pesanan'), 2, 'user login: grup Buat Pesanan item ke-3 (setelah Dashboard & Overview)');
+assert.equal(ids(guest).indexOf('buat-pesanan'), ids(guest).indexOf('home') + 1, 'pengunjung: grup Buat Pesanan tepat setelah Dashboard');
+assert.deepEqual(anak(userIn), ['layanan', 'nokos', 'topup', 'ppob', 'sewa-agen'], 'urutan anak: SMM → Nomor/OTP → TopUp Game → PPOB → AI Agent');
+assert.deepEqual(anak(childIn), anak(userIn), 'child panel: urutan anak sama dengan root domain');
+assert.ok(!ids(userIn).includes('topup') && !ids(userIn).includes('nokos') && !ids(userIn).includes('ppob'), 'menu lama tidak lagi tampil terpisah di root side menu');
+const topupGuest = guest.find((i) => i.id === 'buat-pesanan').children.find((c) => c.id === 'topup');
+assert.equal(topupGuest.label, 'TopUp Game', 'label anak menu sesuai permintaan');
 assert.equal(topupGuest.desc, 'Top up game & produk digital');
 const adminRoot = getAdminMenuItems(false);
 const adminChild = getAdminMenuItems(true);

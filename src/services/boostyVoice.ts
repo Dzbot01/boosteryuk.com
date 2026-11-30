@@ -6,6 +6,10 @@ import { BOOSTY_SEQUENCE, BOOSTY_WELCOME, type BoostyVoice } from '../data/boost
 /** full = sapaan + info reseller, welcome = sapaan saja, off = tanpa suara (diatur per child panel). */
 export type BoostyVoiceMode = 'full' | 'welcome' | 'off';
 
+/* Penanda "baru selesai login" dipindah ke lib/justLoggedIn (tanpa dependensi
+   aset) dan diekspor ulang di sini agar pemanggil lama tetap jalan. */
+export { JUST_LOGIN_KEY, JUST_LOGIN_WINDOW_MS, markJustLoggedIn, consumeJustLoggedIn } from '../lib/justLoggedIn';
+
 export interface BoostyVoiceState {
   voice: BoostyVoice | null;
   subtitle: string;
@@ -29,6 +33,17 @@ let retryStartedAt = 0;
 /** Retry gesture hanya berlaku sesaat setelah login; lewat itu dibatalkan. */
 const RETRY_WINDOW_MS = 60_000;
 const subs = new Set<() => void>();
+/**
+ * Kartu AI (AiAssistantCard) sudah menampilkan subtitle sendiri. Komponen itu
+ * mendaftar sebagai "host inline" selama ter-mount sehingga bar suara global di
+ * Layout tidak menampilkan UI kembar di halaman /layanan dan /sewa-agen-ai.
+ */
+let inlineHosts = 0;
+const hostSubs = new Set<() => void>();
+
+function emitHosts() {
+  hostSubs.forEach((fn) => fn());
+}
 
 const GESTURE_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'click'];
 
@@ -71,9 +86,12 @@ function clearAudio() {
 function resumeAudio() {
   if (!playing || !el || retryPending) return;
   if (Date.now() - retryStartedAt > RETRY_WINDOW_MS) {
-    // Sudah lewat jendela login: klik biasa tidak boleh membunyikan audio lagi.
-    clearAudio();
-    set({ voice: null, subtitle: '', blocked: false });
+    // Lewat jendela login: klik SEMBARANGAN tidak boleh lagi membunyikan audio,
+    // jadi listener gesture dilepas. Status blocked TETAP dipertahankan supaya
+    // bar suara global masih menampilkan tombol "Putar" — gesture eksplisit dari
+    // tombol itu selalu diizinkan browser, jadi sapaan tidak hilang percuma.
+    removeGestureRetry();
+    set({ blocked: true });
     return;
   }
   const version = playbackVersion;
@@ -179,5 +197,32 @@ export const boostyVoice = {
   },
   isActive() {
     return state.voice !== null;
+  },
+  /** Kartu AI inline sedang ter-mount (bar global harus sembunyi). */
+  subscribeHosts(fn: () => void) {
+    hostSubs.add(fn);
+    return () => {
+      hostSubs.delete(fn);
+    };
+  },
+  getInlineHosts(): number {
+    return inlineHosts;
+  },
+  /** Dipanggil AiAssistantCard saat mount; mengembalikan fungsi pelepas. */
+  attachInlineHost() {
+    inlineHosts += 1;
+    emitHosts();
+    return () => {
+      inlineHosts = Math.max(0, inlineHosts - 1);
+      emitHosts();
+    };
+  },
+  /**
+   * Putar ulang sapaan dari awal (tombol "Putar ulang" pada bar suara global).
+   * Dipanggil dari gesture user sehingga autoplay yang tadinya diblokir pasti
+   * diizinkan browser.
+   */
+  replay(mode: BoostyVoiceMode = 'full') {
+    this.start(mode);
   },
 };

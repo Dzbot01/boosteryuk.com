@@ -56,8 +56,11 @@ return [
     'webhook_id' => '',
     // PayPal tidak menerima IDR: nominal Rupiah dikonversi ke mata uang ini.
     'currency'   => 'USD',
-    // Kurs server: 1 USD = Rp 16.000. Angka ini yang dipakai menghitung tagihan.
-    'idr_rate'   => 16000,
+    // Kurs server: 1 USD = Rp 18.375 (kurs tengah BI / JISDOR terbaru 2026,
+    // per 30 November 2026; bergerak di kisaran Rp 18.200 - Rp 18.400).
+    // Angka inilah yang dipakai menghitung tagihan PayPal dan ditampilkan ke user,
+    // jadi sesuaikan bila kurs berubah (atau override lewat env PAYPAL_IDR_RATE).
+    'idr_rate'   => 18375,
     'brand_name' => 'boosteryuk.com',
     // Domain halaman /deposit/PAYPAL untuk return_url & cancel_url.
     // Kosong = memakai host permintaan (tidak disarankan di belakang proxy).

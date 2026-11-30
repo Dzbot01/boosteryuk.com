@@ -1,6 +1,7 @@
 import { avatarPreference, type AvatarVariant } from '../services/avatarApi';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { boostyVoice } from '../services/boostyVoice';
+import { markJustLoggedIn } from '../lib/justLoggedIn';
 import { MAIN_API, IS_CHILD_PANEL } from '../lib/apiBase';
 
 // Di child panel selalu lewat /api subdomain (header tenant dari Worker).
@@ -206,7 +207,7 @@ const refresh = async () => {
         localStorage.setItem('token', data.token);
         // Penanda "baru selesai login" supaya suara Guri Booster hanya play saat login,
         // bukan saat sesi dipulihkan (refresh/kunjungan berikutnya).
-        try { sessionStorage.setItem('by-just-logged-in', String(Date.now())); } catch { /* private mode */ }
+        markJustLoggedIn();
         const avatar = await avatarPreference(data.token);
         setUser({ ...data.user, avatar_variant: avatar.avatar_variant || 'male', token: data.token });
         void fetchPlan(data.token).then((plan) => {
@@ -241,7 +242,7 @@ const refresh = async () => {
       if(data.ok && data.token){
         localStorage.setItem('token', data.token);
         // Penanda "baru selesai login" (termasuk alur redirect Google).
-        try { sessionStorage.setItem('by-just-logged-in', String(Date.now())); } catch { /* private mode */ }
+        markJustLoggedIn();
         const avatar = await avatarPreference(data.token);
         setUser({ ...data.user, avatar_variant: avatar.avatar_variant || 'male', token: data.token });
         void fetchPlan(data.token).then((plan) => {

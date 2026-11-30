@@ -37,13 +37,15 @@ assert.match(app, /<Route path="ppob\/layanan" element=\{<ProtectedRoute><PpobLa
 assert.ok(app.indexOf('path="ppob"') < app.indexOf('path=":slug"'), 'route PPOB didefinisikan sebelum catch-all :slug (struk)');
 
 const menu = read('src/components/SideMenu.tsx');
-assert.match(menu, /\| 'ppob';/, 'PageId ppob ada');
+assert.match(menu, /\| 'ppob'\n/, 'PageId ppob ada');
 assert.match(menu, /ppob: '\/ppob',/, 'ROUTE_PATH ppob = /ppob');
 assert.match(menu, /\{ id: 'ppob', icon: Zap, label: 'PPOB', desc: 'Pulsa, paket data, e-money & bayar tagihan' \},/, 'menu PPOB ada di baseMenu (side menu user)');
+// PPOB kini menjadi ANAK menu grup "Buat Pesanan" (SMM, Nomor/OTP, TopUp Game, PPOB, AI Agent).
+assert.match(menu, /\{ id: 'ppob', icon: Zap, label: 'PPOB', desc: 'Pulsa, paket data, e-money & bayar tagihan' \},\n  \{ id: 'sewa-agen', icon: Bot, label: 'AI Agent'/, 'PPOB anak grup Buat Pesanan, diikuti AI Agent');
 assert.match(menu, /\{ id: 'ppob' as const, icon: Zap, label: 'PPOB', desc: 'Pulsa, paket data, e-money & bayar tagihan', path: '\/ppob' \},/, 'menu PPOB juga ada di ADMIN_MENU');
 assert.match(menu, /'overview', 'ppob'\];/, 'PPOB butuh login (AUTH_REQUIRED)');
-assert.ok(menu.indexOf("label: 'Topup Game', desc: 'Top up game & produk digital' },") < menu.indexOf("label: 'PPOB'"), 'PPOB tepat setelah Topup Game di baseMenu');
-assert.ok(menu.indexOf("...base.slice(0, 6),...authMenu,...base.slice(6)") > 0, 'urutan menu user: Order Nomor → Topup Game → PPOB → grup deposit');
+assert.ok(menu.indexOf("label: 'TopUp Game', desc: 'Top up game & produk digital' },") < menu.indexOf("label: 'PPOB', desc: 'Pulsa, paket data, e-money & bayar tagihan' },\n  { id: 'sewa-agen'"), 'PPOB tepat setelah TopUp Game di anak grup Buat Pesanan');
+assert.ok(menu.indexOf("...base.slice(0, 3),...authMenu,...base.slice(3)") > 0, 'urutan menu user: Dashboard → Overview → Buat Pesanan → grup deposit');
 
 /* ---------- 2. Data PPOB sebagai modul (deteksi operator, produk, helper) ---------- */
 const { outputFiles: dataFiles } = await build({
@@ -257,13 +259,15 @@ const ids = (arr) => arr.map((i) => i.id);
 const userIn = getUserMenuItems(true, false, false);
 const guest = getUserMenuItems(false, false, false);
 const childIn = getUserMenuItems(true, false, true);
-assert.ok(ids(userIn).includes('ppob'), 'menu PPOB tampil untuk user login');
-assert.equal(ids(userIn).indexOf('ppob'), ids(userIn).indexOf('topup') + 1, 'PPOB tepat setelah Topup Game');
-assert.equal(ids(userIn).indexOf('topup'), ids(userIn).indexOf('nokos') + 1, 'urutan lama tetap: Order Nomor → Topup Game');
-assert.ok(!ids(guest).includes('ppob'), 'belum login: PPOB tersembunyi (butuh saldo & akun)');
-assert.ok(ids(childIn).includes('ppob'), 'child panel juga melihat PPOB');
-assert.equal(userIn.find((i) => i.id === 'ppob').label, 'PPOB');
-assert.equal(userIn.find((i) => i.id === 'ppob').desc, 'Pulsa, paket data, e-money & bayar tagihan', 'deskripsi menu sesuai layanan PPOB');
+const anak = (arr) => (arr.find((i) => i.id === 'buat-pesanan')?.children || []).map((c) => c.id);
+assert.ok(anak(userIn).includes('ppob'), 'PPOB tampil sebagai anak grup Buat Pesanan untuk user login');
+assert.deepEqual(anak(userIn), ['layanan', 'nokos', 'topup', 'ppob', 'sewa-agen'], 'urutan anak: SMM → Nomor/OTP → TopUp Game → PPOB → AI Agent');
+assert.equal(anak(userIn).indexOf('ppob'), anak(userIn).indexOf('topup') + 1, 'PPOB tepat setelah TopUp Game');
+assert.ok(!anak(guest).includes('ppob'), 'belum login: PPOB tersembunyi (butuh saldo & akun)');
+assert.ok(anak(childIn).includes('ppob'), 'child panel juga melihat PPOB');
+const ppobAnak = userIn.find((i) => i.id === 'buat-pesanan').children.find((c) => c.id === 'ppob');
+assert.equal(ppobAnak.label, 'PPOB');
+assert.equal(ppobAnak.desc, 'Pulsa, paket data, e-money & bayar tagihan', 'deskripsi menu sesuai layanan PPOB');
 
 const adminRoot = getAdminMenuItems(false);
 assert.ok(ids(adminRoot).includes('ppob'), 'admin juga punya menu PPOB');

@@ -120,8 +120,9 @@ function OrderGuideCard() {
   const [open, setOpen] = useState(false);
   return (
     <section
-      className="mb-4 w-full rounded-[18px] border border-cyan-100 bg-white px-4 py-4 shadow-[0_14px_36px_-18px_rgba(23,32,51,.22)] dark:border-slate-700 dark:bg-slate-900 sm:px-5"
+      className="mb-4 w-full rounded-[18px] border border-cyan-100 bg-white px-4 py-4 shadow-[0_14px_36px_-18px_rgba(23,32,51,.22)] dark:border-slate-700 dark:bg-slate-900 sm:px-5 xl:hidden"
       aria-label="Panduan Pemesanan"
+      data-panduan-mobile="true"
     >
       <div className="flex items-center gap-2">
         <BookOpen className="h-[18px] w-[18px]" style={{ color: COLOR.primary }} strokeWidth={2} />
@@ -151,7 +152,55 @@ function OrderGuideCard() {
         </p>
       )}
       {open && (
-        <div id="panduan-pemesanan-isi" className="mt-3 space-y-4">
+        <div id="panduan-pemesanan-isi" className="mt-3">
+          <OrderGuideContent />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Card VERTIKAL di sisi kanan layar (KHUSUS DESKTOP) yang memuat teks panduan
+ * pemesanan. Konten teks panduan yang tadinya berada di card horizontal atas
+ * form DIPINDAH ke sini — selalu terbuka, header menempel (sticky) dan isinya
+ * bisa digulir sendiri agar tidak memanjangkan halaman.
+ */
+export function OrderGuidePanel() {
+  return (
+    <section
+      aria-label="Panduan Pemesanan"
+      data-panduan-vertikal="true"
+      className="hidden overflow-hidden rounded-[18px] border border-cyan-100 bg-white shadow-[0_14px_36px_-18px_rgba(23,32,51,.22)] dark:border-slate-700 dark:bg-slate-900 xl:flex xl:max-h-[calc(100vh-7rem)] xl:flex-col"
+    >
+      <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 px-4 py-3.5 dark:border-slate-700/60">
+        <BookOpen className="h-[18px] w-[18px]" style={{ color: COLOR.primary }} strokeWidth={2} />
+        <h2 className="text-[15px] font-semibold tracking-tight" style={{ color: COLOR.dark }}>
+          Panduan Pemesanan
+        </h2>
+        <span
+          className="ml-auto rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide"
+          style={{ background: 'var(--by-active)', color: COLOR.primary }}
+        >
+          Wajib baca
+        </span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+        <OrderGuideContent narrow />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Isi teks panduan pemesanan (langkah, catatan wajib, panduan khusus followers
+ * Instagram). Dipakai bersama oleh card collapsible (mobile) dan card vertikal
+ * kanan (desktop) supaya teksnya SATU sumber — tidak diduplikasi.
+ * `narrow` = tampil di kolom sempit (card vertikal desktop) → catatan wajib 1 kolom.
+ */
+function OrderGuideContent({ narrow = false }: { narrow?: boolean }) {
+  return (
+        <div className="space-y-4">
           {/* 1) Langkah berurutan: server -> kategori -> layanan */}
           <ol className="space-y-2">
             {ORDER_STEPS.map((step, i) => (
@@ -176,7 +225,7 @@ function OrderGuideCard() {
           </ol>
 
           {/* 2) Catatan wajib (grid landscape) */}
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className={narrow ? 'grid gap-2.5' : 'grid gap-2.5 sm:grid-cols-2'}>
             {ORDER_GUIDE_NOTES.map((note) => (
               <article
                 key={note.title}
@@ -236,8 +285,6 @@ function OrderGuideCard() {
             </p>
           </article>
         </div>
-      )}
-    </section>
   );
 }
 
@@ -682,7 +729,14 @@ const handleOrder = async () => {
     const firstName = user?.username?.split(' ')[0] || user?.email?.split('@')[0] || 'Bos';
 
   return (
-  <>
+  /* DESKTOP (xl+): dua kolom — SEMUA modal/card pesanan rata kiri di kolom kiri,
+     dan card vertikal panduan pemesanan menempel di sisi kanan layar (sticky).
+     Mobile/tablet: satu kolom seperti sebelumnya (panduan collapsible di atas form). */
+  <div
+    className="xl:grid xl:grid-cols-[minmax(0,1fr)_336px] xl:items-start xl:gap-5"
+    data-buat-pesanan-layout="kiri-kanan"
+  >
+    <div className="min-w-0 xl:col-start-1 xl:row-start-1">
    <AiAssistantCard
         userName={firstName}
         category={category}
@@ -1026,7 +1080,18 @@ const handleOrder = async () => {
         </div>
       </div>
     </div>
-    </>
+    </div>
+
+    {/* Kolom kanan DESKTOP: card vertikal berisi teks panduan pemesanan (dipindah
+        dari card horizontal di atas form). Menempel saat halaman digulir. */}
+    <aside
+      className="min-w-0 xl:col-start-2 xl:row-start-1 xl:sticky xl:top-20"
+      data-panduan-samping="true"
+      aria-label="Panel panduan pemesanan desktop"
+    >
+      <OrderGuidePanel />
+    </aside>
+  </div>
   );
 }
 

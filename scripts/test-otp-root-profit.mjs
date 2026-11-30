@@ -43,9 +43,10 @@ assert.match(profit, /paket Upgrade, dan Order OTP — transaksi/, 'deskripsi ha
 
 /* ---------- 3. Menu + route tersedia di root domain ---------- */
 const side = read('src/components/SideMenu.tsx');
-assert.match(side, /const base = \[baseMenu\[0\], baseMenu\[1\], baseMenu\[2\], \{ id: 'nokos' as PageId, icon: Smartphone, label: 'Order Nomor', desc: 'Nomor OTP WhatsApp, Telegram, dll' \}, \.\.\.baseMenu\.slice\(3\)\];/, 'menu Order Nomor disusun tanpa syarat child panel');
+/* Order Nomor (OTP) kini menjadi ANAK menu grup "Buat Pesanan" — tetap tanpa syarat child panel. */
+assert.match(side, /\{ id: 'nokos', icon: Smartphone, label: 'Nomor\/OTP', desc: 'Nomor OTP WhatsApp, Telegram, dll' \},/, 'Nomor/OTP terdaftar sebagai anak grup Buat Pesanan');
 assert.ok(!/const base = child/.test(side), 'penyusunan menu tidak lagi bercabang child/root untuk Order Nomor');
-assert.match(side, /Menu "Order Nomor" \(OTP\) tampil di ROOT DOMAIN maupun child panel/, 'alasan perubahan dicatat');
+assert.match(side, /Anak "Nomor\/OTP" \(OrderOtpPage\) tampil di ROOT DOMAIN maupun child panel/, 'alasan perubahan dicatat');
 const app = read('src/App.tsx');
 const routeLine = app.split('\n').find((l) => l.includes('path="otp-service"') && l.includes('OrderOtpPage'));
 assert.ok(routeLine && !routeLine.trimStart().startsWith('//') && !routeLine.includes('*/'), 'route /otp-service aktif (bukan komentar)');
@@ -86,19 +87,20 @@ try {
   const rootIn = getUserMenuItems(true, false, false);   // root domain, user login
   const childIn = getUserMenuItems(true, false, true);   // child panel, user login
   const rootOut = getUserMenuItems(false, false, false); // root, belum login
-  const nokosRoot = rootIn.find((i) => i.id === 'nokos');
-  const nokosChild = childIn.find((i) => i.id === 'nokos');
-  assert.ok(nokosRoot, 'menu Order Nomor tampil di root domain untuk user login');
-  assert.equal(nokosRoot.label, 'Order Nomor', 'label sama dengan child panel');
-  assert.equal(nokosRoot.desc, 'Nomor OTP WhatsApp, Telegram, dll');
-  assert.ok(nokosChild, 'menu Order Nomor tetap tampil di child panel');
-  // Dua menu riwayat berdekatan (Riwayat Deposit → Riwayat Pesanan), Order Nomor mengikuti setelahnya.
+  const anak = (arr) => (arr.find((i) => i.id === 'buat-pesanan')?.children || []).map((c) => c.id);
+  const nokosRoot = anak(rootIn).includes('nokos');
+  const nokosChild = anak(childIn).includes('nokos');
+  assert.ok(nokosRoot, 'anak menu Nomor/OTP tampil di root domain untuk user login');
+  const grupRoot = rootIn.find((i) => i.id === 'buat-pesanan');
+  assert.equal(grupRoot.children.find((c) => c.id === 'nokos').label, 'Nomor/OTP', 'label anak OTP di grup Buat Pesanan');
+  assert.equal(grupRoot.children.find((c) => c.id === 'nokos').desc, 'Nomor OTP WhatsApp, Telegram, dll');
+  assert.ok(nokosChild, 'anak menu Nomor/OTP tetap tampil di child panel');
+  // Dua menu riwayat berdekatan (Riwayat Deposit → Riwayat Pesanan).
   assert.equal(ids(rootIn).indexOf('riwayat'), ids(rootIn).indexOf('riwayat-deposit') + 1, 'Riwayat Pesanan tepat setelah Riwayat Deposit');
-  assert.equal(ids(rootIn).indexOf('nokos'), ids(rootIn).indexOf('layanan') + 1, 'Order Nomor (OTP) di bagian atas: tepat setelah Buat Pesanan');
-  assert.equal(ids(rootIn).indexOf('topup'), ids(rootIn).indexOf('nokos') + 1, 'Topup Game berdampingan dengan Order Nomor');
+  assert.equal(ids(rootIn).indexOf('buat-pesanan'), 2, 'grup Buat Pesanan di bagian atas (setelah Dashboard & Overview)');
   assert.equal(ids(childIn).indexOf('riwayat'), ids(childIn).indexOf('riwayat-deposit') + 1, 'child panel: dua menu riwayat juga berdekatan');
   assert.ok(!ids(rootOut).includes('riwayat-deposit'), 'belum login: Riwayat Deposit tetap tersembunyi');
-  assert.ok(!rootOut.some((i) => i.id === 'nokos'), 'belum login: menu disembunyikan (halaman memang butuh login)');
+  assert.ok(!anak(rootOut).includes('nokos'), 'belum login: anak Nomor/OTP disembunyikan (halaman memang butuh login)');
   assert.ok(!childIn.some((i) => i.id === 'plus'), 'child panel tetap tanpa menu Upgrade');
 
   /* ---------- 5. Kartu Penghasilan merender angka OTP ---------- */

@@ -34,8 +34,9 @@ import {
   Crown,
   Star,
   Zap,
+  ChevronDown,
 } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 function animateEventText(button: HTMLButtonElement) {
   const label = button.querySelector<HTMLElement>('[data-event-label]');
@@ -80,7 +81,9 @@ export type PageId =
   | 'sewa-agen'
   | 'plus'
   | 'topup'
-  | 'ppob';
+  | 'ppob'
+  /** Induk grup "Buat Pesanan" (tidak bernavigasi; klik = buka anak menu). */
+  | 'buat-pesanan';
 
 export const ROUTE_PATH: Record<PageId, string> = {
   home: '/',
@@ -107,6 +110,7 @@ export const ROUTE_PATH: Record<PageId, string> = {
   support: '/support',
   manualdepo: '/manualdepo',
   nokos: '/otp-service',
+  'buat-pesanan': '/layanan',
   artikel: '/artikel',
   'papan-penilaian': '/papan-penilaian',
 };
@@ -118,7 +122,8 @@ interface SideMenuProps {
   onOpen?: () => void;
 }
 
-const baseMenu: {
+/** Satu baris menu side panel; `children` hanya dipakai induk grup Buat Pesanan. */
+export interface SideMenuItem {
   id: PageId;
   icon: typeof Home;
   label: string;
@@ -126,7 +131,11 @@ const baseMenu: {
   badge?: string;
   tag?: string;
   neon?: boolean;
-}[] = [
+  /** Anak menu yang muncul saat induk diklik (grup Buat Pesanan). */
+  children?: { id: PageId; icon: typeof Home; label: string; desc: string }[];
+}
+
+const baseMenu: SideMenuItem[] = [
   { id: 'home', icon: Home, label: 'Dashboard', desc: 'Beranda utama' },
   { id: 'overview', icon: LayoutGrid, label: 'Overview', desc: 'Ringkasan akun & statistik' },
   { id: 'layanan', icon: ShoppingCart, label: 'Buat Pesanan', desc: 'Katalog & order layanan' },
@@ -147,7 +156,32 @@ const baseMenu: {
   { id: 'plus', icon: Sparkles, label: 'Upgrade', desc: 'Paket Plus & EXTRA', neon: true },
 ];
 
-const authMenu: typeof baseMenu = [
+/**
+ * Grup "Buat Pesanan" — permintaan pemilik: menu Order Nomor, Topup Game, PPOB,
+ * dan SMM (layanan) disatukan ke dalam SATU menu induk. Klik induk membuka anak
+ * menu di bawahnya: SMM, Nomor/OTP, TopUp Game, PPOB, dan AI Agent.
+ * Induk tidak bernavigasi; setiap anak tetap memakai rute lamanya.
+ */
+export const ORDER_GROUP_CHILDREN: { id: PageId; icon: typeof Home; label: string; desc: string }[] = [
+  { id: 'layanan', icon: ShoppingCart, label: 'SMM', desc: 'Katalog & order layanan sosial media' },
+  { id: 'nokos', icon: Smartphone, label: 'Nomor/OTP', desc: 'Nomor OTP WhatsApp, Telegram, dll' },
+  { id: 'topup', icon: Gamepad2, label: 'TopUp Game', desc: 'Top up game & produk digital' },
+  { id: 'ppob', icon: Zap, label: 'PPOB', desc: 'Pulsa, paket data, e-money & bayar tagihan' },
+  { id: 'sewa-agen', icon: Bot, label: 'AI Agent', desc: 'Agen AI WhatsApp, Telegram, dll' },
+];
+
+export const ORDER_GROUP: SideMenuItem = {
+  id: 'buat-pesanan' as PageId,
+  icon: ShoppingCart,
+  label: 'Buat Pesanan',
+  desc: 'SMM, Nomor/OTP, TopUp Game, PPOB & AI Agent',
+  children: ORDER_GROUP_CHILDREN,
+};
+
+/** Id menu yang dipindah ke dalam grup Buat Pesanan (tidak lagi tampil di root). */
+const ORDER_GROUP_IDS = ORDER_GROUP_CHILDREN.map((item) => item.id);
+
+const authMenu: SideMenuItem[] = [
   { id: 'deposit', icon: CreditCard, label: 'Deposit', desc: 'Isi ulang saldo' },
   { id: 'riwayat-deposit', icon: History, label: 'Riwayat Deposit', desc: 'Invoice & status pembayaran' },
   { id: 'payment', icon: Wallet, label: 'Payment', desc: 'Saldo & transaksi' },
@@ -185,16 +219,21 @@ export const ADMIN_MENU = [
 export function getUserMenuItems(signedIn: boolean, isAdmin: boolean, child: boolean) {
   const AUTH_REQUIRED = ['event', 'layanan', 'pengaturan', 'riwayat', 'ordervps', 'deposit', 'riwayat-deposit', 'nokos', 'plus', 'sewa-agen', 'overview', 'ppob'];
 
-  // Menu "Order Nomor" (OTP) tampil di ROOT DOMAIN maupun child panel, setelah "Buat Pesanan" —
-  // UI halamannya sama (OrderOtpPage); pendapatan OTP root dicatat di My Profit admin.
-  const base = [baseMenu[0], baseMenu[1], baseMenu[2], { id: 'nokos' as PageId, icon: Smartphone, label: 'Order Nomor', desc: 'Nomor OTP WhatsApp, Telegram, dll' }, ...baseMenu.slice(3)];
-  // Urutan atas: Dashboard, Overview, Buat Pesanan, lalu PASANGAN layanan cepat
-  // "Order Nomor" (OTP) + "Topup Game" — baru kemudian grup deposit dll, supaya
-  // dua menu transaksi harian itu selalu berada di bagian atas side menu.
-  // base[3] = Order Nomor, base[4] = Topup Game, base[5] = PPOB: tiga menu transaksi
-  // harian itu berdampingan di atas, baru grup deposit dsb.
+  // Urutan atas: Dashboard, Overview, lalu SATU menu induk "Buat Pesanan" yang
+  // memuat SMM (layanan), Nomor/OTP, TopUp Game, PPOB, dan AI Agent sebagai anak.
+  // Menu-menu itu tidak lagi tampil terpisah di root side menu.
+  // Anak "Nomor/OTP" (OrderOtpPage) tampil di ROOT DOMAIN maupun child panel —
+  // UI halamannya sama; pendapatan OTP root dicatat di My Profit admin.
+  const base = [
+    baseMenu[0],
+    baseMenu[1],
+    { id: ORDER_GROUP.id, icon: ORDER_GROUP.icon, label: ORDER_GROUP.label, desc: ORDER_GROUP.desc },
+    ...baseMenu.slice(2).filter((item) => !ORDER_GROUP_IDS.includes(item.id)),
+  ];
+  // base[3] = NexSpace dst; grup deposit disisipkan tepat setelah Buat Pesanan
+  // supaya menu transaksi harian tetap di bagian atas side menu.
   const combined = signedIn
-   ? [...base.slice(0, 6),...authMenu,...base.slice(6)]
+   ? [...base.slice(0, 3),...authMenu,...base.slice(3)]
     : base;
 
   // Dua menu riwayat harus BERDEKATAN: "Riwayat Pesanan" digeser tepat setelah "Riwayat Deposit"
@@ -216,10 +255,20 @@ export function getUserMenuItems(signedIn: boolean, isAdmin: boolean, child: boo
           (item) =>
            !HIDDEN_USER_ITEMS.includes(item.id) &&
             item.id!== HIDDEN_PROFILE_ITEM &&
-            (!AUTH_REQUIRED.includes(item.id) || signedIn) &&
+            // Induk "Buat Pesanan" tidak dikunci login; ANAK-nya yang disaring di bawah
+            // supaya pengunjung tetap melihat TopUp Game seperti sebelum grup dibuat.
+            (item.id === 'buat-pesanan' || !AUTH_REQUIRED.includes(item.id) || signedIn) &&
             // Child panel: sembunyikan menu "Upgrade" (upsell tidak relevan di panel kloning).
             !(child && item.id === 'plus'),
-        );
+        )
+       // Anak menu grup Buat Pesanan ikut aturan login (SMM/OTP/PPOB/AI Agent butuh akun).
+       .map((item) =>
+          item.id === 'buat-pesanan'
+           ? { ...item, children: (item.children ?? ORDER_GROUP_CHILDREN).filter((kid) => !AUTH_REQUIRED.includes(kid.id) || signedIn) }
+            : item,
+        )
+       // Induk tanpa anak yang boleh terlihat (mis. pengunjung) tidak perlu tampil.
+       .filter((item) => item.id !== 'buat-pesanan' || (item.children?.length ?? 0) > 0);
 
   return menuItems;
 }
@@ -288,6 +337,10 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
   };
 
   const menuItems = getUserMenuItems(user !== null, isAdmin, IS_CHILD_PANEL);
+  /** Grup "Buat Pesanan" terbuka/tertutup (klik induk = tampil anak menu). */
+  const [orderOpen, setOrderOpen] = useState(false);
+  /** Rute cocok bila persis sama ATAU sub-rute (mis. /ppob/pulsa-reguler, /topup/free-fire). */
+  const ruteCocok = (rute: string) => pathname === rute || pathname.startsWith(`${rute}/`);
 
   const handleNav = (id: PageId) => {
     if (id === 'pengaturan') {
@@ -413,6 +466,83 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
               {menuItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = item.id!== 'pengaturan' && pathname === ROUTE_PATH[item.id];
+
+                /* ===== Induk grup "Buat Pesanan": klik = buka/tutup anak menu ===== */
+                if (item.id === 'buat-pesanan') {
+                  const children = item.children ?? ORDER_GROUP_CHILDREN;
+                  const childActive = children.some((child) => ruteCocok(ROUTE_PATH[child.id]));
+                  const open = expanded ? orderOpen || childActive : false;
+                  return (
+                    <li key={item.id} data-menu-grup="buat-pesanan" className={expanded ? '' : 'flex justify-center'}>
+                      <button
+                        onClick={() => {
+                          // Rail desktop (ikon saja): buka panel penuh + tampilkan anak menu.
+                          if (!expanded) { onOpen?.(); setOrderOpen(true); return; }
+                          setOrderOpen((v) => !v);
+                        }}
+                        title={item.label}
+                        aria-label={item.label}
+                        aria-expanded={open}
+                        aria-controls="menu-anak-buat-pesanan"
+                        data-menu-induk="buat-pesanan"
+                        className={`${expanded ? expandedRow(childActive) : railRow(childActive)}`}
+                      >
+                        <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2} />
+                        {expanded && (
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[13px] font-semibold leading-tight">{item.label}</span>
+                            <span className={`block truncate text-[11px] ${childActive ? 'opacity-70' : 'text-slate-400 dark:text-slate-500'}`}>
+                              {item.desc}
+                            </span>
+                          </span>
+                        )}
+                        {expanded && (
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 dark:text-slate-500 ${open ? 'rotate-180' : ''}`}
+                            strokeWidth={2.4}
+                          />
+                        )}
+                      </button>
+
+                      {/* Anak menu muncul DI BAWAH induk saat induk diklik. */}
+                      {expanded && open && (
+                        <ul
+                          id="menu-anak-buat-pesanan"
+                          data-anak-buat-pesanan="true"
+                          className="ml-4 mt-1 space-y-0.5 border-l border-slate-200 pl-2.5 dark:border-slate-700/60"
+                        >
+                          {children.map((child) => {
+                            const ChildIcon = child.icon;
+                            const active = ruteCocok(ROUTE_PATH[child.id]);
+                            return (
+                              <li key={child.id}>
+                                <button
+                                  onClick={() => handleNav(child.id)}
+                                  title={child.label}
+                                  aria-label={child.label}
+                                  aria-current={active ? 'page' : undefined}
+                                  data-anak-menu={child.id}
+                                  className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors duration-200 ${
+                                    active
+                                      ? 'by-menu-text'
+                                      : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white'
+                                  }`}
+                                >
+                                  <ChildIcon className="h-4 w-4 shrink-0" strokeWidth={2} />
+                                  <span className="min-w-0 flex-1">
+                                    <span className="block text-[12.5px] font-semibold leading-tight">{child.label}</span>
+                                    <span className="block truncate text-[10.5px] text-slate-400 dark:text-slate-500">{child.desc}</span>
+                                  </span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                }
+
                 return (
                   <li key={item.id} className={expanded ? '' : 'flex justify-center'}>
                     <button
