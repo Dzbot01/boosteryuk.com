@@ -205,6 +205,10 @@ const ep = read('php-api/heleket.php');
 assert.match(ep, /if \(\$action === 'ping'\) \{/, 'aksi ping tanpa token');
 assert.match(ep, /'idr_rate' => \$cfg\['idr_rate'\],/, 'ping mengirim kurs server');
 assert.match(ep, /'server_ip' => hk_server_ip\(\$cfg\),/, 'ping melaporkan IP keluar server (dari cache, tanpa panggilan keluar)');
+assert.match(ep, /\$diagnosa = hk_diagnosa\(\$cfg\);/, 'ping menyiapkan diagnostik');
+assert.match(ep, /'diagnosa' => \$diagnosa,/, 'ping mengirim diagnostik konfigurasi');
+assert.match(ep, /'message' => hk_configured\(\$cfg\) \? '' : \$diagnosa\['kesimpulan'\],/, 'pesan ping = kesimpulan diagnostik');
+assert.match(ep, /throw new Exception\('Deposit kripto belum aktif di server\. ' \. hk_diagnosa\(\$cfg\)\['kesimpulan'\]\);/, 'create menyebut penyebab pastinya di alert user');
 assert.match(ep, /\$uid = \(int\)cp_user_id\(\$conn, \$in\['token'\] \?\? ''\);/, 'aksi selain ping butuh token login');
 assert.match(ep, /if \(!\$uid\) hk_out\(\['ok' => false, 'message' => 'Silakan login ulang\.'\], 401\);/, 'tanpa token = 401');
 assert.match(ep, /if \(!in_array\(\$action, \['detail', 'status', 'cancel'\], true\)\) throw new Exception\('Aksi tidak valid\.'\);/, 'aksi terdaftar saja');
@@ -239,6 +243,7 @@ assert.match(hook, /heleket_raw\.txt/, 'payload webhook dilog untuk sengketa');
 assert.match(hook, /hw_out\(\['ok' => true, 'merchant_ref' => \$r\['merchant_ref'\], 'status' => \$updated\['status'\]/, 'balasan sukses');
 assert.match(hook, /hw_out\(\['ok' => false, 'message' => 'Webhook gagal diproses\.'\], 500\);/, 'gagal = 500 supaya Heleket retry');
 assert.ok(!hook.includes('cp_user_id'), 'webhook tidak butuh token login');
+assert.match(hook, /error_log\('heleket webhook: ' \. hk_diagnosa\(\$cfg\)\['kesimpulan'\]\);/, 'webhook mencatat alasan konfigurasi belum lengkap');
 assert.ok(!hook.includes("hw_out(['ok' => true, 'paid'"), 'kredit saldo tidak dilakukan dari body webhook');
 
 const cfg = read('php-api/heleket_config.example.php');
@@ -249,6 +254,25 @@ assert.match(cfg, /'webhook_url' => 'https:\/\/app\.boosteryuk\.com\/api\/heleke
 assert.match(cfg, /'webhook_ip'\s+=> '31\.133\.220\.8',/, 'IP whitelist webhook');
 assert.match(cfg, /'base_url'\s+=> 'https:\/\/api\.heleket\.hk',/, 'base URL API Heleket');
 assert.match(lib, /str_contains\(\$c\['merchant'\], 'ISI_MERCHANT'\) \|\| str_contains\(\$c\['api_key'\], 'ISI_API_KEY'\)/, 'config contoh yang belum diganti dianggap belum aktif');
+// Pesan "belum diaktifkan" yang lama membuat admin menebak-nebak. Diagnostik ini
+// menyebut penyebab pastinya tanpa pernah mengirim nilai rahasia.
+assert.match(lib, /function hk_diagnosa\(\$cfg = null\) \{/, 'diagnostik konfigurasi tersedia');
+const diagnosa = lib.slice(lib.indexOf('function hk_diagnosa('), lib.indexOf('/** Domain halaman deposit'));
+for (const kunci of ['file_ada', 'file_mengembalikan_array', 'kunci_dalam_file', 'merchant_terisi', 'api_key_terisi', 'merchant_format_uuid', 'placeholder_merchant', 'placeholder_api_key', 'env_merchant', 'env_api_key', 'kesimpulan']) {
+  assert.ok(diagnosa.includes(`'${kunci}' =>`), `diagnostik melaporkan ${kunci}`);
+}
+// Nilai rahasia hanya boleh dipakai sebagai pembanding (!== ''), tidak pernah
+// dikembalikan apa adanya di respon ping.
+assert.ok(!/=>\s*\$cfg\['api_key'\]\s*,/.test(diagnosa), 'nilai api_key tidak pernah ikut dikirim');
+assert.ok(!/=>\s*\$cfg\['merchant'\]\s*,/.test(diagnosa), 'nilai merchant tidak pernah ikut dikirim');
+assert.ok(!/=>\s*\$(keyFile|merchantFile|mentah)\s*,/.test(diagnosa), 'isi mentah file config tidak dikirim');
+assert.match(diagnosa, /array_keys\(\$mentah\)/, 'hanya NAMA kunci file yang dilaporkan, supaya salah tulis kunci terlihat');
+assert.match(diagnosa, /File php-api\/heleket_config\.php belum ada di server\./, 'kesimpulan bila file config belum diunggah');
+assert.match(diagnosa, /tidak terbaca sebagai array PHP/, 'kesimpulan bila isi file bukan return array');
+assert.match(diagnosa, /izin filenya bisa dibaca PHP/, 'kesimpulan menyebut kemungkinan izin file');
+assert.match(diagnosa, /Masih ada teks contoh \(placeholder\)/, 'kesimpulan bila placeholder belum diganti');
+assert.match(diagnosa, /bukan format UUID/, 'kesimpulan bila merchant bukan UUID');
+assert.match(lib, /throw new Exception\('Deposit kripto belum aktif di server\. ' \. hk_diagnosa\(\$cfg\)\['kesimpulan'\]\);/, 'hk_api menyebut penyebab pastinya');
 assert.match(lib, /'HELEKET_MERCHANT' => 'merchant', 'HELEKET_API_KEY' => 'api_key'/, 'semua kunci bisa dioverride env HELEKET_*');
 assert.match(lib, /\$c\['lifetime'\] = min\(43200, max\(300, \(int\)\$c\['lifetime'\]\)\);/, 'lifetime di-clamp sesuai batas dokumen Heleket');
 const gitignore = read('.gitignore');
@@ -256,6 +280,8 @@ assert.ok(gitignore.includes('php-api/heleket_config.php'), 'config asli tidak i
 assert.ok(gitignore.includes('php-api/heleket_raw.txt'), 'log mentah webhook tidak ikut ter-commit');
 assert.ok(gitignore.includes('php-api/heleket_ip.txt'), 'cache IP keluar tidak ikut ter-commit');
 assert.match(cfg, /IP allowlist/, 'contoh config menjelaskan jebakan 403 IP allowlist');
+assert.match(cfg, /curl -X POST https:\/\/app\.boosteryuk\.com\/api\/heleket\.php/, 'contoh config memberi cara ping yang benar');
+assert.match(cfg, /dibalas HTML tantangan anti-bot/, 'contoh config menjelaskan kenapa curl ke host langsung membalas HTML');
 
 /* ---------- 4. Frontend: kanal, halaman, kartu ---------- */
 const kategori = read('src/data/depositKategori.ts');
@@ -294,6 +320,16 @@ assert.match(page, /const isHeleket = terpilih\?\.provider === 'heleket';/, 'cab
 assert.match(page, /\? await heleketCall\('create', \{ amount \}\)/, 'create memakai nominal Rupiah saja');
 assert.match(page, /heleketPing\(\)/, 'kurs + koin default dibaca dari server');
 assert.match(page, /data-kurs-heleket=\{kursKripto\}/, 'kurs kripto ditampilkan');
+assert.match(page, /const pakaiUsd = isPaypal \|\| isHeleket;/, 'kolom nominal dolar dipakai PayPal dan Heleket');
+assert.match(page, /const kursAktif = isPaypal \? kurs : kursKripto;/, 'tiap metode memakai kurs servernya sendiri');
+assert.match(page, /const amount = pakaiUsd \? Math\.round\(usd \* kursAktif\) : Number\(amountText\) \|\| 0;/, 'yang dikirim ke server tetap Rupiah bulat');
+assert.match(page, /\(!pakaiUsd \|\| usdValid\)/, 'validasi format USD berlaku untuk kedua metode');
+assert.match(page, /\{pakaiUsd \? 'Nominal deposit \(USD\)' : 'Nominal deposit'\}/, 'label kolom mengikuti mata uang');
+assert.match(page, /data-mata-uang="USD"/, 'penanda input dolar tetap ada');
+assert.match(page, /data-mata-uang="IDR"/, 'channel Rupiah tetap memakai input Rupiah');
+assert.match(page, /data-nominal-cepat-usd=\{nilai\}/, 'chip nominal cepat dolar');
+assert.match(page, /\{pakaiUsd \? formatUsd\(usd\) : formatRupiah\(amount\)\}/, 'ringkasan nominal mengikuti mata uang');
+assert.ok(page.includes('Nominal diketik dalam USD seperti tagihan Heleket'), 'catatan kaki menjelaskan input USD untuk kripto');
 assert.match(page, /data-ikon-heleket="true"/, 'ikon lokal kanal kripto');
 assert.ok(page.includes('Jumlah koin, jaringan, dan alamat final dikirim Heleket'), 'catatan jumlah koin final di ringkasan');
 assert.ok(page.includes('terpilih?.provider === \'paypal\''), 'cabang PayPal lama tetap ada');
@@ -425,6 +461,12 @@ try {
   await mount('/deposit');
   await settleChannels();
   await settle();
+  /* channel Rupiah tetap memakai input Rupiah (penjaga regresi) */
+  await klik(document.querySelector('[data-kategori-deposit="qr"]'));
+  await klik([...document.querySelectorAll('[data-kanal-deposit]')].find((t) => t.getAttribute('data-kanal-deposit') === 'QRIS'));
+  await settle(30);
+  assert.equal(document.querySelector('#deposit-amount').getAttribute('data-mata-uang'), 'IDR', 'QRIS tetap mengetik Rupiah');
+
   const kripto = document.querySelector('[data-kategori-deposit="crypto"]');
   assert.ok(kripto, 'menu Crypto ada');
   await klik(kripto);
@@ -434,18 +476,29 @@ try {
   await settle(40);
   assert.ok(document.querySelector('[data-ikon-heleket="true"]'), 'ikon lokal kripto dirender');
   assert.match(text(), /Kurs server 1 USD = Rp 18\.375/, 'kurs server dari heleket.php ping');
+  assert.match(text(), /setara Rp 50\.000 s\/d Rp 10\.000\.000/, 'batas channel dalam Rupiah');
   assert.match(text(), /dibayar dalam USDT jaringan TRON/, 'koin + jaringan default dari server');
+  /* kolom nominal kini berformat DOLAR, sama seperti tagihan Heleket */
   const nominal = document.querySelector('#deposit-amount');
-  await setInput(nominal, '500000');
+  assert.equal(nominal.getAttribute('data-mata-uang'), 'USD', 'kolom nominal Heleket memakai dolar');
+  assert.equal(nominal.getAttribute('aria-label'), 'Nominal deposit dalam dolar AS');
+  assert.match(text(), /Nominal deposit \(USD\)/, 'label kolom menyebut USD');
+  assert.match(text(), /Min\. \$2\.72 · Maks\. \$544\.22/, 'batas channel ditampilkan dalam dolar');
+  const chipUsd = [...document.querySelectorAll('[data-nominal-cepat-usd]')].map((b) => b.getAttribute('data-nominal-cepat-usd'));
+  assert.deepEqual(chipUsd, ['5', '10', '20', '50', '100'], 'chip nominal cepat dalam dolar');
+  await setInput(nominal, '27.21');
   await settle(20);
+  assert.match(text(), /Setara Rupiah/, 'baris konversi ke Rupiah');
+  assert.match(text(), /Rp 499\.984/, 'USD x kurs server = Rupiah bulat');
   assert.match(text(), /Perkiraan USDT/, 'baris perkiraan koin');
-  assert.match(text(), /±27\.21/, 'perkiraan = nominal / kurs server');
+  assert.match(text(), /±27\.21/, 'perkiraan koin = nominal / kurs server');
   const konfirmasi = buttons().find((b) => b.textContent.trim() === 'Konfirmasi deposit');
   assert.equal(konfirmasi.disabled, false, 'konfirmasi aktif pada nominal valid');
   await klik(konfirmasi);
   await settle(40);
   assert.equal(hkCalls.filter((c) => c.action === 'create').length, 1, 'satu create ke heleket.php');
-  assert.equal(hkCalls.find((c) => c.action === 'create').amount, 500000, 'create mengirim nominal Rupiah');
+  assert.equal(hkCalls.find((c) => c.action === 'create').amount, 499984, 'create mengirim Rupiah bulat hasil konversi kurs server');
+  assert.equal(hkCalls.find((c) => c.action === 'create').method, undefined, 'endpoint kripto tidak mengirim method Tripay');
   assert.equal(location, '/deposit/HELEKET?invoice=BY-1-hk', 'pindah ke slug HELEKET');
 
   /* ---------- 5.3 /deposit/HELEKET: kartu invoice ---------- */
@@ -458,7 +511,8 @@ try {
   assert.equal(document.querySelector('[data-jaringan-heleket="true"]').textContent.trim(), 'TRON', 'jaringan kripto ditampilkan');
   assert.match(text(), /Kirim tepat 27\.48 USDT/, 'peringatan nominal tepat');
   assert.match(text(), /kurs server 1 USD = Rp 18\.375/, 'kurs server yang dipakai menagih');
-  assert.match(text(), /Rp 515\.000/, 'saldo masuk termasuk bonus 3%');
+  assert.match(text(), /Rp 499\.984/, 'nominal deposit dalam Rupiah');
+  assert.match(text(), /Rp 514\.983/, 'saldo masuk termasuk bonus 3%');
   assert.match(text(), /USD 27\.21/, 'mata uang + nominal tagihan');
   const qr = document.querySelector('[data-qr-heleket="true"]');
   assert.ok(qr, 'QR dirender');
@@ -500,7 +554,7 @@ try {
   await klik(document.querySelector('[data-kategori-deposit="crypto"]'));
   await klik([...document.querySelectorAll('[data-kanal-deposit]')].find((t) => t.getAttribute('data-kanal-deposit') === 'HELEKET'));
   await settle(40);
-  await setInput(document.querySelector('#deposit-amount'), '500000');
+  await setInput(document.querySelector('#deposit-amount'), '27.21');
   await settle(20);
   await klik(buttons().find((b) => b.textContent.trim() === 'Konfirmasi deposit'));
   await settle(40);

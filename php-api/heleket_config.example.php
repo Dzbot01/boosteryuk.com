@@ -42,6 +42,16 @@
  *  Catatan: Worker TIDAK dipakai untuk memanggil api.heleket.hk karena header
  *  `sign` butuh MD5, sedangkan WebCrypto di Cloudflare Workers hanya
  *  menyediakan SHA. PHP memanggil Heleket langsung (md5() bawaan).
+ *
+ *  MEMERIKSA KONFIGURASI (tanpa membuka halaman deposit):
+ *    curl -X POST https://app.boosteryuk.com/api/heleket.php \
+ *      -H 'Content-Type: application/json' -d '{"action":"ping"}'
+ *  Pakai host Worker (app.boosteryuk.com) - curl ke https://boosteryuk.com/api/...
+ *  dibalas HTML tantangan anti-bot dari hosting, bukan JSON.
+ *  Respon ping memuat: active, server_ip (untuk API allowlist Heleket), dan
+ *  diagnosa (file config ada/tidak, kuncinya terbaca/tidak, masih placeholder
+ *  atau bukan) plus `message` berisi kesimpulan siap baca. Nilai merchant dan
+ *  api_key tidak pernah dikirim ke pemanggil.
  * ---------------------------------------------------------------
  */
 return [

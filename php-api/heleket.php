@@ -38,6 +38,7 @@ $cfg = hk_cfg();
 $action = (string)($in['action'] ?? '');
 
 if ($action === 'ping') {
+    $diagnosa = hk_diagnosa($cfg);
     hk_out([
         'ok' => true,
         'active' => hk_configured($cfg),
@@ -52,7 +53,9 @@ if ($action === 'ping') {
         // merchant bila Heleket membalas 403 "restricted". Dari cache, tanpa
         // panggilan keluar, supaya ping tetap cepat.
         'server_ip' => hk_server_ip($cfg),
-        'message' => hk_configured($cfg) ? '' : 'Deposit kripto belum dikonfigurasi di server (heleket_config.php: merchant + api_key).',
+        // Diagnostik konfigurasi (tanpa nilai rahasia) + kesimpulan siap baca.
+        'diagnosa' => $diagnosa,
+        'message' => hk_configured($cfg) ? '' : $diagnosa['kesimpulan'],
     ]);
 }
 
@@ -67,7 +70,9 @@ try {
     if ($action === 'create') {
         if (!function_exists('curl_init')) throw new Exception('Ekstensi cURL server diperlukan.');
         if (!hk_configured($cfg)) {
-            throw new Exception('Deposit kripto belum diaktifkan di server. Isi merchant + api_key pada php-api/heleket_config.php.');
+            // Sebutkan penyebab pastinya (file belum ada / masih placeholder /
+            // kunci kosong / bukan UUID) supaya tidak perlu menebak.
+            throw new Exception('Deposit kripto belum aktif di server. ' . hk_diagnosa($cfg)['kesimpulan']);
         }
         $nominal = filter_var($in['amount'] ?? null, FILTER_VALIDATE_INT);
         if (!$nominal || $nominal < (int)$cfg['min_amount'] || $nominal > (int)$cfg['max_amount']) {
