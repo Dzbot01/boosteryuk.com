@@ -163,15 +163,16 @@ function OrderGuideCard() {
 /**
  * Card VERTIKAL di sisi kanan layar (KHUSUS DESKTOP) yang memuat teks panduan
  * pemesanan. Konten teks panduan yang tadinya berada di card horizontal atas
- * form DIPINDAH ke sini — selalu terbuka, header menempel (sticky) dan isinya
- * bisa digulir sendiri agar tidak memanjangkan halaman.
+ * form DIPINDAH ke sini — selalu terbuka dan UKURANNYA SAMA dengan card form di
+ * kolom kiri (mengisi penuh aside lewat inset-0): tidak lebih kecil, tidak lebih
+ * besar. Header tetap terlihat, isinya digulir di dalam card bila lebih panjang.
  */
 export function OrderGuidePanel() {
   return (
     <section
       aria-label="Panduan Pemesanan"
       data-panduan-vertikal="true"
-      className="hidden overflow-hidden rounded-[18px] border border-cyan-100 bg-white shadow-[0_14px_36px_-18px_rgba(23,32,51,.22)] dark:border-slate-700 dark:bg-slate-900 xl:flex xl:max-h-[calc(100vh-7rem)] xl:flex-col"
+      className="hidden overflow-hidden rounded-[18px] border border-cyan-100 bg-white shadow-[0_14px_36px_-18px_rgba(23,32,51,.22)] dark:border-slate-700 dark:bg-slate-900 xl:absolute xl:inset-0 xl:flex xl:flex-col"
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 px-4 py-3.5 dark:border-slate-700/60">
         <BookOpen className="h-[18px] w-[18px]" style={{ color: COLOR.primary }} strokeWidth={2} />
@@ -729,13 +730,16 @@ const handleOrder = async () => {
     const firstName = user?.username?.split(' ')[0] || user?.email?.split('@')[0] || 'Bos';
 
   return (
-  /* DESKTOP (xl+): dua kolom — SEMUA modal/card pesanan rata kiri di kolom kiri,
-     dan card vertikal panduan pemesanan menempel di sisi kanan layar (sticky).
+  /* DESKTOP (xl+): dua kolom dua baris — baris 1 asisten AI, baris 2 card form
+     Buat Pesanan (kiri) dan card vertikal panduan pemesanan (kanan) dengan TINGGI
+     YANG SAMA PERSIS (stretch + inset-0), bukan lebih kecil/lebih besar.
      Mobile/tablet: satu kolom seperti sebelumnya (panduan collapsible di atas form). */
   <div
-    className="xl:grid xl:grid-cols-[minmax(0,1fr)_336px] xl:items-start xl:gap-5"
+    className="xl:grid xl:grid-cols-[minmax(0,1fr)_336px] xl:gap-5"
     data-buat-pesanan-layout="kiri-kanan"
   >
+    {/* Baris 1 (desktop): asisten AI. Card panduan collapsible tetap di sini untuk
+        mobile/tablet dan disembunyikan di xl karena teksnya pindah ke card kanan. */}
     <div className="min-w-0 xl:col-start-1 xl:row-start-1">
    <AiAssistantCard
         userName={firstName}
@@ -749,7 +753,15 @@ const handleOrder = async () => {
         orderNotice={orderNotice}
       />
     <OrderGuideCard />
-    <div className="w-full rounded-[18px] px-4 py-5 sm:px-6 lg:px-7" style={{ background: COLOR.surface, boxShadow: '0 22px 48px -22px rgba(23,32,51,.32), 0 6px 16px -10px rgba(23,32,51,.14)' }}>
+    </div>
+
+    {/* Baris 2 kolom kiri: card form Buat Pesanan. Tinggi card panduan di kolom
+        kanan disamakan PERSIS dengan card ini (lihat aside di bawah). */}
+    <div
+      data-kartu-form="buat-pesanan"
+      className="w-full min-w-0 rounded-[18px] px-4 py-5 sm:px-6 lg:px-7 xl:col-start-1 xl:row-start-2"
+      style={{ background: COLOR.surface, boxShadow: '0 22px 48px -22px rgba(23,32,51,.32), 0 6px 16px -10px rgba(23,32,51,.14)' }}
+    >
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -1080,12 +1092,14 @@ const handleOrder = async () => {
         </div>
       </div>
     </div>
-    </div>
 
     {/* Kolom kanan DESKTOP: card vertikal berisi teks panduan pemesanan (dipindah
-        dari card horizontal di atas form). Menempel saat halaman digulir. */}
+        dari card horizontal di atas form). UKURANNYA DISAMAKAN dengan card form:
+        aside menempati baris grid yang sama (stretch mengikuti tinggi card form)
+        dan card panduan mengisi seluruh kotaknya (inset-0) — jadi tidak lebih
+        kecil dan tidak lebih besar. Isi yang lebih panjang digulir di dalam card. */}
     <aside
-      className="min-w-0 xl:col-start-2 xl:row-start-1 xl:sticky xl:top-20"
+      className="min-w-0 xl:relative xl:col-start-2 xl:row-start-2"
       data-panduan-samping="true"
       aria-label="Panel panduan pemesanan desktop"
     >

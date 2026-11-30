@@ -35,6 +35,8 @@ import {
   Star,
   Zap,
   ChevronDown,
+  Search,
+  X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -337,10 +339,43 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
   };
 
   const menuItems = getUserMenuItems(user !== null, isAdmin, IS_CHILD_PANEL);
+  // Kata kunci dibersihkan saat panel ditutup atau pindah halaman.
+  useEffect(() => { if (!isOpen) setCariMenu(''); }, [isOpen]);
+  useEffect(() => { setCariMenu(''); }, [pathname]);
   /** Grup "Buat Pesanan" terbuka/tertutup (klik induk = tampil anak menu). */
   const [orderOpen, setOrderOpen] = useState(false);
+  /**
+   * Kolom pencarian di panel/modal side menu: menyaring menu (root maupun anak
+   * grup "Buat Pesanan") berdasarkan nama dan keterangannya.
+   */
+  const [cariMenu, setCariMenu] = useState('');
+  const qMenu = cariMenu.trim().toLowerCase();
+  /** Cocok bila kata kunci ada di salah satu teks (label/keterangan/tag menu). */
+  const kenaCari = (...teks: (string | undefined)[]) =>
+    !qMenu || teks.some((t) => (t ?? '').toLowerCase().includes(qMenu));
   /** Rute cocok bila persis sama ATAU sub-rute (mis. /ppob/pulsa-reguler, /topup/free-fire). */
   const ruteCocok = (rute: string) => pathname === rute || pathname.startsWith(`${rute}/`);
+
+  const adminItems = getAdminMenuItems(IS_CHILD_PANEL);
+  /* Induk "Buat Pesanan" tetap tampil bila ada anaknya yang cocok; anak yang
+     tidak cocok disembunyikan supaya hasil pencarian langsung terlihat. */
+  const menuTampil = qMenu
+    ? menuItems
+       .map((item) =>
+          item.id === 'buat-pesanan'
+           ? { ...item, children: (item.children ?? ORDER_GROUP_CHILDREN).filter((kid) => kenaCari(kid.label, kid.desc)) }
+            : item,
+        )
+       .filter((item) =>
+          item.id === 'buat-pesanan'
+           ? (item.children?.length ?? 0) > 0
+            : kenaCari(item.label, item.desc, item.tag),
+        )
+    : menuItems;
+  const adminTampil = qMenu ? adminItems.filter((item) => kenaCari(item.label, item.desc)) : adminItems;
+  const panelOwnerCocok = kenaCari('Admin Panel Toko', 'Pendapatan, pesanan & user panel');
+  const hasilCari = (isAdmin ? adminTampil.length : menuTampil.length) + (!isAdmin && isPanelOwner && panelOwnerCocok ? 1 : 0);
+  const cariKosong = !!qMenu && hasilCari === 0;
 
   const handleNav = (id: PageId) => {
     if (id === 'pengaturan') {
@@ -399,6 +434,36 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
         )}
       </div>
 
+      {/* Kolom pencarian menu — tampil di panel penuh (modal mobile & desktop melebar),
+          tidak di rail ikon supaya tidak memakan tempat. */}
+      {expanded && (
+        <div className="shrink-0 px-3 pt-2" data-cari-menu="true">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" strokeWidth={2.2} />
+            <input
+              type="search"
+              value={cariMenu}
+              onChange={(event) => setCariMenu(event.target.value)}
+              placeholder="Cari menu…"
+              aria-label="Cari menu"
+              data-input-cari-menu="true"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2 pl-9 pr-8 text-[12.5px] font-semibold text-slate-700 outline-none transition-colors placeholder:font-medium placeholder:text-slate-400 focus:border-cyan-300 focus:bg-white dark:border-slate-700/60 dark:bg-slate-800/60 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:border-cyan-600/60"
+            />
+            {cariMenu && (
+              <button
+                type="button"
+                onClick={() => setCariMenu('')}
+                aria-label="Hapus pencarian menu"
+                data-hapus-cari-menu="true"
+                className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-200 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={2.6} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Nav */}
       <nav className={`min-h-0 flex-1 overflow-y-auto px-3 py-2 ${expanded ? '' : 'px-0'}`} aria-label="Navigasi">
         {expanded && (
@@ -410,7 +475,7 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
         {/* Admin menus */}
         {isAdmin && (
           <ul className={`space-y-1 ${expanded ? '' : 'flex flex-col items-center'}`}>
-            {getAdminMenuItems(IS_CHILD_PANEL).map((item) => {
+            {adminTampil.map((item) => {
               const Icon = item.icon;
               const isActive = pathname === item.path || pathname.startsWith(item.path);
               return (
@@ -440,7 +505,7 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
         )}
 
         {/* Admin ke-2 (pemilik child panel) */}
-        {!isAdmin && isPanelOwner && (
+        {!isAdmin && isPanelOwner && panelOwnerCocok && (
           <button
             onClick={() => { navigate('/panel-admin'); onClose(); }}
             title="Admin Panel Toko"
@@ -463,7 +528,7 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
         {!isAdmin && (
           <>
             <ul className={`space-y-1 ${expanded ? '' : 'flex flex-col items-center'}`}>
-              {menuItems.map((item) => {
+              {menuTampil.map((item) => {
                 const Icon = item.icon;
                 const isActive = item.id!== 'pengaturan' && pathname === ROUTE_PATH[item.id];
 
@@ -471,7 +536,7 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
                 if (item.id === 'buat-pesanan') {
                   const children = item.children ?? ORDER_GROUP_CHILDREN;
                   const childActive = children.some((child) => ruteCocok(ROUTE_PATH[child.id]));
-                  const open = expanded ? orderOpen || childActive : false;
+                  const open = expanded ? orderOpen || childActive || !!qMenu : false;
                   return (
                     <li key={item.id} data-menu-grup="buat-pesanan" className={expanded ? '' : 'flex justify-center'}>
                       <button
@@ -580,7 +645,7 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
               })}
             </ul>
 
-            {expanded && (
+            {expanded && !qMenu && (
               <div className="mt-4 rounded-2xl border border-cyan-100 bg-gradient-to-br from-cyan-50 to-white p-3.5 dark:border-cyan-800/30 dark:from-cyan-900/20 dark:to-slate-900">
                 <div className="flex items-center gap-2 text-cyan-700 dark:text-cyan-400">
                   <Sparkles className="h-4 w-4" strokeWidth={2.3} />
@@ -592,6 +657,25 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
               </div>
             )}
           </>
+        )}
+
+        {/* Tidak ada menu yang cocok dengan kata kunci. */}
+        {expanded && cariKosong && (
+          <div
+            data-cari-menu-kosong="true"
+            className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center dark:border-slate-700/60"
+          >
+            <p className="text-[12px] font-semibold text-slate-500 dark:text-slate-400">
+              Tidak ada menu untuk “{cariMenu.trim()}”
+            </p>
+            <button
+              type="button"
+              onClick={() => setCariMenu('')}
+              className="mt-1.5 text-[11.5px] font-bold text-cyan-600 hover:underline dark:text-cyan-400"
+            >
+              Hapus pencarian
+            </button>
+          </div>
         )}
       </nav>
 
@@ -663,6 +747,7 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
     <>
       {/* Scrim — hanya mobile/tablet */}
       <div
+        data-by-scrim="true"
         className={`fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[3px] transition-opacity duration-300 lg:hidden ${
           isOpen? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
