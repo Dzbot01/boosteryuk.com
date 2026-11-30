@@ -48,6 +48,10 @@ if ($action === 'ping') {
         'lifetime' => $cfg['lifetime'],
         'min_amount' => $cfg['min_amount'],
         'max_amount' => $cfg['max_amount'],
+        // Diagnostik: IP keluar server yang harus didaftarkan ke API allowlist
+        // merchant bila Heleket membalas 403 "restricted". Dari cache, tanpa
+        // panggilan keluar, supaya ping tetap cepat.
+        'server_ip' => hk_server_ip($cfg),
         'message' => hk_configured($cfg) ? '' : 'Deposit kripto belum dikonfigurasi di server (heleket_config.php: merchant + api_key).',
     ]);
 }

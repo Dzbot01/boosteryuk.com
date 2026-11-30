@@ -36,6 +36,11 @@ assert.match(handler, /if \(Date\.now\(\) < blockedUntil\) \{/, 'origin 429 = 50
 assert.ok(!/HELEKET_API_KEY|api_key.*heleket/i.test(worker), 'kunci Heleket tidak pernah masuk Worker');
 assert.ok(!worker.includes('https://api.heleket.hk'), 'Worker tidak memanggil API Heleket langsung (sign butuh MD5, tetap di PHP)');
 assert.ok(!/fetch\(\s*["'`]https:\/\/api\.heleket/.test(worker), 'tidak ada fetch ke host Heleket');
+assert.match(worker, /if \(url\.pathname === "\/api\/__source-ip"\) \{/, 'rute diagnostik IP keluar ada');
+assert.match(worker, /ip: request\.headers\.get\("cf-connecting-ip"\) \|\| "",/, 'membalas IP publik pemanggil sendiri');
+assert.match(worker, /IP ini milik pemanggil\./, 'ada catatan supaya IP browser tidak keliru didaftarkan ke allowlist');
+assert.ok(worker.indexOf('"/api/__source-ip"') < worker.indexOf('return proxyApi(request, ctx)'), 'rute diagnostik diperiksa sebelum proxy /api/*');
+assert.ok(worker.indexOf('"/api/__health"') < worker.indexOf('"/api/__source-ip"'), 'health tetap rute pertama');
 
 /* ---------- 2. Fungsional Worker dengan stub fetch ---------- */
 const cacheStore = { async match() { return undefined; }, async put() {}, async delete() { return false; } };
@@ -110,6 +115,20 @@ try {
   assert.equal(r.body.diteruskan_ke, 'https://boosteryuk.com/api/heleket_webhook.php', 'probe menyebutkan tujuan penerusan');
   assert.equal(calls.length, 0, 'probe tidak menyentuh origin');
 
+  /* diagnostik IP keluar: dipakai PHP untuk tahu IP yang harus didaftarkan ke
+     API allowlist merchant Heleket saat API membalas 403 "restricted" */
+  calls = [];
+  r = await json(await mod.fetch(new Request('https://app.boosteryuk.com/api/__source-ip', {
+    headers: { 'cf-connecting-ip': '203.0.113.7' },
+  }), env, ctx));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.ip, '203.0.113.7', 'IP publik pemanggil dikembalikan apa adanya');
+  assert.match(r.body.catatan, /server_ip/, 'catatan mengarahkan ke server_ip dari action=ping');
+  assert.equal(calls.length, 0, 'diagnostik IP tidak menyentuh origin');
+  r = await json(await mod.fetch(new Request('https://app.boosteryuk.com/api/__source-ip'), env, ctx));
+  assert.equal(r.body.ip, '', 'tanpa header cf-connecting-ip hasilnya kosong, bukan karangan');
+
   /* rute lain tidak berubah: /api/__health dan webhook lama tetap hidup */
   r = await json(await mod.fetch(new Request('https://app.boosteryuk.com/api/__health'), env, ctx));
   assert.equal(r.status, 200, 'health check Worker tetap jalan');
@@ -137,10 +156,35 @@ assert.ok(lib.includes("if ($op === 'services') return hk_api('/v1/payment/servi
 assert.match(lib, /if \(in_array\(\$code, \[400, 404, 422\], true\)\) throw new HkRejected\(\$msg\);/, 'penolakan tegas dibedakan dari ambiguitas');
 assert.ok(lib.includes('Timeout / balasan bukan JSON = ambigu'), 'timeout tidak melepas reservasi');
 assert.match(lib, /class HkRejected extends Exception \{\}/, 'kelas penolakan gateway');
+// 403 "You are restricted to access the site." = IP belum masuk API allowlist
+// merchant (dokumen API Heleket) - bukan kredensial salah. Pesan harus menuntun
+// admin ke tempat yang benar, bukan menyuruh mengganti merchant/API key.
+const auth = lib.slice(lib.indexOf('function hk_auth_message('), lib.indexOf('function hk_api('));
+assert.match(auth, /if \(\(int\)\$code === 403 && \(str_contains\(\$low, 'restricted'\)/, 'cabang 403 restricted dikenali');
+assert.match(auth, /belum diizinkan memanggil API Heleket/, 'pesan 403 menyebut penyebab sebenarnya');
+assert.match(auth, /API allowlist/, 'pesan 403 menyebut API allowlist di dashboard Heleket');
+assert.match(auth, /\$ip = hk_server_ip\(null, true\);/, 'pesan 403 menyertakan IP keluar yang harus didaftarkan');
+assert.match(auth, /Merchant UUID dan API key sudah terbaca benar\./, 'pesan 403 tidak menyuruh mengganti kredensial');
+assert.ok(auth.indexOf('restricted') < auth.indexOf("if (str_contains($low, 'invalid sign'))"), 'cabang IP diperiksa sebelum cabang kredensial');
+assert.match(auth, /str_contains\(\$low, 'invalid sign'\)/, 'signature salah dipetakan ke API key payment');
+assert.match(auth, /str_contains\(\$low, 'api not active'\)/, 'merchant belum lolos moderasi punya pesan sendiri');
+assert.match(auth, /str_contains\(\$low, 'empty sign key'\)/, 'API key belum diterbitkan punya pesan sendiri');
+assert.match(auth, /str_contains\(\$low, 'merchant unknown'\)/, 'merchant tidak dikenali punya pesan sendiri');
+assert.match(auth, /return 'Kredensial Heleket ditolak \(/, 'pesan 401 umum tetap ada sebagai cadangan');
 assert.match(lib, /function hk_webhook_sign_ok\(\$data, \$cfg = null\) \{/, 'verifikasi signature webhook');
 assert.ok(lib.includes("unset($data['sign'])") && lib.includes('hash_equals(md5(base64_encode($json)'), 'kunci sign dibuang lalu dibandingkan aman');
 assert.match(lib, /foreach \(\[JSON_UNESCAPED_UNICODE, JSON_UNESCAPED_UNICODE \| JSON_UNESCAPED_SLASHES\] as \$flags\)/, 'dua flag json_encode dicoba (jebakan escape slash)');
 assert.match(lib, /function hk_webhook_ip_ok\(\$cfg = null\) \{/, 'whitelist IP webhook');
+assert.match(lib, /function hk_server_ip\(\$cfg = null, \$fresh = false\) \{/, 'IP keluar server bisa diketahui admin');
+assert.match(lib, /function hk_ip_public\(\$ip\) \{/, 'IP privat/loopback tidak dilaporkan sebagai IP keluar');
+assert.match(lib, /function hk_worker_origin\(\$cfg = null\) \{/, 'origin Worker diturunkan dari webhook_url');
+assert.match(lib, /\$worker \. '\/api\/__source-ip'/, 'IP keluar ditanyakan ke Worker kita sendiri, bukan layanan pihak ketiga');
+assert.match(lib, /CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 8/, 'panggilan diagnostik IP pendek dan tidak menahan user lama');
+assert.match(lib, /heleket_ip\.txt/, 'IP keluar di-cache supaya ping tetap cepat');
+assert.match(lib, /if \(\$fresh && function_exists\('curl_init'\)\) \{/, 'panggilan keluar hanya di jalur error (fresh)');
+assert.match(lib, /if \(!\$fresh && \$umurCache < 86400 && hk_ip_public\(\$cached\)\) return \$cached;/, 'ping memakai cache, jalur 403 selalu bertanya ulang supaya IP tidak basi');
+assert.match(lib, /if \(\$ip === '' && hk_ip_public\(\$cached\)\) \$ip = \$cached;/, 'Worker tidak terjangkau: cache lama dipakai, bukan kosong');
+
 assert.ok(lib.includes("_SERVER['HTTP_X_WEBHOOK_SOURCE_IP']") && lib.includes("_SERVER['REMOTE_ADDR']"), 'IP dari header Worker, cadangan REMOTE_ADDR');
 assert.ok(lib.includes("source = 'heleket'") || lib.includes("'paid','heleket',NOW()"), 'ledger deposits memakai source heleket');
 assert.ok(lib.includes('INSERT IGNORE INTO deposits'), 'ledger unik: webhook kembar tidak menambah saldo dua kali');
@@ -160,6 +204,7 @@ assert.ok(lib.includes("'address_qr_code' =>") && lib.includes("'pay_url' => $pa
 const ep = read('php-api/heleket.php');
 assert.match(ep, /if \(\$action === 'ping'\) \{/, 'aksi ping tanpa token');
 assert.match(ep, /'idr_rate' => \$cfg\['idr_rate'\],/, 'ping mengirim kurs server');
+assert.match(ep, /'server_ip' => hk_server_ip\(\$cfg\),/, 'ping melaporkan IP keluar server (dari cache, tanpa panggilan keluar)');
 assert.match(ep, /\$uid = \(int\)cp_user_id\(\$conn, \$in\['token'\] \?\? ''\);/, 'aksi selain ping butuh token login');
 assert.match(ep, /if \(!\$uid\) hk_out\(\['ok' => false, 'message' => 'Silakan login ulang\.'\], 401\);/, 'tanpa token = 401');
 assert.match(ep, /if \(!in_array\(\$action, \['detail', 'status', 'cancel'\], true\)\) throw new Exception\('Aksi tidak valid\.'\);/, 'aksi terdaftar saja');
@@ -209,6 +254,8 @@ assert.match(lib, /\$c\['lifetime'\] = min\(43200, max\(300, \(int\)\$c\['lifeti
 const gitignore = read('.gitignore');
 assert.ok(gitignore.includes('php-api/heleket_config.php'), 'config asli tidak ikut ter-commit');
 assert.ok(gitignore.includes('php-api/heleket_raw.txt'), 'log mentah webhook tidak ikut ter-commit');
+assert.ok(gitignore.includes('php-api/heleket_ip.txt'), 'cache IP keluar tidak ikut ter-commit');
+assert.match(cfg, /IP allowlist/, 'contoh config menjelaskan jebakan 403 IP allowlist');
 
 /* ---------- 4. Frontend: kanal, halaman, kartu ---------- */
 const kategori = read('src/data/depositKategori.ts');
@@ -314,6 +361,8 @@ try {
   let pendingChannel = [];
   let hkCalls = [];
   let invoice = null;
+  /** Isi pesan gagal create (kosong = create berhasil) untuk menguji tampilan error. */
+  let tolakCreate = '';
 
   const heleketSnapshot = (status, extra = {}) => ({
     uuid: 'HK-UUID-1', order_id: 'BY-1-hk', hk_status: status, is_final: status === 'paid',
@@ -331,7 +380,8 @@ try {
     const body = JSON.parse(options.body);
     if (url.endsWith('/heleket.php')) {
       hkCalls.push(body);
-      if (body.action === 'ping') return new Response(JSON.stringify({ ok: true, active: true, currency: 'USD', to_currency: 'USDT', network: 'TRON', idr_rate: 18375, lifetime: 3600, min_amount: 50000, max_amount: 10000000 }));
+      if (body.action === 'ping') return new Response(JSON.stringify({ ok: true, active: true, currency: 'USD', to_currency: 'USDT', network: 'TRON', idr_rate: 18375, lifetime: 3600, min_amount: 50000, max_amount: 10000000, server_ip: '203.0.113.7' }));
+      if (tolakCreate && body.action === 'create') return new Response(JSON.stringify({ ok: false, message: tolakCreate }), { status: 409 });
       if (body.action === 'create') {
         invoice = { merchant_ref: 'BY-1-hk', reference: 'HK-UUID-1', nominal: body.amount, bonus: Math.floor(body.amount * 3 / 100), credit: body.amount + Math.floor(body.amount * 3 / 100), method: 'HELEKET', status: 'UNPAID', created_time: now, cancel_after: now + 600, cancelled_at: null, paid_at: null, transaction: null, heleket: heleketSnapshot('check') };
       }
@@ -439,6 +489,30 @@ try {
   await settle(80);
   assert.ok(hkCalls.some((c) => c.action === 'status'), 'kembali dari Heleket menyinkronkan status sekali');
   assert.ok(document.querySelector('[data-invoice-heleket]'), 'kartu tetap dirender');
+
+  /* ---------- 5.6 create ditolak 403: pesan menuntun ke API allowlist ---------- */
+  await unmount();
+  hkCalls = [];
+  tolakCreate = 'Deposit kripto belum bisa diproses: IP server 203.0.113.7 belum diizinkan memanggil API Heleket (HTTP 403: You are restricted to access the site.). Tambahkan IP itu ke daftar IP yang diizinkan (API allowlist) pada Settings merchant di dashboard Heleket, tunggu sebentar, lalu coba lagi. Merchant UUID dan API key sudah terbaca benar.';
+  await mount('/deposit');
+  await settleChannels();
+  await settle();
+  await klik(document.querySelector('[data-kategori-deposit="crypto"]'));
+  await klik([...document.querySelectorAll('[data-kanal-deposit]')].find((t) => t.getAttribute('data-kanal-deposit') === 'HELEKET'));
+  await settle(40);
+  await setInput(document.querySelector('#deposit-amount'), '500000');
+  await settle(20);
+  await klik(buttons().find((b) => b.textContent.trim() === 'Konfirmasi deposit'));
+  await settle(40);
+  const peringatan = document.querySelector('[role="alert"]');
+  assert.ok(peringatan, 'pesan gagal ditampilkan di kartu konfirmasi');
+  assert.match(peringatan.textContent, /203\.0\.113\.7/, 'IP yang harus didaftarkan ikut disebut');
+  assert.match(peringatan.textContent, /API allowlist/, 'arahan ke API allowlist merchant Heleket');
+  assert.match(peringatan.textContent, /You are restricted to access the site/, 'pesan asli Heleket tetap terlihat untuk dukungan teknis');
+  assert.ok(!peringatan.textContent.includes('Periksa merchant UUID dan API key PAYMENT'), 'tidak lagi menyalahkan kredensial yang sudah benar');
+  assert.equal(location, '/deposit', 'tidak pindah ke slug bila create ditolak');
+  assert.equal(hkCalls.filter((c) => c.action === 'create').length, 1, 'create hanya dicoba sekali, tidak diulang otomatis');
+  tolakCreate = '';
 
 } finally {
   // `act` baru tersedia setelah bundle jadi; kegagalan build tidak boleh menutup error asli.

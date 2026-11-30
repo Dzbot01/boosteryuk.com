@@ -36,3 +36,4 @@ php-api/paypal_raw.txt
 # Integrasi Heleket (deposit kripto): rahasia server + log mentah webhook
 php-api/heleket_config.php
 php-api/heleket_raw.txt
+php-api/heleket_ip.txt
