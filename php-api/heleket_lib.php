@@ -179,11 +179,132 @@ function hk_message($r) {
     return 'Heleket menolak permintaan ini: ' . mb_substr($msg, 0, 180);
 }
 
-/** Pesan 401/403 yang bisa ditindaklanjuti admin (kredensial salah/kedaluwarsa). */
+/* ---------------------------------------------------------------------------
+   IP keluar server (egress IP)
+
+   Heleket membatasi akses API per IP: 403 "You are restricted to access the
+   site." artinya IP pemanggil belum terdaftar di API allowlist merchant
+   (dashboard Heleket -> Settings merchant). Kredensial bisa saja sudah benar,
+   jadi admin perlu tahu IP mana yang harus didaftarkan.
+
+   Urutan sumber:
+     1. cache file heleket_ip.txt (24 jam) supaya halaman deposit tidak menambah
+        satu panggilan keluar setiap dibuka;
+     2. Worker kita sendiri (/api/__source-ip) — Worker melihat IP publik
+        hosting lewat cf-connecting-ip, yaitu IP yang juga dilihat Heleket;
+        hanya dipakai saat $fresh=true (di jalur error 403);
+     3. SERVER_ADDR bila berupa IP publik (hosting tanpa NAT).
+--------------------------------------------------------------------------- */
+
+/** Benar bila $ip adalah IP publik (bukan privat/loopback/link-local). */
+function hk_ip_public($ip) {
+    $ip = trim((string)$ip);
+    if ($ip === '' || !filter_var($ip, FILTER_VALIDATE_IP)) return false;
+    if (in_array($ip, ['127.0.0.1', '::1'], true)) return false;
+    // IPv4 privat / link-local: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16.
+    foreach (['10.', '192.168.', '169.254.'] as $awalan) {
+        if (strpos($ip, $awalan) === 0) return false;
+    }
+    if (preg_match('/^172\.(1[6-9]|2[0-9]|3[01])\./', $ip)) return false;
+    // IPv6 unique-local (fc00::/7) dan link-local (fe80::/10).
+    $v6 = strtolower($ip);
+    foreach (['fc', 'fd', 'fe8', 'fe9', 'fea', 'feb'] as $awalan) {
+        if (strpos($v6, $awalan) === 0 && strpos($v6, ':') !== false) return false;
+    }
+    return true;
+}
+
+/** Origin Worker (diturunkan dari webhook_url) untuk diagnostik IP keluar. */
+function hk_worker_origin($cfg = null) {
+    $cfg = $cfg ?: hk_cfg();
+    $url = trim((string)$cfg['webhook_url']);
+    if ($url === '' || stripos($url, 'http') !== 0) return '';
+    $pos = strpos($url, '/api/');
+    return $pos !== false ? rtrim(substr($url, 0, $pos), '/') : rtrim($url, '/');
+}
+
+/**
+ * IP keluar server sejauh yang bisa diketahui. Gagal mengambil IP tidak boleh
+ * menggagalkan permintaan, jadi semua langkah di sini fail-soft.
+ *
+ * $fresh=false (action=ping): pakai cache, tanpa panggilan keluar.
+ * $fresh=true  (jalur error 403): tanya Worker dulu supaya IP yang dilaporkan
+ *                adalah IP keluar SAAT INI - IP hosting bisa berganti, dan angka
+ *                basi justru menyesatkan admin yang mau mendaftarkannya.
+ */
+function hk_server_ip($cfg = null, $fresh = false) {
+    $cfg = $cfg ?: hk_cfg();
+    $file = __DIR__ . '/heleket_ip.txt';
+    $cached = is_file($file) ? trim((string)@file_get_contents($file)) : '';
+    $umurCache = is_file($file) ? time() - (int)@filemtime($file) : PHP_INT_MAX;
+    if (!$fresh && $umurCache < 86400 && hk_ip_public($cached)) return $cached;
+
+    $ip = '';
+    // Hanya jalur error yang rela menunggu satu panggilan pendek ke Worker.
+    if ($fresh && function_exists('curl_init')) {
+        $worker = hk_worker_origin($cfg);
+        if ($worker !== '') {
+            $ch = curl_init($worker . '/api/__source-ip');
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 8,
+                CURLOPT_HTTPHEADER => ['Accept: application/json'], CURLOPT_FOLLOWLOCATION => false]);
+            $raw = curl_exec($ch);
+            $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            $r = json_decode((string)$raw, true);
+            if ($code === 200 && is_array($r) && hk_ip_public((string)($r['ip'] ?? ''))) $ip = trim((string)$r['ip']);
+        }
+    }
+    if ($ip === '') {
+        $addr = trim((string)($_SERVER['SERVER_ADDR'] ?? ''));
+        if (hk_ip_public($addr)) $ip = $addr;
+    }
+    // Worker tidak terjangkau: cache lama masih lebih berguna daripada kosong.
+    if ($ip === '' && hk_ip_public($cached)) $ip = $cached;
+    if ($ip !== '' && $cached !== $ip) @file_put_contents($file, $ip . PHP_EOL);
+    return $ip;
+}
+
+/**
+ * Pesan 401/403 yang bisa ditindaklanjuti admin. Pesan Heleket dipetakan satu
+ * per satu (dokumen API): penyebabnya berbeda-beda, jadi arahannya juga harus
+ * berbeda — 403 "restricted" soal IP allowlist, bukan soal kredensial.
+ */
 function hk_auth_message($code, $r) {
     $msg = is_array($r) ? trim((string)($r['message'] ?? '')) : '';
-    $base = 'Kredensial Heleket ditolak (HTTP ' . (int)$code . ($msg !== '' ? ': ' . mb_substr($msg, 0, 140) : '') . ')';
-    return $base . '. Periksa merchant UUID dan API key PAYMENT di php-api/heleket_config.php (key payout tidak berlaku untuk menerima pembayaran).';
+    $low = strtolower($msg);
+    $teknis = 'HTTP ' . (int)$code . ($msg !== '' ? ': ' . mb_substr($msg, 0, 140) : '');
+
+    if ((int)$code === 403 && (str_contains($low, 'restricted') || str_contains($low, 'allowlist') || str_contains($low, 'whitelist'))) {
+        $ip = hk_server_ip(null, true);
+        $lokasi = 'daftar IP yang diizinkan (API allowlist) pada Settings merchant di dashboard Heleket';
+        return $ip !== ''
+            ? 'Deposit kripto belum bisa diproses: IP server ' . $ip . ' belum diizinkan memanggil API Heleket (' . $teknis
+                . '). Tambahkan IP itu ke ' . $lokasi . ', tunggu sebentar, lalu coba lagi. Merchant UUID dan API key sudah terbaca benar.'
+            : 'Deposit kripto belum bisa diproses: Heleket hanya menerima panggilan dari IP yang sudah didaftarkan (' . $teknis
+                . '). Tambahkan IP keluar (egress IP) hosting ini ke ' . $lokasi . '. IP keluar bisa ditanyakan ke penyedia hosting bila tidak muncul di panel.';
+    }
+    if ((int)$code === 403) {
+        return 'Heleket menolak operasi ini (' . $teknis . '). Pastikan merchant sudah boleh menerima pembayaran dan IP server sudah didaftarkan di API allowlist dashboard Heleket.';
+    }
+    if (str_contains($low, 'invalid sign')) {
+        return 'Signature ditolak Heleket (' . $teknis . '). Pastikan api_key di php-api/heleket_config.php adalah API key PAYMENT milik merchant ini (key payout tidak berlaku) dan tidak ada spasi/baris baru ikut tersalin.';
+    }
+    if (str_contains($low, 'invalid merchant uuid')) {
+        return 'Merchant UUID tidak valid (' . $teknis . '). Isi merchant di php-api/heleket_config.php dengan UUID dari Settings merchant, bukan nama merchant.';
+    }
+    if (str_contains($low, 'merchant unknown')) {
+        return 'Merchant tidak dikenali Heleket (' . $teknis . '). Periksa kembali UUID merchant di php-api/heleket_config.php.';
+    }
+    if (str_contains($low, 'api not active')) {
+        return 'API merchant belum aktif (' . $teknis . '). Merchant masih dalam moderasi atau belum disetujui; deposit kripto bisa dipakai setelah disetujui Heleket.';
+    }
+    if (str_contains($low, 'empty sign key')) {
+        return 'API key payment belum diterbitkan untuk merchant ini (' . $teknis . '). Ajukan request di Settings merchant (Leave a request), konfirmasi domain, lalu salin API key payment ke php-api/heleket_config.php.';
+    }
+    if (str_contains($low, 'unauthenticated')) {
+        return 'Akun Heleket sedang tidak aktif (' . $teknis . '). Hubungi dukungan Heleket sebelum deposit kripto dipakai lagi.';
+    }
+    return 'Kredensial Heleket ditolak (' . $teknis . '). Periksa merchant UUID dan API key PAYMENT di php-api/heleket_config.php (key payout tidak berlaku untuk menerima pembayaran).';
 }
 
 /**

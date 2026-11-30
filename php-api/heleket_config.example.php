@@ -46,6 +46,15 @@
  */
 return [
     // Kredensial merchant (dashboard Heleket -> Business -> Merchants -> Settings).
+    // API key di bawah adalah key PAYMENT; key payout tidak bisa dipakai menerima
+    // pembayaran. Merchant juga harus sudah lolos moderasi Heleket.
+    //
+    // PENTING - IP allowlist: Heleket hanya menerima panggilan API dari IP yang
+    // didaftarkan di Settings merchant. Bila API membalas
+    // 403 "You are restricted to access the site.", artinya IP keluar hosting
+    // belum terdaftar - bukan kredensial yang salah. IP keluar bisa dilihat dari
+    // respon action=ping (kunci server_ip) atau dari
+    // https://app.boosteryuk.com/api/__source-ip bila dibuka dari server.
     'merchant'   => 'ISI_MERCHANT_UUID_HELEKET',
     'api_key'    => 'ISI_API_KEY_PAYMENT_HELEKET',
 

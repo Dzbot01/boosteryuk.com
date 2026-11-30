@@ -168,6 +168,12 @@ export interface HeleketPing {
   lifetime?: number;
   min_amount?: number;
   max_amount?: number;
+  /**
+   * IP keluar server (diagnostik). Heleket membatasi API per IP: bila create
+   * invoice dibalas 403 "You are restricted to access the site.", IP inilah
+   * yang perlu didaftarkan ke API allowlist merchant di dashboard Heleket.
+   */
+  server_ip?: string;
   message?: string;
 }
 

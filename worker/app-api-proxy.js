@@ -873,6 +873,20 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/api/__health") return health(ctx);
+    // Diagnostik IP keluar: membalas IP publik pemanggil (cf-connecting-ip) dan
+    // tidak menyimpan/meneruskannya ke mana pun. Dipakai php-api/heleket_lib.php
+    // (hk_server_ip) untuk tahu IP mana yang harus didaftarkan ke API allowlist
+    // merchant Heleket saat API membalas 403 "You are restricted to access the
+    // site.". IP yang dikembalikan selalu milik pemanggil itu sendiri.
+    if (url.pathname === "/api/__source-ip") {
+      return jsonOut({
+        ok: true,
+        ip: request.headers.get("cf-connecting-ip") || "",
+        sumber: "cf-connecting-ip",
+        // Dibuka dari browser = IP pengunjung, bukan IP keluar server PHP.
+        catatan: "IP ini milik pemanggil. Untuk API allowlist Heleket yang dibutuhkan adalah IP keluar server: buka action=ping di php-api/heleket.php dan pakai kunci server_ip.",
+      });
+    }
     if (url.pathname === WEBHOOK_PATH) return handleWebhook(request, ctx);
     if (url.pathname === PAYPAL_WEBHOOK_PATH) return handlePaypalWebhook(request, env, ctx);
     if (url.pathname === HELEKET_WEBHOOK_PATH) return handleHeleketWebhook(request, ctx);
