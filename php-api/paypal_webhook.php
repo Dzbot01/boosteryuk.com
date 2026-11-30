@@ -49,7 +49,7 @@ foreach ($transmission as $key => $value) {
 
 try {
     di_ready($conn);
-    $verify = pp_api($conn, '/v1/notifications/verify-webhook-signature', 'POST', $transmission + [
+    $verify = pp_op($conn, 'verify_webhook', $transmission + [
         'webhook_id' => $cfg['webhook_id'],
         'webhook_event' => $event,
     ]);

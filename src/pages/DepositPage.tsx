@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import Reveal from '../components/Reveal';
 import IkonPaypal, { PaypalBadge } from '../components/IkonPaypal';
-import { QRIS_IMAGE, QUICK_AMOUNTS, WHATSAPP_ADMIN, formatRupiah } from '../constants';
+import { QUICK_AMOUNTS, formatRupiah } from '../constants';
 import { useAuth } from '../context/AuthContext';
 import {
   KATEGORI_LAINNYA,
@@ -244,30 +244,6 @@ export default function DepositPage() {
           </div>
         </Reveal>
       ) : null}
-
-      {/* Bayar Manual — WhatsApp admin */}
-      <Reveal delay={95}>
-        <button
-          onClick={() => navigate('/deposit/manual')}
-          className="group mt-5 flex w-full items-center gap-4 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-white p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg sm:p-5 dark:border-emerald-800/60"
-        >
-          <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white p-2 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
-            <img src={QRIS_IMAGE} alt="Bayar Manual QRIS" loading="lazy" className="h-full w-full object-contain" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="text-[15px] font-extrabold text-slate-900 dark:text-white">Bayar Manual</span>
-              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide text-emerald-700">
-                WhatsApp Admin
-              </span>
-            </span>
-            <span className="mt-1 block text-[12px] text-slate-500 dark:text-slate-400">
-              Konfirmasi langsung ke admin {WHATSAPP_ADMIN.display}
-            </span>
-          </span>
-          <ChevronRight className="h-5 w-5 shrink-0 text-emerald-500 transition-transform group-hover:translate-x-0.5" />
-        </button>
-      </Reveal>
 
       {/* Deposit aktif yang belum dibayar */}
       {adaAktif && aktif ? (

@@ -44,10 +44,14 @@ function pp_cfg() {
         'currency' => 'USD', 'idr_rate' => 16000, 'brand_name' => 'boosteryuk.com',
         'site_url' => '', 'order_ttl' => 1800, 'min_amount' => 50000,
         'max_amount' => 10000000, 'timeout' => 35,
+        // Worker Cloudflare (worker/app-api-proxy.js) memegang client_id/secret PayPal.
+        // worker_key kosong = PHP memanggil PayPal langsung (mode lama).
+        'worker_url' => 'https://app.boosteryuk.com/api/paypal', 'worker_key' => '',
     ];
     foreach (['PAYPAL_MODE' => 'mode', 'PAYPAL_CLIENT_ID' => 'client_id', 'PAYPAL_SECRET' => 'secret',
               'PAYPAL_WEBHOOK_ID' => 'webhook_id', 'PAYPAL_CURRENCY' => 'currency',
-              'PAYPAL_IDR_RATE' => 'idr_rate', 'PAYPAL_SITE_URL' => 'site_url'] as $env => $key) {
+              'PAYPAL_IDR_RATE' => 'idr_rate', 'PAYPAL_SITE_URL' => 'site_url',
+              'PAYPAL_WORKER_URL' => 'worker_url', 'PAYPAL_WORKER_KEY' => 'worker_key'] as $env => $key) {
         $v = getenv($env);
         if ($v !== false && $v !== '') $c[$key] = $v;
     }
@@ -61,6 +65,8 @@ function pp_cfg() {
     $c['min_amount'] = max(1000, (int)$c['min_amount']);
     $c['max_amount'] = max($c['min_amount'], (int)$c['max_amount']);
     $c['timeout'] = max(10, (int)$c['timeout']);
+    $c['worker_url'] = rtrim(trim((string)$c['worker_url']), '/');
+    $c['worker_key'] = trim((string)$c['worker_key']);
     return $c;
 }
 
@@ -72,7 +78,13 @@ function pp_base($cfg = null) {
 
 function pp_configured($cfg = null) {
     $cfg = $cfg ?: pp_cfg();
-    return $cfg['client_id'] !== '' && $cfg['secret'] !== '';
+    return pp_use_worker($cfg) || ($cfg['client_id'] !== '' && $cfg['secret'] !== '');
+}
+
+/** True bila PayPal dipanggil lewat Worker Cloudflare (kredensial di Worker). */
+function pp_use_worker($cfg = null) {
+    $cfg = $cfg ?: pp_cfg();
+    return $cfg['worker_url'] !== '' && $cfg['worker_key'] !== '';
 }
 
 /** Domain halaman deposit untuk return_url / cancel_url (server-side saja). */
@@ -140,8 +152,10 @@ function pp_token($conn, $force = false) {
         ['Accept: application/json', 'Content-Type: application/x-www-form-urlencoded',
          'Authorization: Basic ' . base64_encode($cfg['client_id'] . ':' . $cfg['secret'])], $cfg);
     if ($code !== 200 || !is_array($r) || empty($r['access_token'])) {
-        error_log('paypal oauth2 HTTP ' . $code . ' ' . (is_array($r) ? (string)($r['name'] ?? '') : ''));
-        throw new Exception('OAuth2 PayPal ditolak (HTTP ' . $code . '). Periksa client_id/secret dan mode sandbox/live.');
+        $name = strtoupper((string)($r['error'] ?? ($r['name'] ?? '')));
+        $desc = (string)($r['error_description'] ?? ($r['message'] ?? ''));
+        error_log('paypal oauth2 HTTP ' . $code . ' ' . $name . ' ' . $desc . ' debug_id=' . (string)($r['debug_id'] ?? ''));
+        throw new Exception(pp_oauth_message($code, $name, $desc, $cfg['mode']));
     }
     $expires = time() + max(60, (int)($r['expires_in'] ?? 3600)) - 60;
     cp_q($conn, 'INSERT INTO paypal_tokens (mode,client_hash,access_token,expires_at) VALUES (?,?,?,?)
@@ -170,6 +184,86 @@ function pp_message($name, $r) {
         default:
             return 'Permintaan ke PayPal gagal' . ($name !== '' ? ' (' . $name . ')' : '') . '. Coba cek status lagi.';
     }
+}
+
+/**
+ * Pesan 401 OAuth2 yang bisa ditindaklanjuti. Penyebab tersering: kredensial app
+ * sandbox dipakai saat mode live (atau sebaliknya), secret di-reset, atau hosting
+ * memblokir koneksi keluar ke api-m.paypal.com (solusinya: pakai Worker).
+ */
+function pp_oauth_message($code, $name, $desc, $mode) {
+    $base = 'OAuth2 PayPal ditolak (HTTP ' . (int)$code . ($name !== '' ? ' ' . $name : '') . ')';
+    if ($desc !== '') $base .= ': ' . mb_substr($desc, 0, 200);
+    if ((int)$code === 401) {
+        $base .= '. Pastikan kredensial berasal dari app mode ' . strtoupper((string)$mode) . ' (kredensial sandbox tidak berlaku di live dan sebaliknya).';
+        if (!pp_use_worker()) $base .= ' Bila hosting memblokir koneksi keluar ke PayPal, aktifkan Worker: isi worker_key di paypal_config.php.';
+    }
+    return $base . '.';
+}
+
+/**
+ * Panggil Worker PayPal (pola sama seperti Tripay: di_gateway()).
+ * Worker memegang client_id/secret, menjalankan OAuth2 dari edge Cloudflare, dan
+ * membalas {success,data} atau {success:false,http,name,message,debug_id}.
+ */
+function pp_worker($op, $payload = [], $cfg = null) {
+    $cfg = $cfg ?: pp_cfg();
+    if (!function_exists('curl_init')) throw new Exception('Ekstensi cURL server diperlukan.');
+    $url = $cfg['worker_url'] . '/' . $op;
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => (int)$cfg['timeout'],
+        CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($payload ?: new stdClass()),
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json', 'X-Paypal-Gateway-Key: ' . $cfg['worker_key']],
+        CURLOPT_FOLLOWLOCATION => false]);
+    $raw = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    $r = json_decode((string)$raw, true);
+    if (!is_array($r)) throw new Exception('Worker PayPal tidak merespons JSON (HTTP ' . $code . '). Periksa worker_url di paypal_config.php dan pastikan Worker sudah di-deploy.');
+    if (!empty($r['success'])) return is_array($r['data'] ?? null) ? $r['data'] : [];
+    $http = (int)($r['http'] ?? $code);
+    $name = strtoupper((string)($r['name'] ?? ''));
+    $message = (string)($r['message'] ?? '');
+    $detail = (string)($r['detail'] ?? '');
+    $debug = (string)($r['debug_id'] ?? '');
+    error_log('paypal worker ' . $op . ' HTTP ' . $http . ' ' . $name . ' ' . $message . ' debug_id=' . $debug);
+    if ($name === 'WORKER_UNCONFIGURED' || $http === 503) {
+        throw new Exception($message !== '' ? $message : 'Worker PayPal belum dikonfigurasi. Isi secret PAYPAL_CLIENT_ID / PAYPAL_SECRET / PAYPAL_GATEWAY_KEY di Worker.');
+    }
+    if ($http === 401 || $name === 'INVALID_CLIENT' || $name === 'INVALID_TOKEN' || $name === 'OAUTH_REJECTED') {
+        throw new Exception($message !== '' ? $message : pp_oauth_message($http, $name, $detail, 'worker'));
+    }
+    if ($http === 403) throw new Exception('Kunci gateway Worker tidak cocok (X-Paypal-Gateway-Key vs PAYPAL_GATEWAY_KEY).');
+    if (in_array($http, [400, 404, 409, 415, 422], true)) {
+        $e = new PpRejected($message !== '' ? $message : pp_message($name, ['details' => $r['details'] ?? []]));
+        $e->debug_id = $debug;
+        throw $e;
+    }
+    if ($http === 429) throw new Exception(pp_message('RATE_LIMIT_REACHED', $r));
+    // Timeout/5xx ambigu: jangan lepaskan reservasi atau membuat order baru otomatis.
+    throw new Exception('PayPal belum mengonfirmasi transaksi (HTTP ' . $http . '). Gunakan tombol cek status; jangan membuat order baru.');
+}
+
+/**
+ * Satu pintu untuk semua operasi PayPal: lewat Worker bila dikonfigurasi,
+ * selain itu panggil REST API langsung dari PHP.
+ * Operasi: create_order, get_order, capture_order, get_capture, verify_webhook.
+ */
+function pp_op($conn, $op, $payload = []) {
+    if (pp_use_worker()) {
+        if ($op === 'create_order') return pp_worker('create', ['order' => $payload]);
+        if ($op === 'get_order') return pp_worker('order', ['order_id' => (string)($payload['order_id'] ?? '')]);
+        if ($op === 'capture_order') return pp_worker('capture', ['order_id' => (string)($payload['order_id'] ?? '')]);
+        if ($op === 'get_capture') return pp_worker('capture-status', ['capture_id' => (string)($payload['capture_id'] ?? '')]);
+        if ($op === 'verify_webhook') return pp_worker('verify-webhook', $payload);
+        throw new Exception('Operasi PayPal tidak dikenal: ' . $op);
+    }
+    if ($op === 'create_order') return pp_api($conn, '/v2/checkout/orders', 'POST', $payload);
+    if ($op === 'get_order') return pp_api($conn, '/v2/checkout/orders/' . rawurlencode((string)($payload['order_id'] ?? '')));
+    if ($op === 'capture_order') return pp_api($conn, '/v2/checkout/orders/' . rawurlencode((string)($payload['order_id'] ?? '')) . '/capture', 'POST', null);
+    if ($op === 'get_capture') return pp_api($conn, '/v2/payments/captures/' . rawurlencode((string)($payload['capture_id'] ?? '')));
+    if ($op === 'verify_webhook') return pp_api($conn, '/v1/notifications/verify-webhook-signature', 'POST', $payload);
+    throw new Exception('Operasi PayPal tidak dikenal: ' . $op);
 }
 
 /** Panggil REST API PayPal dengan Bearer token + retry sekali saat 401. */
@@ -236,7 +330,7 @@ function pp_link($order, $rel) {
 function pp_ensure_link($conn, $order) {
     if (!is_array($order) || empty($order['id'])) return $order;
     if (pp_link($order, 'payer-action') !== '' || pp_link($order, 'approve') !== '') return $order;
-    $read = pp_api($conn, '/v2/checkout/orders/' . rawurlencode((string)$order['id']));
+    $read = pp_op($conn, 'get_order', ['order_id' => (string)$order['id']]);
     if (is_array($read) && !empty($read['links']) && (pp_link($read, 'payer-action') !== '' || pp_link($read, 'approve') !== '')) {
         error_log('paypal: link bayar order ' . (string)$order['id'] . ' diambil dari GET order');
         return array_merge($order, ['links' => $read['links'], 'status' => strtoupper((string)($read['status'] ?? ($order['status'] ?? 'CREATED')))]);
@@ -425,19 +519,19 @@ function pp_sync($conn, $r, $order = null) {
         $orderId = (string)($json['paypal']['order_id'] ?? '');
     }
     if ($orderId === '') throw new Exception('Order PayPal belum tercatat. Jangan membuat order baru; hubungi admin dengan ID ' . $r['merchant_ref'] . '.');
-    if (!is_array($order)) $order = pp_api($conn, '/v2/checkout/orders/' . rawurlencode($orderId));
+    if (!is_array($order)) $order = pp_op($conn, 'get_order', ['order_id' => $orderId]);
     $order = pp_ensure_link($conn, $order);
     $snapshot = pp_snapshot($order, (int)$r['nominal'], (int)$r['bonus'], pp_amount((int)$r['nominal']), (string)$r['merchant_ref']);
     $pp = $snapshot['paypal'];
     // intent CAPTURE: order APPROVED harus di-capture agar jadi COMPLETED.
     if ($pp['pp_status'] === 'APPROVED' && empty($pp['capture_id'])) {
-        $captured = pp_api($conn, '/v2/checkout/orders/' . rawurlencode($orderId) . '/capture', 'POST', null);
+        $captured = pp_op($conn, 'capture_order', ['order_id' => $orderId]);
         $snapshot = pp_snapshot($captured, (int)$r['nominal'], (int)$r['bonus'], pp_amount((int)$r['nominal']), (string)$r['merchant_ref']);
         $pp = $snapshot['paypal'];
     }
     // Capture PENDING/VOIDED dibaca dari resource capture (pengganti /v1/payments/sale/{id}).
     if (!empty($pp['capture_id']) && in_array($snapshot['status'], ['PENDING', 'UNPAID'], true)) {
-        $capture = pp_api($conn, '/v2/payments/captures/' . rawurlencode((string)$pp['capture_id']));
+        $capture = pp_op($conn, 'get_capture', ['capture_id' => (string)$pp['capture_id']]);
         $status = strtoupper((string)($capture['status'] ?? ''));
         if ($status !== '') {
             $snapshot['paypal']['capture_status'] = $status;

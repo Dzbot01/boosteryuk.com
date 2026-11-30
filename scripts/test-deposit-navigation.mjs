@@ -128,6 +128,10 @@ try {
   await settleChannels();
   await settle();
   assert.ok(!text().includes('Tersedia ·'), 'label "Tersedia · N channel" dihapus');
+  assert.ok(!text().includes('Bayar Manual'), 'card QRIS Bayar Manual dihapus dari halaman deposit');
+  assert.equal(document.querySelector('img[alt="Bayar Manual QRIS"]'), null, 'ikon QRIS Bayar Manual tidak dirender');
+  assert.ok(!buttons().some((b) => b.textContent.includes('WhatsApp Admin')), 'tidak ada lagi tombol ke /deposit/manual');
+  assert.ok(document.querySelector('[data-modal-deposit="true"]'), 'modal card metode pembayaran tetap ada');
   assert.deepEqual([...document.querySelectorAll('[data-kategori-deposit]')].map((b) => b.getAttribute('data-kategori-deposit')),
     ['bank', 'qr', 'ewallet', 'kartu', 'crypto', 'lainnya'], 'lima menu kategori + Lainnya');
   for (const label of ['Bank Indonesia', 'QR', 'E-Wallet', 'Kartu', 'Crypto']) assert.ok(text().includes(label), `menu ${label}`);

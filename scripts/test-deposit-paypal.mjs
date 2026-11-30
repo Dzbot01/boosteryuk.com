@@ -63,11 +63,16 @@ for (const kunci of ['return_url', 'cancel_url', 'brand_name', 'user_action', 's
   assert.ok(lib.includes(`'${kunci}' =>`), `experience_context memuat ${kunci}`);
 }
 assert.match(lib, /'user_action' => 'PAY_NOW'/, 'user_action PAY_NOW');
-assert.match(api, /pp_api\(\$conn, '\/v2\/checkout\/orders', 'POST', pp_order_body\(/, 'POST /v2/checkout/orders');
+assert.match(api, /pp_op\(\$conn, 'create_order', pp_order_body\(/, 'create order lewat satu pintu pp_op');
+assert.match(lib, /pp_api\(\$conn, '\/v2\/checkout\/orders', 'POST', \$payload\)/, 'jalur langsung: POST /v2/checkout/orders');
+assert.match(api, /pp_ensure_link\(\$conn, pp_op\(\$conn, 'create_order'/, 'link bayar diamankan langsung setelah create');
 
 /* ---------- 6. Capture & query ---------- */
-assert.match(lib, /'\/v2\/checkout\/orders\/' \. rawurlencode\(\$orderId\) \. '\/capture', 'POST', null\)/, 'POST capture tanpa payer_id');
-assert.match(lib, /'\/v2\/payments\/captures\/' \. rawurlencode\(\(string\)\$pp\['capture_id'\]\)/, 'GET /v2/payments/captures/{id}');
+assert.match(lib, /'\/v2\/checkout\/orders\/' \. rawurlencode\(\(string\)\(\$payload\['order_id'\] \?\? ''\)\) \. '\/capture', 'POST', null\)/, 'POST capture tanpa payer_id');
+assert.match(lib, /'\/v2\/payments\/captures\/' \. rawurlencode\(\(string\)\(\$payload\['capture_id'\] \?\? ''\)\)/, 'GET /v2/payments/captures/{id}');
+assert.match(lib, /pp_op\(\$conn, 'capture_order', \['order_id' => \$orderId\]\)/, 'order APPROVED di-capture lewat pp_op');
+assert.match(lib, /pp_op\(\$conn, 'get_capture', \['capture_id' =>/, 'capture dibaca ulang lewat pp_op');
+assert.match(lib, /pp_op\(\$conn, 'get_order', \['order_id' => \$orderId\]\)/, 'order dibaca lewat pp_op');
 assert.match(lib, /seller_receivable_breakdown'\]\['paypal_fee'\]/, 'biaya dibaca dari seller_receivable_breakdown.paypal_fee');
 assert.match(lib, /\$pp\['pp_status'\] === 'APPROVED' && empty\(\$pp\['capture_id'\]\)/, 'order APPROVED di-capture otomatis');
 
@@ -102,7 +107,7 @@ assert.match(api, /status='FAILED',active_user_id=NULL WHERE merchant_ref=\? AND
 /* ---------- 10. Keamanan saldo & satu deposit aktif ---------- */
 assert.match(api, /SELECT merchant_ref FROM deposit_invoices WHERE active_user_id=\?/, 'cek deposit aktif sebelum reservasi');
 assert.match(api, /INSERT INTO deposit_invoices \(merchant_ref,user_id,active_user_id,nominal,bonus,method\) VALUES/, 'reservasi sebelum memanggil PayPal');
-assert.ok(api.indexOf('INSERT INTO deposit_invoices') < api.indexOf("'/v2/checkout/orders'"), 'reservasi terjadi sebelum panggilan PayPal');
+assert.ok(api.indexOf('INSERT INTO deposit_invoices') < api.indexOf("'create_order'"), 'reservasi terjadi sebelum panggilan PayPal');
 assert.match(lib, /INSERT IGNORE INTO deposits \(merchant_ref,reference,user_id,amount,method,status,source,paid_at\) VALUES \(\?,\?,\?,\?,\?,'paid','paypal',NOW\(\)\)/, 'ledger unik source=paypal');
 assert.match(lib, /if \(\$new\) \{/, 'saldo ditambah hanya saat ledger baru');
 assert.match(lib, /UPDATE users SET balance=balance\+/, 'kredit saldo user');
@@ -112,7 +117,8 @@ assert.match(api, /Deposit baru dapat dibatalkan setelah 10 menit\./, 'jendela 1
 assert.match(api, /\$r = pp_sync\(\$conn, \$r\);/, 'fail closed: status live dibaca sebelum batal');
 
 /* ---------- 11. Webhook ---------- */
-assert.match(hook, /\/v1\/notifications\/verify-webhook-signature/, 'signature webhook diverifikasi');
+assert.match(hook, /pp_op\(\$conn, 'verify_webhook'/, 'signature webhook diverifikasi lewat pp_op');
+assert.match(lib, /'\/v1\/notifications\/verify-webhook-signature', 'POST'/, 'jalur langsung verifikasi signature');
 assert.match(hook, /'webhook_id' => \$cfg\['webhook_id'\]/, 'webhook_id dari konfigurasi');
 assert.match(hook, /'webhook_event' => \$event/, 'body event dikirim apa adanya');
 for (const header of ['HTTP_PAYPAL_TRANSMISSION_ID', 'HTTP_PAYPAL_TRANSMISSION_TIME', 'HTTP_PAYPAL_CERT_URL', 'HTTP_PAYPAL_AUTH_ALGO', 'HTTP_PAYPAL_TRANSMISSION_SIG']) {
@@ -134,12 +140,38 @@ assert.ok(!/'invoice' => di_view\(\$r\)/.test(api), 'paypal.php tidak lagi berga
 assert.match(lib, /tidak mengirim link payer-action\/approve/, 'order tanpa link dicatat di log server');
 assert.match(lib, /function pp_ensure_link\(\$conn, \$order\)/, 'link bayar dibaca ulang bila respon create tidak mengirimnya');
 assert.match(lib, /pp_link\(\$order, 'payer-action'\) !== '' \|\| pp_link\(\$order, 'approve'\) !== ''/, 'baca ulang hanya bila link benar-benar kosong');
-assert.match(api, /pp_ensure_link\(\$conn, pp_api\(\$conn, '\/v2\/checkout\/orders', 'POST'/, 'create order langsung diamankan link-nya');
 assert.match(lib, /\$order = pp_ensure_link\(\$conn, \$order\);/, 'sinkronisasi status juga mengamankan link bayar');
 assert.match(lib, /function pp_release_stale\(\$conn, \$uid\)/, 'slot CREATING macet bisa dilepas');
 assert.match(lib, /method='PAYPAL' AND status='CREATING' AND reference IS NULL/, 'pelepasan hanya untuk baris PayPal tanpa order');
 assert.match(lib, /INTERVAL 900 SECOND/, 'pelepasan setelah 15 menit');
 assert.match(api, /pp_release_stale\(\$conn, \$uid\);/, 'endpoint melepas slot macet sebelum create');
+
+/* ---------- 11c. Jalur Worker Cloudflare (pola sama seperti Tripay) ---------- */
+assert.match(lib, /function pp_use_worker\(\$cfg = null\)/, 'mode worker bisa dideteksi');
+assert.match(lib, /return \$cfg\['worker_url'\] !== '' && \$cfg\['worker_key'\] !== '';/, 'worker aktif hanya bila url + key terisi');
+assert.match(lib, /'worker_url' => 'https:\/\/app\.boosteryuk\.com\/api\/paypal'/, 'default worker_url = Worker yang sudah dipakai Tripay/UI');
+assert.match(lib, /'X-Paypal-Gateway-Key: ' \. \$cfg\['worker_key'\]/, 'PHP mengirim kunci gateway ke Worker');
+assert.match(lib, /function pp_worker\(\$op, \$payload = \[\], \$cfg = null\)/, 'pemanggil worker tersedia');
+assert.match(lib, /function pp_op\(\$conn, \$op, \$payload = \[\]\)/, 'satu pintu operasi PayPal (worker atau langsung)');
+assert.match(lib, /if \(pp_use_worker\(\)\) \{/, 'pp_op memilih worker lebih dulu');
+for (const op of ["'create' => ", "'order'", "'capture'", "'capture-status'", "'verify-webhook'"]) {
+  assert.ok(lib.includes(op.replace(' => ', '')), `operasi worker ${op} dipetakan`);
+}
+assert.match(lib, /if \(\$op === 'create_order'\) return pp_worker\('create', \['order' => \$payload\]\);/, 'create_order → worker create');
+assert.match(lib, /if \(\$op === 'get_capture'\) return pp_worker\('capture-status',/, 'get_capture → worker capture-status');
+assert.match(lib, /Worker PayPal tidak merespons JSON/, 'worker tidak dikenal → pesan jelas');
+assert.match(lib, /error_log\('paypal worker ' \. \$op/, 'kegagalan worker dicatat');
+assert.match(lib, /Kunci gateway Worker tidak cocok/, '403 dari worker dijelaskan');
+assert.match(lib, /\$name === 'WORKER_UNCONFIGURED' \|\| \$http === 503/, 'secret worker kosong dilaporkan ke user');
+assert.match(lib, /function pp_oauth_message\(\$code, \$name, \$desc, \$mode\)/, 'pesan 401 OAuth2 terpusat');
+assert.match(lib, /berasal dari app mode ' \. strtoupper\(\(string\)\$mode\)/, 'pesan 401 menyebut mode kredensial');
+assert.match(lib, /aktifkan Worker: isi worker_key di paypal_config\.php/, 'pesan 401 menawarkan jalur worker');
+assert.match(lib, /\$r\['error_description'\] \?\? \(\$r\['message'\] \?\? ''\)/, 'error_description PayPal ikut dilaporkan');
+assert.match(lib, /return pp_use_worker\(\$cfg\) \|\| \(\$cfg\['client_id'\] !== '' && \$cfg\['secret'\] !== ''\);/, 'worker dianggap terkonfigurasi walau PHP tidak memegang secret');
+assert.match(contoh, /wrangler secret put PAYPAL_CLIENT_ID/, 'template menjelaskan cara mengisi secret Worker');
+assert.match(contoh, /PAYPAL_GATEWAY_KEY/, 'template menyebut kunci gateway');
+assert.match(contoh, /\/api\/paypal-webhook/, 'template menyebut URL webhook lewat Worker');
+assert.match(contoh, /'worker_key' => ''/, 'worker_key kosong = jalur langsung');
 
 /* ---------- 12. Jalur deposit yang sudah ada tidak rusak ---------- */
 assert.match(deposit, /if\(\$method==='PAYPAL'\)throw new Exception\('Metode PayPal diproses endpoint terpisah/, 'deposit.php menolak method PAYPAL');
