@@ -17,17 +17,22 @@ assert.match(page, /lg:mx-0 lg:max-w-\[1680px\]/, 'desktop: kontainer menempel k
 assert.match(page, /className="mx-auto max-w-6xl px-4 pb-32 pt-8 sm:px-6 lg:mx-0/, 'mobile tetap seperti semula, desktop rata kiri');
 assert.match(page, /<header className="mx-auto mb-6 max-w-2xl text-center lg:mx-0 lg:max-w-3xl lg:text-left">/, 'judul halaman ikut rata kiri di desktop');
 
-/* ---------- 2. Layout dua kolom: modal kiri + panel panduan kanan ---------- */
+/* ---------- 2. Layout dua kolom: form kiri + card panduan kanan SEUKURAN ---------- */
 assert.match(card, /data-buat-pesanan-layout="kiri-kanan"/, 'penanda layout dua kolom');
-assert.match(card, /xl:grid xl:grid-cols-\[minmax\(0,1fr\)_336px\] xl:items-start xl:gap-5/, 'kolom kanan 336px untuk card vertikal panduan');
-assert.match(card, /className="min-w-0 xl:col-start-1 xl:row-start-1"/, 'semua modal pesanan di kolom kiri');
+assert.match(card, /xl:grid xl:grid-cols-\[minmax\(0,1fr\)_336px\] xl:gap-5/, 'kolom kanan 336px untuk card vertikal panduan');
+assert.ok(!/xl:items-start/.test(card), 'grid memakai align default (stretch) supaya tinggi kedua card sama');
+assert.match(card, /className="min-w-0 xl:col-start-1 xl:row-start-1"/, 'asisten AI + panduan mobile di baris 1 kolom kiri');
+assert.match(card, /data-kartu-form="buat-pesanan"/, 'penanda card form Buat Pesanan');
+assert.match(card, /className="w-full min-w-0 rounded-\[18px\] px-4 py-5 sm:px-6 lg:px-7 xl:col-start-1 xl:row-start-2"/, 'card form di baris 2 kolom kiri');
 assert.match(card, /data-panduan-samping="true"/, 'kolom kanan = panel panduan');
-assert.match(card, /xl:col-start-2 xl:row-start-1 xl:sticky xl:top-20/, 'panel panduan menempel (sticky) di sisi kanan saat scroll');
+assert.match(card, /className="min-w-0 xl:relative xl:col-start-2 xl:row-start-2"/, 'panel panduan di baris 2 kolom kanan (baris yang sama dengan card form)');
+assert.ok(!/xl:sticky xl:top-20/.test(card), 'panel tidak lagi sticky/dibatasi viewport: tingginya mengikuti card form');
 
 /* ---------- 3. Card vertikal kanan memuat teks panduan (dipindah, bukan duplikat) ---------- */
 assert.match(card, /export function OrderGuidePanel\(\) \{/, 'komponen card vertikal panduan ada');
 assert.match(card, /data-panduan-vertikal="true"/, 'penanda card vertikal panduan');
-assert.match(card, /xl:flex xl:max-h-\[calc\(100vh-7rem\)\] xl:flex-col/, 'card vertikal setinggi layar & isinya bisa digulir');
+assert.match(card, /xl:absolute xl:inset-0 xl:flex xl:flex-col/, 'card vertikal mengisi penuh aside sehingga tingginya = tinggi card form');
+assert.ok(!/xl:max-h-\[calc\(100vh-7rem\)\]/.test(card), 'batas tinggi viewport dihapus (sumber ukuran "lebih kecil" dari card form)');
 assert.match(card, /<OrderGuideContent narrow \/>/, 'card vertikal memuat isi panduan yang sama');
 assert.match(card, /className="min-h-0 flex-1 overflow-y-auto px-4 py-4"/, 'isi panel dapat digulir sendiri (header tetap terlihat)');
 
@@ -50,12 +55,14 @@ for (const teks of [
 /* Catatan wajib jadi 1 kolom di panel sempit, tetap 2 kolom di card mobile. */
 assert.match(card, /className=\{narrow \? 'grid gap-2\.5' : 'grid gap-2\.5 sm:grid-cols-2'\}/, 'grid catatan wajib menyesuaikan lebar panel');
 
-/* ---------- 5. Urutan card di kolom kiri tidak berubah ---------- */
+/* ---------- 5. Urutan card tidak berubah (mobile maupun desktop) ---------- */
 const iGuri = card.indexOf('<AiAssistantCard');
 const iGuide = card.indexOf('<OrderGuideCard />');
 const iForm = card.indexOf('id="buat-pesanan-server"');
 const iAside = card.indexOf('data-panduan-samping="true"');
 assert.ok(iGuri > -1 && iGuide > iGuri && iForm > iGuide, 'urutan mobile: Guri Booster → Panduan → form');
-assert.ok(iAside > iForm, 'panel kanan dirender setelah kolom kiri (desktop)');
+assert.ok(iAside > iForm, 'panel kanan dirender setelah card form (desktop)');
+/* Wrapper baris 1 harus ditutup SEBELUM card form agar keduanya jadi item grid terpisah. */
+assert.ok(card.indexOf('</div>', iGuide) < card.indexOf('data-kartu-form="buat-pesanan"'), 'card form bukan lagi anak wrapper asisten AI');
 
-console.log('PASS /layanan desktop: konten rata kiri, card vertikal panduan pemesanan sticky di sisi kanan layar (teks dipindah dari card atas form, satu sumber), mobile tidak berubah.');
+console.log('PASS /layanan desktop: konten rata kiri; card vertikal panduan pemesanan di kolom kanan UKURANNYA SAMA dengan card form Buat Pesanan (baris grid yang sama, stretch + inset-0, isi digulir di dalam card); teks panduan satu sumber; mobile tidak berubah.');

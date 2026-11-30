@@ -30,7 +30,7 @@ assert.match(menu, /data-menu-induk="buat-pesanan"/, 'penanda tombol induk');
 assert.match(menu, /aria-controls="menu-anak-buat-pesanan"/, 'induk mengumumkan daftar anaknya');
 assert.match(menu, /data-anak-buat-pesanan="true"/, 'penanda daftar anak');
 assert.match(menu, /data-anak-menu=\{child\.id\}/, 'tiap anak punya penanda id');
-assert.match(menu, /const open = expanded \? orderOpen \|\| childActive : false;/, 'grup terbuka otomatis bila ada anak yang aktif');
+assert.match(menu, /const open = expanded \? orderOpen \|\| childActive \|\| !!qMenu : false;/, 'grup terbuka otomatis bila ada anak yang aktif atau sedang mencari');
 assert.match(menu, /if \(!expanded\) \{ onOpen\?\.\(\); setOrderOpen\(true\); return; \}/, 'rail desktop: klik induk membuka panel penuh + menampilkan anak');
 /* Anak grup difilter dari daftar root supaya tidak dobel. */
 assert.match(menu, /\.\.\.baseMenu\.slice\(2\)\.filter\(\(item\) => !ORDER_GROUP_IDS\.includes\(item\.id\)\),/, 'anak grup tidak tampil lagi sebagai menu root terpisah');
