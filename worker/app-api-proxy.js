@@ -76,6 +76,22 @@ const PAYPAL_GATEWAY_PATH = "/api/paypal";
 const PAYPAL_WEBHOOK_PATH = "/api/paypal-webhook";
 const PAYPAL_WEBHOOK_PHP = "/api/paypal_webhook.php";
 const PAYPAL_KEY_HEADER = "X-Paypal-Gateway-Key";
+
+/**
+ * Webhook Heleket (deposit kripto). Polanya sama dengan webhook TokoVoucher dan
+ * PayPal: hosting PHP sering menolak request masuk dari luar, jadi webhook
+ * diterima di Worker lalu diteruskan apa adanya ke PHP.
+ *
+ *   Heleket --POST /api/heleket-webhook-->  Worker ini  --> /api/heleket_webhook.php
+ *
+ * Worker TIDAK memegang rahasia Heleket: signature
+ * md5(base64_encode(body tanpa `sign`) . api_key) diverifikasi di PHP. Worker
+ * juga tidak dipakai memanggil api.heleket.hk karena header `sign` butuh MD5,
+ * sedangkan WebCrypto di Workers hanya menyediakan keluarga SHA — PHP yang
+ * memanggil Heleket langsung (md5() bawaan).
+ */
+const HELEKET_WEBHOOK_PATH = "/api/heleket-webhook";
+const HELEKET_WEBHOOK_PHP = "/api/heleket_webhook.php";
 const PAYPAL_WEBHOOK_HEADERS = [
   "paypal-transmission-id", "paypal-transmission-time", "paypal-cert-url",
   "paypal-auth-algo", "paypal-transmission-sig", "paypal-webhook-id",
@@ -795,12 +811,71 @@ async function handlePaypalWebhook(request, env, ctx) {
   return jsonOut({ success: phpStatus === 200, diterima: true, php }, phpStatus);
 }
 
+/**
+ * Webhook Heleket: body diteruskan apa adanya ke PHP (signature + isi invoice
+ * diverifikasi di sana). Balasan 200 hanya bila PHP berhasil menyimpan; selain
+ * itu 5xx supaya Heleket mengulang pengiriman.
+ */
+async function handleHeleketWebhook(request, ctx) {
+  const url = new URL(request.url);
+  if (url.searchParams.get("probe") === "1") {
+    return jsonOut({
+      success: true,
+      endpoint: "webhook Heleket (deposit kripto)",
+      url: url.origin + HELEKET_WEBHOOK_PATH,
+      metode: "POST",
+      ip_pengirim_diteruskan: "31.133.220.8 (header X-Webhook-Source-IP dikirim ke PHP)",
+      diteruskan_ke: ORIGIN + HELEKET_WEBHOOK_PHP,
+      catatan: "URL ini yang dipakai sebagai url_callback invoice Heleket; verifikasi signature tetap di PHP.",
+    });
+  }
+  if (request.method.toUpperCase() !== "POST") return jsonOut({ success: false, message: "Gunakan POST." }, 405);
+
+  let buf;
+  try { buf = await request.arrayBuffer(); } catch (_) { buf = new TextEncoder().encode("{}").buffer; }
+
+  // Origin sedang menahan diri (429): balas 503 supaya Heleket mengirim ulang.
+  if (Date.now() < blockedUntil) {
+    return jsonOut({ success: false, message: "Server asal sedang membatasi request; coba kirim ulang webhook." }, 503, { "Retry-After": "120" });
+  }
+
+  const target = ORIGIN + HELEKET_WEBHOOK_PHP;
+  const fwd = new Request(target, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      // PHP memeriksa IP pengirim webhook (dokumen Heleket: 31.133.220.8).
+      "X-Webhook-Source-IP": request.headers.get("cf-connecting-ip") || "",
+    },
+  });
+
+  let php = null;
+  let phpStatus = 502;
+  try {
+    const result = await callOrigin(fwd, target, buf, ctx);
+    if (result.error) {
+      php = { ok: false, detail: result.error };
+    } else {
+      const text = await result.res.text();
+      let parsed = null;
+      try { parsed = JSON.parse(text); } catch (_) { parsed = null; }
+      php = { ...(parsed && typeof parsed === "object" ? parsed : { ok: false, raw: text.slice(0, 300) }), http: result.res.status };
+      phpStatus = result.res.status >= 200 && result.res.status < 300 && php.ok !== false ? 200 : 500;
+    }
+  } catch (e) {
+    php = { ok: false, detail: e instanceof Error ? e.message.slice(0, 120) : "forward failed" };
+  }
+  return jsonOut({ success: phpStatus === 200, diterima: true, php }, phpStatus);
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/api/__health") return health(ctx);
     if (url.pathname === WEBHOOK_PATH) return handleWebhook(request, ctx);
     if (url.pathname === PAYPAL_WEBHOOK_PATH) return handlePaypalWebhook(request, env, ctx);
+    if (url.pathname === HELEKET_WEBHOOK_PATH) return handleHeleketWebhook(request, ctx);
     if (url.pathname === PAYPAL_GATEWAY_PATH || url.pathname.startsWith(PAYPAL_GATEWAY_PATH + "/")) {
       return handlePaypalGateway(request, env, url);
     }

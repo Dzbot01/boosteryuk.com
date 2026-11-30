@@ -1,0 +1,451 @@
+// Deposit kripto Heleket: kanal di halaman deposit, endpoint php-api/heleket.php,
+// penerusan webhook Worker (app.boosteryuk.com/api/heleket-webhook) ke PHP, dan
+// kartu invoice di /deposit/HELEKET.
+//
+// NODE_PATH=/tmp/server3-tests/node_modules node scripts/test-deposit-heleket.mjs
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { build } from 'esbuild';
+const require = createRequire(import.meta.url);
+const parser = new (require('php-parser'))({ parser: { php7: true } });
+const read = (p) => readFileSync(p, 'utf8');
+
+/* ---------- 0. Sintaks PHP valid (tidak ada binary php di sandbox) ---------- */
+for (const f of ['heleket.php', 'heleket_lib.php', 'heleket_webhook.php', 'heleket_config.example.php']) {
+  parser.parseCode(read('php-api/' + f), f);
+}
+
+/* ---------- 1. Worker: webhook Heleket ---------- */
+const worker = read('worker/app-api-proxy.js');
+assert.match(worker, /const HELEKET_WEBHOOK_PATH = "\/api\/heleket-webhook";/, 'rute webhook Heleket');
+assert.match(worker, /const HELEKET_WEBHOOK_PHP = "\/api\/heleket_webhook\.php";/, 'webhook diteruskan ke PHP');
+assert.match(worker, /if \(url\.pathname === HELEKET_WEBHOOK_PATH\) return handleHeleketWebhook\(request, ctx\);/, 'rute webhook terdaftar');
+assert.ok(worker.indexOf('HELEKET_WEBHOOK_PATH) return handleHeleketWebhook') < worker.indexOf('return proxyApi(request, ctx)'), 'rute Heleket diperiksa sebelum proxy /api/*');
+const mulai = worker.indexOf('async function handleHeleketWebhook(request, ctx) {');
+assert.ok(mulai > 0, 'handler webhook Heleket ada');
+const handler = worker.slice(mulai, worker.indexOf('export default {', mulai));
+assert.match(handler, /const target = ORIGIN \+ HELEKET_WEBHOOK_PHP;/, 'tujuan penerusan = PHP di hosting');
+assert.match(handler, /"X-Webhook-Source-IP": request\.headers\.get\("cf-connecting-ip"\) \|\| ""/, 'IP asal webhook ikut dikirim untuk whitelist');
+assert.match(handler, /const result = await callOrigin\(fwd, target, buf, ctx\);/, 'body mentah diteruskan lewat callOrigin (cookie + 429 sama seperti webhook lain)');
+assert.match(handler, /phpStatus = result\.res\.status >= 200 && result\.res\.status < 300 && php\.ok !== false \? 200 : 500;/, '200 hanya bila PHP menerima; selain itu 500 supaya Heleket retry');
+assert.match(handler, /if \(request\.method\.toUpperCase\(\) !== "POST"\) return jsonOut\(\{ success: false, message: "Gunakan POST\." \}, 405\);/, 'hanya POST');
+assert.match(handler, /if \(Date\.now\(\) < blockedUntil\) \{/, 'origin 429 = 503 + Retry-After');
+assert.ok(!/HELEKET_API_KEY|api_key.*heleket/i.test(worker), 'kunci Heleket tidak pernah masuk Worker');
+assert.ok(!worker.includes('https://api.heleket.hk'), 'Worker tidak memanggil API Heleket langsung (sign butuh MD5, tetap di PHP)');
+assert.ok(!/fetch\(\s*["'`]https:\/\/api\.heleket/.test(worker), 'tidak ada fetch ke host Heleket');
+
+/* ---------- 2. Fungsional Worker dengan stub fetch ---------- */
+const cacheStore = { async match() { return undefined; }, async put() {}, async delete() { return false; } };
+globalThis.caches = { default: cacheStore, open: async () => cacheStore };
+let calls = [];
+let originResponder = () => ({ status: 200, body: { ok: true } });
+globalThis.fetch = async (url, init) => {
+  const headers = new Headers((init && init.headers) || {});
+  calls.push({
+    url: String(url),
+    method: (init && init.method) || 'GET',
+    ip: headers.get('X-Webhook-Source-IP'),
+    ct: headers.get('Content-Type'),
+    body: init && init.body ? Buffer.from(init.body).toString('utf8') : undefined,
+  });
+  const r = originResponder(String(url));
+  return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'Content-Type': 'application/json' } });
+};
+const dir = mkdtempSync(path.join(tmpdir(), 'heleket-worker-'));
+try {
+  const { outputFiles } = await build({
+    stdin: { contents: `export { default as worker } from './worker/app-api-proxy.js';`, resolveDir: process.cwd(), sourcefile: 'entry.js' },
+    bundle: true, platform: 'node', format: 'cjs', write: false,
+  });
+  const file = path.join(dir, 'worker.cjs');
+  writeFileSync(file, outputFiles[0].text);
+  const { worker: mod } = require(file);
+  const env = { ASSETS: { fetch: async () => new Response('statis', { status: 200 }) } };
+  const ctx = { waitUntil: () => {} };
+  const json = async (res) => ({ status: res.status, body: await res.json(), cache: res.headers.get('Cache-Control') });
+
+  /* webhook: body mentah + IP asal diteruskan ke PHP */
+  calls = [];
+  const payload = JSON.stringify({ uuid: 'HK-1', order_id: 'BY-7-abc', payment_status: 'paid', sign: 'abc123' });
+  let r = await json(await mod.fetch(new Request('https://app.boosteryuk.com/api/heleket-webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '31.133.220.8' }, body: payload,
+  }), env, ctx));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.success, true);
+  assert.equal(r.body.diterima, true);
+  assert.equal(r.body.php.ok, true, 'balasan PHP diteruskan untuk log Heleket');
+  assert.equal(r.cache, 'no-store', 'webhook tidak pernah di-cache');
+  assert.equal(calls.length, 1, 'satu penerusan ke origin');
+  assert.equal(calls[0].url, 'https://boosteryuk.com/api/heleket_webhook.php');
+  assert.equal(calls[0].method, 'POST');
+  assert.equal(calls[0].body, payload, 'body webhook tidak diubah/ditandatangani ulang');
+  assert.equal(calls[0].ip, '31.133.220.8', 'IP Heleket ikut dikirim');
+  assert.equal(calls[0].ct, 'application/json', 'Content-Type JSON dipertahankan');
+
+  /* PHP menolak (signature/saldo gagal) -> 500 supaya Heleket mencoba lagi */
+  calls = [];
+  originResponder = () => ({ status: 500, body: { ok: false, message: 'Signature tidak cocok.' } });
+  r = await json(await mod.fetch(new Request('https://app.boosteryuk.com/api/heleket-webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '1.2.3.4' }, body: payload,
+  }), env, ctx));
+  assert.equal(r.status, 500);
+  assert.equal(r.body.success, false);
+  assert.equal(r.body.php.message, 'Signature tidak cocok.', 'alasan PHP diteruskan untuk log');
+
+  /* metode selain POST ditolak tanpa menyentuh origin */
+  calls = [];
+  r = await json(await mod.fetch(new Request('https://app.boosteryuk.com/api/heleket-webhook', { method: 'GET' }), env, ctx));
+  assert.equal(r.status, 405);
+  assert.equal(r.body.success, false);
+  assert.equal(calls.length, 0, 'GET tidak diteruskan');
+
+  /* probe: cek rute terpasang tanpa meneruskan apa pun */
+  calls = [];
+  r = await json(await mod.fetch(new Request('https://app.boosteryuk.com/api/heleket-webhook?probe=1'), env, ctx));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.success, true);
+  assert.equal(r.body.diteruskan_ke, 'https://boosteryuk.com/api/heleket_webhook.php', 'probe menyebutkan tujuan penerusan');
+  assert.equal(calls.length, 0, 'probe tidak menyentuh origin');
+
+  /* rute lain tidak berubah: /api/__health dan webhook lama tetap hidup */
+  r = await json(await mod.fetch(new Request('https://app.boosteryuk.com/api/__health'), env, ctx));
+  assert.equal(r.status, 200, 'health check Worker tetap jalan');
+  calls = [];
+  originResponder = () => ({ status: 200, body: { success: true } });
+  r = await json(await mod.fetch(new Request('https://app.boosteryuk.com/api/paypal-webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"id":"PP-1"}',
+  }), env, ctx));
+  assert.equal(r.status, 200, 'webhook PayPal tidak tersenggol rute baru');
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.endsWith('/api/paypal_webhook.php'), 'webhook PayPal tetap ke PHP-nya sendiri');
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+
+/* ---------- 3. PHP: kontrak endpoint ---------- */
+const lib = read('php-api/heleket_lib.php');
+assert.match(lib, /return md5\(base64_encode\(\(string\)\$json\) \. \$cfg\['api_key'\]\);/, 'sign = md5(base64(body) + api key payment)');
+assert.ok(lib.includes('function hk_api($path, $payload = null, $cfg = null) {'), 'satu pintu panggilan API Heleket');
+assert.match(lib, /\$json = json_encode\(\$payload === null \? new stdClass\(\) : \$payload\);/, 'body di-encode SEKALI supaya yang di-hash = yang dikirim');
+assert.match(lib, /'merchant: ' \. \$cfg\['merchant'\],\s*'sign: ' \. hk_sign\(\$json, \$cfg\),/, 'header merchant + sign');
+assert.ok(lib.includes("if ($op === 'create_invoice') return hk_api('/v1/payment', $payload);"), 'create invoice = POST /v1/payment');
+assert.ok(lib.includes("if ($op === 'payment_info') return hk_api('/v1/payment/info', $payload);"), 'baca invoice = POST /v1/payment/info');
+assert.ok(lib.includes("if ($op === 'services') return hk_api('/v1/payment/services', new stdClass());"), 'daftar koin = POST /v1/payment/services');
+assert.match(lib, /if \(in_array\(\$code, \[400, 404, 422\], true\)\) throw new HkRejected\(\$msg\);/, 'penolakan tegas dibedakan dari ambiguitas');
+assert.ok(lib.includes('Timeout / balasan bukan JSON = ambigu'), 'timeout tidak melepas reservasi');
+assert.match(lib, /class HkRejected extends Exception \{\}/, 'kelas penolakan gateway');
+assert.match(lib, /function hk_webhook_sign_ok\(\$data, \$cfg = null\) \{/, 'verifikasi signature webhook');
+assert.ok(lib.includes("unset($data['sign'])") && lib.includes('hash_equals(md5(base64_encode($json)'), 'kunci sign dibuang lalu dibandingkan aman');
+assert.match(lib, /foreach \(\[JSON_UNESCAPED_UNICODE, JSON_UNESCAPED_UNICODE \| JSON_UNESCAPED_SLASHES\] as \$flags\)/, 'dua flag json_encode dicoba (jebakan escape slash)');
+assert.match(lib, /function hk_webhook_ip_ok\(\$cfg = null\) \{/, 'whitelist IP webhook');
+assert.ok(lib.includes("_SERVER['HTTP_X_WEBHOOK_SOURCE_IP']") && lib.includes("_SERVER['REMOTE_ADDR']"), 'IP dari header Worker, cadangan REMOTE_ADDR');
+assert.ok(lib.includes("source = 'heleket'") || lib.includes("'paid','heleket',NOW()"), 'ledger deposits memakai source heleket');
+assert.ok(lib.includes('INSERT IGNORE INTO deposits'), 'ledger unik: webhook kembar tidak menambah saldo dua kali');
+assert.match(lib, /\$new = \$st->affected_rows === 1;/, 'saldo hanya ditambah bila baris ledger baru');
+assert.ok(lib.includes('function hk_sync($conn, $r, $invoice = null)'), 'status selalu dibaca ulang dari gateway');
+assert.match(lib, /\$invoice = hk_op\('payment_info', \['order_id' => \$ref\]\);/, 'baca ulang memakai order_id = merchant_ref');
+assert.match(lib, /case 'paid':\s*case 'paid_over':\s*return 'PAID';/, 'paid/paid_over = PAID');
+assert.match(lib, /case 'locked': \/\/ dana ditahan pemeriksaan AML/, 'locked (AML) tidak dikreditkan');
+assert.match(lib, /case 'refund_paid':\s*return 'REFUND';/, 'refund_paid = REFUND');
+assert.match(lib, /return \$isFinal \? 'FAILED' : 'PENDING';/, 'wrong_amount: final = FAILED, belum final = PENDING');
+assert.ok(lib.includes("if ($orderId !== (string)$merchantRef)"), 'invoice asing ditolak sebelum saldo dikreditkan');
+assert.match(lib, /function hk_validate\(\$r, \$snapshot\) \{/, 'validasi identitas + nominal terhadap baris tersimpan');
+assert.match(lib, /AND created_at < \(NOW\(\) - INTERVAL 900 SECOND\)/, 'slot CREATING tanpa reference dilepas setelah 15 menit');
+assert.match(lib, /function hk_snapshot\(\$invoice, \$nominal, \$bonus, \$amount, \$merchantRef, \$cfg = null\)/, 'snapshot gateway disimpan di invoice_json');
+assert.ok(lib.includes("'address_qr_code' =>") && lib.includes("'pay_url' => $payUrl"), 'QR alamat + link bayar ikut disimpan');
+
+const ep = read('php-api/heleket.php');
+assert.match(ep, /if \(\$action === 'ping'\) \{/, 'aksi ping tanpa token');
+assert.match(ep, /'idr_rate' => \$cfg\['idr_rate'\],/, 'ping mengirim kurs server');
+assert.match(ep, /\$uid = \(int\)cp_user_id\(\$conn, \$in\['token'\] \?\? ''\);/, 'aksi selain ping butuh token login');
+assert.match(ep, /if \(!\$uid\) hk_out\(\['ok' => false, 'message' => 'Silakan login ulang\.'\], 401\);/, 'tanpa token = 401');
+assert.match(ep, /if \(!in_array\(\$action, \['detail', 'status', 'cancel'\], true\)\) throw new Exception\('Aksi tidak valid\.'\);/, 'aksi terdaftar saja');
+assert.match(ep, /if \(\$_SERVER\['REQUEST_METHOD'\] !== 'POST'\) hk_out\(\['ok' => false, 'message' => 'Gunakan POST\.'\], 405\);/, 'hanya POST');
+assert.match(ep, /\$nominal = filter_var\(\$in\['amount'\] \?\? null, FILTER_VALIDATE_INT\);/, 'nominal divalidasi server');
+assert.match(ep, /'BY-' \. \$uid \. '-' \. bin2hex\(random_bytes\(12\)\)/, 'merchant_ref mengikuti pola deposit lain');
+assert.match(ep, /\$bonus = intdiv\(\$nominal \* 3, 100\);/, 'bonus 3% sama seperti deposit lain');
+assert.match(ep, /cp_q\(\$conn, 'INSERT INTO deposit_invoices \(merchant_ref,user_id,active_user_id,nominal,bonus,method\) VALUES \(\?,\?,\?,\?,\?,\?\)', 'siiiis', \$ref, \$uid, \$uid, \$nominal, \$bonus, 'HELEKET'\)/, 'reservasi invoice method HELEKET');
+assert.ok(ep.indexOf('hk_release_stale($conn, $uid)') < ep.indexOf("if ($action === 'create')"), 'slot macet dilepas sebelum membuat invoice baru');
+assert.ok(ep.indexOf('$conn->commit();') < ep.indexOf("hk_op('create_invoice'"), 'reservasi di-commit SEBELUM memanggil Heleket');
+assert.match(ep, /\} catch \(HkRejected \$e\) \{/, 'penolakan tegas melepas slot');
+assert.match(ep, /"UPDATE deposit_invoices SET status='FAILED',active_user_id=NULL WHERE merchant_ref=\? AND status='CREATING' AND reference IS NULL"/, 'slot hanya dilepas bila invoice belum tercatat');
+assert.match(ep, /'invoice' => hk_view\(di_row\(\$conn, \$existing\['merchant_ref'\]\)\)\], 409\)/, 'deposit aktif lain dilaporkan apa adanya');
+assert.match(ep, /if \(\$action === 'cancel' && time\(\) < \(int\)\$r\['created_epoch'\] \+ 600\)/, 'jendela batal 10 menit');
+assert.match(ep, /\$r = hk_sync\(\$conn, \$r\);/, 'cancel/status membaca status live dulu (fail closed)');
+assert.match(ep, /if \(strtoupper\(\(string\)\$r\['method'\]\) !== 'HELEKET'\)/, 'invoice non-kripto ditolak');
+assert.match(ep, /hk_out\(\['ok' => true, 'invoice' => hk_view\(\$r\), 'heleket' => \$snapshot\['heleket'\], 'server_time' => time\(\)\]\);/, 'create mengembalikan invoice + snapshot');
+assert.ok(!ep.includes('$_GET') && !ep.includes('$_REQUEST'), 'input hanya dari JSON POST');
+assert.ok(!/'api_key'\s*=>/.test(ep), 'kunci API tidak pernah dikirim ke browser');
+
+const hook = read('php-api/heleket_webhook.php');
+assert.match(hook, /if \(\$_SERVER\['REQUEST_METHOD'\] !== 'POST'\) hw_out\(\['ok' => false, 'message' => 'Gunakan POST\.'\], 405\);/, 'hanya POST');
+assert.match(hook, /hw_out\(\['ok' => false, 'message' => 'Webhook Heleket belum dikonfigurasi di server\.'\], 501\)/, 'belum dikonfigurasi = 501');
+assert.match(hook, /if \(!hk_webhook_ip_ok\(\$cfg\)\) \{/, 'IP diperiksa');
+assert.match(hook, /if \(!hk_webhook_sign_ok\(\$event, \$cfg\)\) \{/, 'signature diperiksa');
+assert.ok(hook.indexOf('hk_webhook_ip_ok') < hook.indexOf('hk_webhook_sign_ok'), 'IP diperiksa sebelum signature');
+assert.match(hook, /WHERE merchant_ref=\? AND method='HELEKET' LIMIT 1/, 'baris dicari lewat order_id = merchant_ref');
+assert.match(hook, /WHERE reference=\? AND method='HELEKET' LIMIT 1/, 'cadangan lewat uuid invoice');
+assert.match(hook, /hw_out\(\['ok' => true, 'ignored' => true\]\);/, 'invoice asing diabaikan, bukan error');
+assert.match(hook, /\$updated = hk_sync\(\$conn, \$r\);/, 'isi webhook tidak dipercaya mentah: dibaca ulang dari gateway');
+assert.match(hook, /heleket_raw\.txt/, 'payload webhook dilog untuk sengketa');
+assert.match(hook, /hw_out\(\['ok' => true, 'merchant_ref' => \$r\['merchant_ref'\], 'status' => \$updated\['status'\]/, 'balasan sukses');
+assert.match(hook, /hw_out\(\['ok' => false, 'message' => 'Webhook gagal diproses\.'\], 500\);/, 'gagal = 500 supaya Heleket retry');
+assert.ok(!hook.includes('cp_user_id'), 'webhook tidak butuh token login');
+assert.ok(!hook.includes("hw_out(['ok' => true, 'paid'"), 'kredit saldo tidak dilakukan dari body webhook');
+
+const cfg = read('php-api/heleket_config.example.php');
+assert.match(cfg, /'merchant'\s+=> 'ISI_MERCHANT_UUID_HELEKET',/, 'contoh tidak memuat merchant asli');
+assert.match(cfg, /'api_key'\s+=> 'ISI_API_KEY_PAYMENT_HELEKET',/, 'contoh tidak memuat api key asli');
+assert.match(cfg, /'idr_rate'\s+=> 18375,/, 'kurs Rupiah mengikuti permintaan user');
+assert.match(cfg, /'webhook_url' => 'https:\/\/app\.boosteryuk\.com\/api\/heleket-webhook',/, 'url_callback = Worker');
+assert.match(cfg, /'webhook_ip'\s+=> '31\.133\.220\.8',/, 'IP whitelist webhook');
+assert.match(cfg, /'base_url'\s+=> 'https:\/\/api\.heleket\.hk',/, 'base URL API Heleket');
+assert.match(lib, /str_contains\(\$c\['merchant'\], 'ISI_MERCHANT'\) \|\| str_contains\(\$c\['api_key'\], 'ISI_API_KEY'\)/, 'config contoh yang belum diganti dianggap belum aktif');
+assert.match(lib, /'HELEKET_MERCHANT' => 'merchant', 'HELEKET_API_KEY' => 'api_key'/, 'semua kunci bisa dioverride env HELEKET_*');
+assert.match(lib, /\$c\['lifetime'\] = min\(43200, max\(300, \(int\)\$c\['lifetime'\]\)\);/, 'lifetime di-clamp sesuai batas dokumen Heleket');
+const gitignore = read('.gitignore');
+assert.ok(gitignore.includes('php-api/heleket_config.php'), 'config asli tidak ikut ter-commit');
+assert.ok(gitignore.includes('php-api/heleket_raw.txt'), 'log mentah webhook tidak ikut ter-commit');
+
+/* ---------- 4. Frontend: kanal, halaman, kartu ---------- */
+const kategori = read('src/data/depositKategori.ts');
+assert.match(kategori, /export const HELEKET_CHANNEL: KanalDeposit = \{/, 'kanal kripto Heleket');
+assert.match(kategori, /code: 'HELEKET',/, 'kode kanal HELEKET');
+assert.match(kategori, /provider: 'heleket',/, 'provider heleket');
+assert.match(kategori, /ikonLokal: 'heleket',/, 'ikon lokal (bukan ikon gateway Tripay)');
+assert.match(kategori, /export const HELEKET_MINIMUM = 50000;/, 'minimum Rupiah');
+assert.match(kategori, /export const HELEKET_MAKSIMUM = 10000000;/, 'maksimum Rupiah');
+assert.match(kategori, /export const HELEKET_KURS_FALLBACK = 18375;/, 'kurs fallback 18375');
+assert.match(kategori, /if \(!kanals\.some\(\(kanal\) => kanal\.code\.toUpperCase\(\) === 'HELEKET'\)\) kanals\.push\(HELEKET_CHANNEL\);/, 'kanal Heleket selalu ada di menu Crypto tanpa menduplikasi channel gateway');
+assert.match(kategori, /\^HELEKET\$/, 'kode HELEKET selalu masuk kategori kripto');
+assert.match(kategori, /^\s+HELEKET:$/m, 'deskripsi kanal kripto tersedia di DESKRIPSI_KODE');
+assert.ok(kategori.includes('kripto'), 'deskripsi memakai kata yang dipahami user');
+assert.match(kategori, /export type PenyediaDeposit = 'tripay' \| 'paypal' \| 'heleket';/, 'provider deposit bertambah heleket');
+assert.match(kategori, /ikonLokal\?: 'paypal' \| 'heleket';/, 'ikon lokal kanal bertambah heleket');
+
+const api = read('src/services/heleketApi.ts');
+assert.match(api, /fetch\(`\$\{MAIN_API\}\/heleket\.php`/, 'endpoint heleket.php');
+assert.match(api, /export async function heleketCall\(/, 'pemanggil endpoint');
+assert.match(api, /localStorage\.getItem\('token'\)/, 'token login dikirim seperti deposit lain');
+assert.match(api, /if \(!response\.ok \|\| !data\.ok\) throw new DepositError\(data\);/, 'error membawa invoice (409 deposit aktif)');
+assert.match(api, /export async function heleketPing\(\): Promise<HeleketPing>/, 'ping konfigurasi + kurs');
+assert.match(api, /export function formatKoin\(/, 'format jumlah koin');
+assert.match(api, /export function snapshotHeleket\(/, 'snapshot dengan fallback invoice lama');
+assert.match(api, /export function linkBayarHeleket\(/, 'link halaman pembayaran Heleket');
+assert.match(api, /export const heleketMenunggu = /, 'penanda invoice masih menunggu');
+assert.match(api, /locked: 'Ditahan pemeriksaan AML',/, 'status AML punya label manusiawi');
+const depositApi = read('src/services/depositApi.ts');
+assert.match(depositApi, /heleket\?: HeleketSnapshot \| null;/, 'kunci heleket pada DepositInvoice');
+assert.match(depositApi, /import type \{ HeleketSnapshot \} from '\.\/heleketApi';/, 'tipe snapshot diimpor dari heleketApi');
+
+const page = read('src/pages/DepositPage.tsx');
+assert.match(page, /import \{ heleketCall, heleketPing \} from '\.\.\/services\/heleketApi';/, 'halaman deposit memakai heleketApi');
+assert.match(page, /const isHeleket = terpilih\?\.provider === 'heleket';/, 'cabang kripto di kartu konfirmasi');
+assert.match(page, /\? await heleketCall\('create', \{ amount \}\)/, 'create memakai nominal Rupiah saja');
+assert.match(page, /heleketPing\(\)/, 'kurs + koin default dibaca dari server');
+assert.match(page, /data-kurs-heleket=\{kursKripto\}/, 'kurs kripto ditampilkan');
+assert.match(page, /data-ikon-heleket="true"/, 'ikon lokal kanal kripto');
+assert.ok(page.includes('Jumlah koin, jaringan, dan alamat final dikirim Heleket'), 'catatan jumlah koin final di ringkasan');
+assert.ok(page.includes('terpilih?.provider === \'paypal\''), 'cabang PayPal lama tetap ada');
+
+const slug = read('src/pages/DepositMethodPage.tsx');
+assert.match(slug, /import HeleketInvoiceCard from '\.\.\/components\/HeleketInvoiceCard';/, 'slug merender kartu Heleket');
+assert.match(slug, /const penyediaOf = \(method: string \| null \| undefined\): PenyediaInvoice => \{/, 'pemilih endpoint per method');
+assert.match(slug, /kode === 'HELEKET' \? 'heleket' : 'tripay'/, 'HELEKET ke heleket.php, sisanya deposit.php');
+assert.match(slug, /penyedia === 'heleket' \? heleketCall\(action, body\) : depositCall\(action, body\)/, 'detail/status/cancel ke endpoint kripto');
+assert.match(slug, /const isHeleket = penyediaAktif === 'heleket';/, 'cabang render kartu kripto');
+assert.match(slug, /heleket=\{snapshotHeleket\(invoice\)\}/, 'kartu memakai resolver snapshot');
+assert.match(slug, /search\.get\('pp'\) \|\| search\.get\('hk'\)/, 'kembali dari Heleket menyinkronkan status');
+assert.match(slug, /: heleketCall\('detail', \{ merchant_ref: invoice\.merchant_ref \}\)/, 'snapshot diperkaya bila server belum mengirim kuncinya');
+assert.match(slug, /PaypalOrderCard/, 'kartu PayPal lama tetap dirender');
+assert.match(slug, /TripayInvoice/, 'kartu Tripay lama tetap dirender');
+
+const kartu = read('src/components/HeleketInvoiceCard.tsx');
+assert.match(kartu, /export default function HeleketInvoiceCard\(\{/, 'komponen kartu invoice');
+assert.match(kartu, /data-invoice-heleket/, 'penanda status untuk test/otomasi');
+assert.match(kartu, /data-alamat-heleket/, 'alamat kripto terbaca mesin');
+assert.match(kartu, /data-bayar-heleket/, 'link bayar terbaca mesin');
+assert.match(kartu, /data-cek-status="true"/, 'tombol cek status seperti kartu deposit lain');
+assert.match(kartu, /data-tunggu-deposit/, 'waktu tunggu mengikuti pola kartu lain');
+assert.match(kartu, /data-jumlah-koin/, 'jumlah koin final dari gateway');
+assert.match(kartu, /qrImageUrl\(/, 'QR fallback dari link pembayaran');
+assert.match(kartu, /formatKoin\(/, 'jumlah koin diformat');
+assert.ok(kartu.includes('Jaringan'), 'jaringan kripto disebut');
+assert.ok(!kartu.includes('QUICK_AMOUNTS') && !kartu.includes('deposit-amount'), 'kartu tidak memuat form nominal');
+
+
+/* ---------- 5. Fungsional klien: kanal kripto, create, kartu, cek status ---------- */
+const { JSDOM } = require('jsdom');
+const dom = new JSDOM('<div id="root"></div>', { url: 'https://boosteryuk.com' });
+globalThis.window = dom.window;
+globalThis.document = dom.window.document;
+globalThis.localStorage = dom.window.localStorage;
+localStorage.setItem('token', 'test-session');
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+globalThis.MessageChannel = class { port1 = { onmessage: null }; port2 = { postMessage: () => setImmediate(() => this.port1.onmessage?.()) }; };
+globalThis.IntersectionObserver = class { constructor(cb) { this.cb = cb; } observe(el) { this.cb([{ isIntersecting: true, target: el }], this); } disconnect() {} unobserve() {} };
+globalThis.matchMedia = dom.window.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+globalThis.requestAnimationFrame = () => 0;
+globalThis.Element = dom.window.Element; globalThis.Node = dom.window.Node; globalThis.HTMLElement = dom.window.HTMLElement; globalThis.Image = dom.window.Image;
+
+const dirJsdom = mkdtempSync(path.join(tmpdir(), 'heleket-jsdom-'));
+let root;
+try {
+  const { outputFiles } = await build({
+    stdin: { contents: `export {createElement,act} from 'react';export {createRoot} from 'react-dom/client';export {MemoryRouter,Routes,Route,useLocation} from 'react-router-dom';export {default as Method} from './src/pages/DepositMethodPage';export {default as Channels} from './src/pages/DepositPage';export {default as Kartu} from './src/components/HeleketInvoiceCard';export {kategoriKanal,daftarKanal,findKanal,HELEKET_CHANNEL} from './src/data/depositKategori';export {snapshotHeleket,formatKoin,heleketLabel} from './src/services/heleketApi';`, resolveDir: process.cwd() },
+    bundle: true, platform: 'node', format: 'cjs', write: false, jsx: 'automatic', define: { 'process.env.NODE_ENV': '"development"' },
+    loader: { '.mp3': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl', '.jpg': 'dataurl', '.svg': 'dataurl', '.css': 'empty' },
+    plugins: [{ name: 'test-auth-only', setup(b) {
+      b.onResolve({ filter: /context\/AuthContext$/ }, () => ({ path: 'auth', namespace: 'test-auth' }));
+      b.onLoad({ filter: /.*/, namespace: 'test-auth' }, () => ({ contents: 'export const useAuth=()=>({user:{id:1},refresh:async()=>{}});' }));
+    } }],
+  });
+  const file = path.join(dirJsdom, 'bundle.cjs');
+  writeFileSync(file, outputFiles[0].text);
+  const { createElement: h, act, createRoot, MemoryRouter, Routes, Route, useLocation, Method, Channels, kategoriKanal, daftarKanal, findKanal, HELEKET_CHANNEL, snapshotHeleket, formatKoin, heleketLabel } = require(file);
+
+  const now = Math.floor(Date.now() / 1000);
+  const fee = { flat: 0, percent: 0 };
+  const ch = (group, code, name) => ({ group, code, name, type: 'direct', fee_merchant: fee, fee_customer: fee, total_fee: fee, minimum_amount: 1000, maximum_amount: 10000000, active: true });
+  const channelList = [ch('Virtual Account', 'BCAVA', 'BCA Virtual Account'), ch('QRIS', 'QRIS', 'QRIS by ShopeePay'), ch('Crypto', 'USDT', 'USDT (Tether)')];
+  let pendingChannel = [];
+  let hkCalls = [];
+  let invoice = null;
+
+  const heleketSnapshot = (status, extra = {}) => ({
+    uuid: 'HK-UUID-1', order_id: 'BY-1-hk', hk_status: status, is_final: status === 'paid',
+    currency: 'USD', amount_invoice: '27.21', payer_currency: 'USDT', payer_amount: '27.480000',
+    payer_rate: '1.0099', network: 'TRON', address: 'TN9RRaXkCFtTXRso2GdTZxSxxwufzxLQPP',
+    address_qr_code: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==',
+    pay_url: 'https://new-pay.heleket.hk/pay/HK-UUID-1?theme=dark',
+    payment_amount: status === 'paid' ? '27.480000' : '', payment_amount_usd: '', merchant_amount: '',
+    commission: '0.55', txid: status === 'paid' ? 'TX-ABC' : '', from: '',
+    expired_at: now + 3600, rate: 18375, updated_time: now, ...extra,
+  });
+
+  globalThis.fetch = async (url, options) => {
+    if (url.endsWith('/channels')) return new Promise((resolve) => pendingChannel.push(resolve));
+    const body = JSON.parse(options.body);
+    if (url.endsWith('/heleket.php')) {
+      hkCalls.push(body);
+      if (body.action === 'ping') return new Response(JSON.stringify({ ok: true, active: true, currency: 'USD', to_currency: 'USDT', network: 'TRON', idr_rate: 18375, lifetime: 3600, min_amount: 50000, max_amount: 10000000 }));
+      if (body.action === 'create') {
+        invoice = { merchant_ref: 'BY-1-hk', reference: 'HK-UUID-1', nominal: body.amount, bonus: Math.floor(body.amount * 3 / 100), credit: body.amount + Math.floor(body.amount * 3 / 100), method: 'HELEKET', status: 'UNPAID', created_time: now, cancel_after: now + 600, cancelled_at: null, paid_at: null, transaction: null, heleket: heleketSnapshot('check') };
+      }
+      if (body.action === 'status' && invoice) { invoice.status = 'PAID'; invoice.heleket = heleketSnapshot('paid'); invoice.paid_at = 'now'; }
+      return new Response(JSON.stringify({ ok: true, invoice, heleket: invoice.heleket, server_time: now }));
+    }
+    assert.ok(url.endsWith('/deposit.php'), 'endpoint tak terduga: ' + url);
+    return new Response(JSON.stringify({ ok: true, invoice: null, server_time: now }));
+  };
+
+  let location = '';
+  function Probe() { const loc = useLocation(); location = loc.pathname + loc.search; return null; }
+  const mount = async (entry) => {
+    root = createRoot(document.getElementById('root'));
+    await act(async () => root.render(h(MemoryRouter, { initialEntries: [entry] }, h(Probe), h(Routes, null,
+      h(Route, { path: '/deposit', element: h(Channels) }), h(Route, { path: '/deposit/:method', element: h(Method) })))));
+  };
+  const unmount = async () => { await act(async () => root.unmount()); root = null; };
+  const settleChannels = async () => { const batch = pendingChannel.splice(0, pendingChannel.length); await act(async () => batch.forEach((r) => r(new Response(JSON.stringify({ success: true, data: channelList }))))); };
+  const settle = async (ms = 25) => { await act(async () => { await new Promise((r) => setTimeout(r, ms)); }); };
+  const text = () => document.body.textContent;
+  const buttons = () => [...document.querySelectorAll('button')];
+  const klik = async (el) => { await act(async () => { el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); await new Promise((r) => setTimeout(r, 15)); }); };
+  const setInput = async (el, value) => {
+    const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => { setter.call(el, value); el.dispatchEvent(new dom.window.Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 8)); });
+  };
+
+  /* ---------- 5.1 helper murni ---------- */
+  assert.equal(formatKoin('27.480000'), '27.48');
+  assert.equal(formatKoin('0.00012345'), '0.00012345');
+  assert.equal(formatKoin(''), '');
+  assert.equal(heleketLabel(heleketSnapshot('check'), 'UNPAID'), 'Menunggu pembayaran');
+  assert.equal(heleketLabel(heleketSnapshot('locked'), 'PENDING'), 'Ditahan pemeriksaan AML');
+  assert.equal(heleketLabel(heleketSnapshot('paid'), 'PAID'), 'Pembayaran diterima');
+  assert.equal(kategoriKanal(HELEKET_CHANNEL), 'crypto');
+  assert.equal(findKanal(daftarKanal(channelList), 'heleket').provider, 'heleket');
+  assert.equal(snapshotHeleket({ merchant_ref: 'BY-1-x', reference: 'R1', status: 'UNPAID', transaction: { pay_url: 'https://pay/x' } }).pay_url, 'https://pay/x');
+
+  /* ---------- 5.2 /deposit: kanal kripto + create ---------- */
+  await mount('/deposit');
+  await settleChannels();
+  await settle();
+  const kripto = document.querySelector('[data-kategori-deposit="crypto"]');
+  assert.ok(kripto, 'menu Crypto ada');
+  await klik(kripto);
+  const tiles = [...document.querySelectorAll('[data-kanal-deposit]')];
+  assert.ok(tiles.some((t) => t.getAttribute('data-kanal-deposit') === 'HELEKET'), 'kanal Heleket tampil di menu Crypto');
+  await klik(tiles.find((t) => t.getAttribute('data-kanal-deposit') === 'HELEKET'));
+  await settle(40);
+  assert.ok(document.querySelector('[data-ikon-heleket="true"]'), 'ikon lokal kripto dirender');
+  assert.match(text(), /Kurs server 1 USD = Rp 18\.375/, 'kurs server dari heleket.php ping');
+  assert.match(text(), /dibayar dalam USDT jaringan TRON/, 'koin + jaringan default dari server');
+  const nominal = document.querySelector('#deposit-amount');
+  await setInput(nominal, '500000');
+  await settle(20);
+  assert.match(text(), /Perkiraan USDT/, 'baris perkiraan koin');
+  assert.match(text(), /±27\.21/, 'perkiraan = nominal / kurs server');
+  const konfirmasi = buttons().find((b) => b.textContent.trim() === 'Konfirmasi deposit');
+  assert.equal(konfirmasi.disabled, false, 'konfirmasi aktif pada nominal valid');
+  await klik(konfirmasi);
+  await settle(40);
+  assert.equal(hkCalls.filter((c) => c.action === 'create').length, 1, 'satu create ke heleket.php');
+  assert.equal(hkCalls.find((c) => c.action === 'create').amount, 500000, 'create mengirim nominal Rupiah');
+  assert.equal(location, '/deposit/HELEKET?invoice=BY-1-hk', 'pindah ke slug HELEKET');
+
+  /* ---------- 5.3 /deposit/HELEKET: kartu invoice ---------- */
+  await settle(60);
+  assert.ok(document.querySelector('[data-invoice-heleket="true"]'), 'kartu Heleket dirender di slug');
+  assert.equal(document.querySelector('[data-status-heleket]').getAttribute('data-status-heleket'), 'check', 'status asli Heleket ikut ditampilkan');
+  assert.match(document.querySelector('[data-alamat-heleket="true"]').textContent, /TN9RRaXkCFtTXRso2GdTZxSxxwufzxLQPP/, 'alamat kripto ditampilkan');
+  assert.equal(document.querySelector('[data-bayar-heleket="true"]').getAttribute('href'), 'https://new-pay.heleket.hk/pay/HK-UUID-1?theme=dark', 'link halaman pembayaran Heleket');
+  assert.equal(document.querySelector('[data-jumlah-koin="true"]').textContent.replace(/\s+/g, ' ').trim(), '27.48 USDT', 'jumlah koin diformat tanpa nol berlebih');
+  assert.equal(document.querySelector('[data-jaringan-heleket="true"]').textContent.trim(), 'TRON', 'jaringan kripto ditampilkan');
+  assert.match(text(), /Kirim tepat 27\.48 USDT/, 'peringatan nominal tepat');
+  assert.match(text(), /kurs server 1 USD = Rp 18\.375/, 'kurs server yang dipakai menagih');
+  assert.match(text(), /Rp 515\.000/, 'saldo masuk termasuk bonus 3%');
+  assert.match(text(), /USD 27\.21/, 'mata uang + nominal tagihan');
+  const qr = document.querySelector('[data-qr-heleket="true"]');
+  assert.ok(qr, 'QR dirender');
+  assert.ok(qr.getAttribute('src').startsWith('data:image/png;base64,'), 'QR memakai data URI dari Heleket, bukan layanan luar');
+  assert.ok(document.querySelector('[data-tunggu-deposit="true"]'), 'batas waktu pembayaran tampil');
+  assert.ok(document.querySelector('[data-cek-status="true"]'), 'tombol cek status ada');
+  assert.ok(document.querySelector('[data-salin="Salin alamat"]'), 'tombol salin alamat ada');
+  assert.ok(!document.querySelector('#deposit-amount'), 'slug tidak memuat form nominal');
+  assert.ok(!text().includes('Konfirmasi deposit'), 'pembuatan invoice hanya di /deposit');
+
+  /* ---------- 5.4 cek status -> PAID ---------- */
+  await klik(document.querySelector('[data-cek-status="true"]'));
+  await settle(60);
+  assert.ok(hkCalls.some((c) => c.action === 'status' && c.merchant_ref === 'BY-1-hk'), 'cek status memanggil heleket.php');
+  assert.equal(document.querySelector('[data-status-heleket]').getAttribute('data-status-heleket'), 'paid', 'status diperbarui dari gateway');
+  assert.match(text(), /Pembayaran diterima/, 'label status lunas');
+  assert.match(text(), /TX-ABC/, 'hash transaksi ditampilkan setelah lunas');
+  assert.match(text(), /Saldo sudah masuk ke akun kamu/, 'konfirmasi saldo masuk');
+  assert.ok(!document.querySelector('[data-bayar-heleket="true"]'), 'link bayar disembunyikan setelah lunas');
+  assert.ok(!document.querySelector('[data-alamat-kosong="true"]'), 'tidak ada pesan alamat kosong');
+
+  /* ---------- 5.5 kembali dari gateway (?hk=done) ---------- */
+  await unmount();
+  hkCalls = [];
+  invoice = { merchant_ref: 'BY-1-hk', reference: 'HK-UUID-1', nominal: 500000, bonus: 15000, credit: 515000, method: 'HELEKET', status: 'PENDING', created_time: now, cancel_after: now + 600, cancelled_at: null, paid_at: null, transaction: null, heleket: heleketSnapshot('process') };
+  await mount('/deposit/HELEKET?invoice=BY-1-hk&hk=done');
+  await settleChannels();
+  await settle(80);
+  assert.ok(hkCalls.some((c) => c.action === 'status'), 'kembali dari Heleket menyinkronkan status sekali');
+  assert.ok(document.querySelector('[data-invoice-heleket]'), 'kartu tetap dirender');
+
+} finally {
+  // `act` baru tersedia setelah bundle jadi; kegagalan build tidak boleh menutup error asli.
+  try { if (root) await act(async () => root.unmount()); } catch { root = null; }
+  dom.window.close();
+  rmSync(dirJsdom, { recursive: true, force: true });
+}
+
+console.log('PASS deposit Heleket: kanal kripto, endpoint PHP, webhook Worker, kartu invoice, alur klien');
+process.exit(0);

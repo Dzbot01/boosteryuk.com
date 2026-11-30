@@ -30,7 +30,8 @@ import {
 import { useTripayChannels } from '../hooks/useTripayChannels';
 import { DepositError, depositCall, depositLabel, depositPending, type DepositInvoice } from '../services/depositApi';
 import { paypalCall, paypalPing } from '../services/paypalApi';
-import { PAYPAL_KURS_FALLBACK } from '../data/depositKategori';
+import { heleketCall, heleketPing } from '../services/heleketApi';
+import { HELEKET_KURS_FALLBACK, PAYPAL_KURS_FALLBACK } from '../data/depositKategori';
 
 /* ============================================================
    HALAMAN DEPOSIT — pilih kategori, pilih channel, isi nominal
@@ -43,6 +44,9 @@ import { PAYPAL_KURS_FALLBACK } from '../data/depositKategori';
    • Setelah konfirmasi user diarahkan ke /deposit/<channel> yang
      hanya menampilkan link pembayaran / respon payment gateway.
    • PayPal (menu E-Wallet) diproses php-api/paypal.php.
+   • Heleket (menu Crypto) diproses php-api/heleket.php: nominal Rupiah
+     ditukar ke koin oleh gateway, saldo masuk setelah transaksi
+     terkonfirmasi di jaringan (webhook lewat Worker).
    ============================================================ */
 
 /** Ikon per menu kategori. */
@@ -63,6 +67,16 @@ function KanalIkon({ kanal, ukuran = 'h-11 w-11' }: { kanal: KanalDeposit; ukura
     return (
       <span className={`${ukuran} shrink-0 overflow-hidden rounded-xl p-1 ring-1 ring-slate-100 dark:ring-slate-800`}>
         <PaypalBadge />
+      </span>
+    );
+  }
+  if (kanal.ikonLokal === 'heleket') {
+    return (
+      <span
+        className={`${ukuran} flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500`}
+        data-ikon-heleket="true"
+      >
+        <Bitcoin className="h-6 w-6 text-white" strokeWidth={2.2} />
       </span>
     );
   }
@@ -89,6 +103,9 @@ export default function DepositPage() {
   const [usdText, setUsdText] = useState('');
   /** Kurs server 1 USD → IDR, dibaca dari paypal.php?action=ping. */
   const [kursPaypal, setKursPaypal] = useState<number | null>(null);
+  /** Kurs + koin/jaringan deposit kripto, dibaca dari heleket.php?action=ping. */
+  const [kursHeleket, setKursHeleket] = useState<number | null>(null);
+  const [koinHeleket, setKoinHeleket] = useState<{ mataUang: string; koin: string; jaringan: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorBuat, setErrorBuat] = useState('');
   const [aktif, setAktif] = useState<DepositInvoice | null>(null);
@@ -152,6 +169,10 @@ export default function DepositPage() {
      Fallback hanya dipakai sebelum ping kembali, supaya kartu tetap tampil. */
   const isPaypal = terpilih?.provider === 'paypal';
   const kurs = kursPaypal && kursPaypal > 0 ? kursPaypal : PAYPAL_KURS_FALLBACK;
+  /* Deposit kripto: kurs & koin default juga dari SERVER (heleket_config.php).
+     Fallback hanya dipakai sebelum ping kembali supaya kartu tetap tampil. */
+  const isHeleket = terpilih?.provider === 'heleket';
+  const kursKripto = kursHeleket && kursHeleket > 0 ? kursHeleket : HELEKET_KURS_FALLBACK;
   useEffect(() => {
     if (!isPaypal || kursPaypal !== null) return;
     let hidup = true;
@@ -166,6 +187,26 @@ export default function DepositPage() {
       hidup = false;
     };
   }, [isPaypal, kursPaypal]);
+  useEffect(() => {
+    if (!isHeleket || kursHeleket !== null) return;
+    let hidup = true;
+    heleketPing()
+      .then((data) => {
+        if (!hidup) return;
+        if (Number(data.idr_rate) > 0) setKursHeleket(Number(data.idr_rate));
+        setKoinHeleket({
+          mataUang: String(data.currency || 'USD'),
+          koin: String(data.to_currency || ''),
+          jaringan: String(data.network || ''),
+        });
+      })
+      .catch(() => {
+        /* kurs fallback dipakai; angka final tetap dihitung server */
+      });
+    return () => {
+      hidup = false;
+    };
+  }, [isHeleket, kursHeleket]);
 
   const min = terpilih?.minimum_amount ?? 1000;
   const maks = terpilih?.maximum_amount ?? 10000000;
@@ -225,7 +266,9 @@ export default function DepositPage() {
       const data =
         terpilih.provider === 'paypal'
           ? await paypalCall('create', { amount })
-          : await depositCall('create', { amount, method: terpilih.code });
+          : terpilih.provider === 'heleket'
+            ? await heleketCall('create', { amount })
+            : await depositCall('create', { amount, method: terpilih.code });
       const invoice = data.invoice;
       if (!invoice) throw new Error('Server tidak mengembalikan invoice. Coba lagi atau hubungi admin.');
       const kunci = terpilih.provider === 'paypal' ? 'order' : 'invoice';
@@ -441,6 +484,11 @@ export default function DepositPage() {
                         <IkonPaypal className="h-2.5 w-2.5" />
                         PayPal
                       </span>
+                    ) : terpilih.provider === 'heleket' ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-br from-amber-500 to-orange-600 px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide text-white">
+                        <Bitcoin className="h-2.5 w-2.5" strokeWidth={2.6} />
+                        Kripto
+                      </span>
                     ) : (
                       <span className="rounded-full bg-slate-200/70 px-2 py-0.5 font-mono text-[9.5px] font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
                         {terpilih.code}
@@ -463,6 +511,15 @@ export default function DepositPage() {
                     <p className="mt-1 text-[11px] font-bold text-[#003087] dark:text-sky-300" data-kurs-paypal={kurs}>
                       Kurs server 1 USD = {formatRupiah(kurs)}
                       {kursPaypal === null ? ' (memuat kurs terbaru…)' : ''} · setara {formatRupiah(min)} s/d {formatRupiah(maks)}
+                    </p>
+                  ) : null}
+                  {isHeleket ? (
+                    <p className="mt-1 text-[11px] font-bold text-amber-600 dark:text-amber-400" data-kurs-heleket={kursKripto}>
+                      Kurs server 1 {koinHeleket?.mataUang || 'USD'} = {formatRupiah(kursKripto)}
+                      {kursHeleket === null ? ' (memuat kurs terbaru…)' : ''}
+                      {koinHeleket?.koin
+                        ? ` · dibayar dalam ${koinHeleket.koin}${koinHeleket.jaringan ? ` jaringan ${koinHeleket.jaringan}` : ''}`
+                        : ' · koin dipilih di halaman pembayaran'}
                     </p>
                   ) : null}
                 </div>
@@ -559,6 +616,16 @@ export default function DepositPage() {
                       <span className="font-mono font-bold tabular-nums text-slate-700 dark:text-slate-200">{formatRupiah(amount)}</span>
                     </div>
                   ) : null}
+                  {isHeleket ? (
+                    /* Perkiraan saja: jumlah koin final dikirim Heleket saat invoice dibuat
+                       (kurs gateway + komisi), jadi tidak dihitung di browser. */
+                    <div className="flex items-center justify-between gap-3 border-t border-slate-100 py-1.5 text-[12px] dark:border-slate-800">
+                      <span className="text-slate-500 dark:text-slate-400">Perkiraan {koinHeleket?.koin || 'kripto'}</span>
+                      <span className="font-mono font-bold tabular-nums text-slate-700 dark:text-slate-200">
+                        {amount > 0 ? `±${(amount / kursKripto).toFixed(2)}` : '—'}
+                      </span>
+                    </div>
+                  ) : null}
                   <div className="flex items-center justify-between gap-3 border-t border-slate-100 py-1.5 text-[12px] dark:border-slate-800">
                     <span className="text-slate-500 dark:text-slate-400">Bonus 3%</span>
                     <span className="font-mono font-bold tabular-nums text-emerald-600">+{formatRupiah(bonus)}</span>
@@ -589,6 +656,9 @@ export default function DepositPage() {
                 Tagihan final termasuk biaya gateway tampil pada halaman pembayaran. Invoice tersimpan di akun, termasuk setelah refresh.
                 {isPaypal
                   ? ` Nominal diketik dalam USD lalu dikonversi ke Rupiah memakai kurs server (1 USD = ${formatRupiah(kurs)}); tagihan final di PayPal tetap dalam USD.`
+                  : ''}
+                {isHeleket
+                  ? ` Nominal Rupiah ditukar ke kripto memakai kurs server (1 ${koinHeleket?.mataUang || 'USD'} = ${formatRupiah(kursKripto)}). Jumlah koin, jaringan, dan alamat final dikirim Heleket setelah invoice dibuat — kirim persis jumlah itu supaya saldo tidak tertahan.`
                   : ''}
               </p>
             </div>

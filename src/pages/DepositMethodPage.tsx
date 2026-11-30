@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Clock3, LoaderCircle, QrCode, Receipt, Wallet } from 'lucide-react';
+import HeleketInvoiceCard from '../components/HeleketInvoiceCard';
 import PaypalOrderCard from '../components/PaypalOrderCard';
 import TripayInvoice from '../components/TripayInvoice';
 import { useAuth } from '../context/AuthContext';
@@ -9,6 +10,7 @@ import { daftarKanal, findKanal, kategoriKanal } from '../data/depositKategori';
 import { useTripayChannels } from '../hooks/useTripayChannels';
 import { depositCall, depositLabel, depositPending, type DepositInvoice } from '../services/depositApi';
 import { paypalCall, snapshotPaypal } from '../services/paypalApi';
+import { heleketCall, snapshotHeleket } from '../services/heleketApi';
 
 /**
  * =============================================================
@@ -20,8 +22,17 @@ import { paypalCall, snapshotPaypal } from '../services/paypalApi';
  *   • Tripay  → TripayInvoice (QRIS + detail deposit + waktu tunggu
  *               + tombol cek status, atau kode bayar / link bayar)
  *   • PayPal  → PaypalOrderCard (order Orders v2 + link approve)
+ *   • Heleket → HeleketInvoiceCard (invoice kripto: jumlah koin,
+ *               jaringan, alamat + QR, halaman pembayaran Heleket)
  *  Invoice dipulihkan dari ?invoice= / ?order= atau deposit aktif.
  * ============================================================= */
+
+/** Endpoint deposit mana yang memproses sebuah method. */
+type PenyediaInvoice = 'tripay' | 'paypal' | 'heleket';
+const penyediaOf = (method: string | null | undefined): PenyediaInvoice => {
+  const kode = String(method || '').toUpperCase();
+  return kode === 'PAYPAL' ? 'paypal' : kode === 'HELEKET' ? 'heleket' : 'tripay';
+};
 
 /** mm:ss dari sisa detik — dipakai pada baris waktu tunggu QR. */
 function jamMenit(detik: number): string {
@@ -55,10 +66,11 @@ export default function DepositMethodPage() {
     return data.invoice || null;
   }, []);
 
-  /** PayPal diproses endpoint sendiri; sisanya lewat deposit.php (Tripay). */
+  /** PayPal & Heleket diproses endpoint sendiri (snapshot gateway ikut
+   *  terkirim); sisanya lewat deposit.php (Tripay). */
   const panggil = useCallback(
-    (action: 'detail' | 'status' | 'cancel', body: Record<string, unknown>, paypal: boolean) =>
-      paypal ? paypalCall(action, body) : depositCall(action, body),
+    (action: 'detail' | 'status' | 'cancel', body: Record<string, unknown>, penyedia: PenyediaInvoice = 'tripay') =>
+      penyedia === 'paypal' ? paypalCall(action, body) : penyedia === 'heleket' ? heleketCall(action, body) : depositCall(action, body),
     [],
   );
 
@@ -68,12 +80,13 @@ export default function DepositMethodPage() {
     setReady(false);
     setInvoice(null);
     setError('');
-    // Invoice PayPal dibaca dari paypal.php supaya snapshot order (link bayar,
-    // kurs, status uppercase) pasti ikut terkirim; deposit.php jadi cadangan.
-    const slugPaypal = (method || '').toUpperCase() === 'PAYPAL';
+    // Invoice PayPal/Heleket dibaca dari endpointnya sendiri supaya snapshot
+    // gateway (link bayar, alamat kripto, kurs, status) pasti ikut terkirim;
+    // deposit.php jadi cadangan bila endpoint itu belum terpasang di server.
+    const slugPenyedia = penyediaOf(method);
     const muat = selectedRef
-      ? panggil('detail', { merchant_ref: selectedRef }, slugPaypal).catch((e) =>
-          slugPaypal ? depositCall('detail', { merchant_ref: selectedRef }) : Promise.reject(e),
+      ? panggil('detail', { merchant_ref: selectedRef }, slugPenyedia).catch((e) =>
+          slugPenyedia === 'tripay' ? Promise.reject(e) : depositCall('detail', { merchant_ref: selectedRef }),
         )
       : depositCall('active');
     muat
@@ -107,16 +120,18 @@ export default function DepositMethodPage() {
     return () => clearInterval(timer);
   }, []);
 
-  const isPaypal = (invoice?.method || kanal?.code || '').toUpperCase() === 'PAYPAL';
+  const penyediaAktif = penyediaOf(invoice?.method || kanal?.code);
+  const isPaypal = penyediaAktif === 'paypal';
+  const isHeleket = penyediaAktif === 'heleket';
 
   const run = useCallback(
     async (action: 'status' | 'cancel') => {
       if (!invoice || busy) return;
       setBusy(true);
       setError('');
-      const paypal = invoice.method.toUpperCase() === 'PAYPAL';
+      const penyedia = penyediaOf(invoice.method);
       try {
-        const data = await panggil(action, { merchant_ref: invoice.merchant_ref }, paypal);
+        const data = await panggil(action, { merchant_ref: invoice.merchant_ref }, penyedia);
         apply(data);
         if (data.invoice?.status === 'PAID') await refresh();
       } catch (e) {
@@ -124,7 +139,7 @@ export default function DepositMethodPage() {
         // The server may have persisted EXPIRED even when the live Worker is unreachable.
         if (action === 'status')
           try {
-            const stored = await panggil('detail', { merchant_ref: invoice.merchant_ref }, paypal);
+            const stored = await panggil('detail', { merchant_ref: invoice.merchant_ref }, penyedia);
             apply(stored);
             if (stored.invoice?.status === 'PAID') await refresh();
           } catch {
@@ -143,21 +158,26 @@ export default function DepositMethodPage() {
     return () => clearTimeout(timer);
   }, [pending, invoice, busy, run]);
 
-  /* Server lama bisa mengirim invoice tanpa kunci `paypal`: ambil dari paypal.php. */
+  /* Server lama bisa mengirim invoice tanpa kunci `paypal`/`heleket`: ambil dari
+     endpoint gateway-nya supaya alamat kripto / link bayar tetap tampil. */
   useEffect(() => {
-    if (!invoice || invoice.method.toUpperCase() !== 'PAYPAL' || invoice.paypal || busy || enriched.current === invoice.merchant_ref) return;
+    const penyedia = penyediaOf(invoice?.method);
+    if (!invoice || penyedia === 'tripay' || busy || enriched.current === invoice.merchant_ref) return;
+    if (penyedia === 'paypal' && invoice.paypal) return;
+    if (penyedia === 'heleket' && invoice.heleket) return;
     enriched.current = invoice.merchant_ref;
-    paypalCall('detail', { merchant_ref: invoice.merchant_ref })
+    const ambil = penyedia === 'paypal' ? paypalCall('detail', { merchant_ref: invoice.merchant_ref }) : heleketCall('detail', { merchant_ref: invoice.merchant_ref });
+    ambil
       .then((data) => {
-        if (data.invoice?.paypal) setInvoice(data.invoice);
+        if (data.invoice?.paypal || data.invoice?.heleket) setInvoice(data.invoice);
       })
       .catch(() => {
-        /* snapshot tetap dibangun dari transaction.pay_url oleh snapshotPaypal */
+        /* snapshot tetap dibangun dari transaction.pay_url oleh snapshotPaypal/snapshotHeleket */
       });
   }, [invoice, busy]);
 
-  /* Kembali dari PayPal (return_url ?pp=done) → sinkronkan capture sekali. */
-  const kembaliDariGateway = search.get('pp') || '';
+  /* Kembali dari gateway (PayPal ?pp=done / Heleket ?hk=done) → sinkronkan sekali. */
+  const kembaliDariGateway = search.get('pp') || search.get('hk') || '';
   useEffect(() => {
     if (kembaliDariGateway !== 'done' || !invoice || busy || autoSync.current === invoice.merchant_ref) return;
     autoSync.current = invoice.merchant_ref;
@@ -257,7 +277,20 @@ export default function DepositMethodPage() {
             </div>
           ) : null}
 
-          {isPaypal ? (
+          {isHeleket ? (
+            <HeleketInvoiceCard
+              merchantRef={invoice.merchant_ref}
+              status={invoice.status}
+              nominal={invoice.nominal || 0}
+              bonus={invoice.bonus || 0}
+              credit={invoice.credit}
+              deadline={deadline}
+              heleket={snapshotHeleket(invoice)}
+              refreshing={busy}
+              onRefresh={() => void run('status')}
+              polling={pending}
+            />
+          ) : isPaypal ? (
             <PaypalOrderCard
               merchantRef={invoice.merchant_ref}
               status={invoice.status}

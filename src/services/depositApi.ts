@@ -1,6 +1,7 @@
 import { MAIN_API } from '../lib/apiBase';
 import type { TripayTransaction } from './tripay';
 import type { PaypalSnapshot } from './paypalApi';
+import type { HeleketSnapshot } from './heleketApi';
 export interface DepositInvoice {
   merchant_ref: string;
   reference: string | null;
@@ -16,6 +17,8 @@ export interface DepositInvoice {
   transaction: TripayTransaction | null;
   /** Snapshot Orders v2 — hanya terisi untuk baris dengan method PAYPAL. */
   paypal?: PaypalSnapshot | null;
+  /** Snapshot invoice kripto — hanya terisi untuk baris dengan method HELEKET. */
+  heleket?: HeleketSnapshot | null;
 }
 interface Response {
   ok: boolean;
