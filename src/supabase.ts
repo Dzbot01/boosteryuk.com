@@ -66,12 +66,7 @@ if (payload.action === 'order') {
   body.quantity = payload.quantity;
   body.price = payload.price;
   if (payload.comments) body.comments = payload.comments;
-} else if (payload.action === 'services') {
-      // Katalog layanan: endpoint harus tahu server mana yang diminta.
-      // Server 1 -> services.php, Server 2/3/4 -> endpoint providernya sendiri.
-      body.server = payload.server ?? 1;
-      body.id = payload.id ?? '';
-    } else {
+} else {
       body.id = payload.id;
     }
 

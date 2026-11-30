@@ -8,7 +8,7 @@ dan `src/supabase.ts`:
 
 | server internal | provider | API | dipakai oleh | pilihan user |
 | --- | --- | --- | --- | --- |
-| 1 | Fayupedia | `https://fayupedia.id/api/services` (`$BASE_URL` di `config.php`) | `services.php` (katalog), `order.php`, `order_price.php`, `status.php`, `refill.php` | Server 1 — Ringkas & Stabil |
+| 1 | Fayupedia | `https://fayupedia.id/api/services` (`$BASE_URL` di `config.php`) | `order.php`, `order_price.php`, `status.php`, `refill.php` | Server 1 — Ringkas & Stabil |
 | 2 | Naizop | `https://naizop.com/api/v2` | `naizop_lib.php`, `naizop_services.php`, `naizop_status.php` | Server 2 — Baru · Layanan Lebih Lengkap |
 | 3 | Medanpedia | `https://api.medanpedia.co.id` | `medanpedia_lib.php`, `medanpedia_services.php`, `order.php` (server 3) | layanan Google Maps Review yang digabung ke daftar Server 1 (id ber-prefix `M3:`) |
 | 4 | SMMGen | `https://my.smmgen.com/api/v2` | `smmgen_lib.php`, `smmgen_services.php`, `smmgen_status.php`, `smmgen_refill.php` | Server 3 — Lengkap & Murah |
