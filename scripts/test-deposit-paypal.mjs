@@ -90,7 +90,20 @@ assert.match(lib, /di_next_status\(\$r\['status'\], \$snapshot\['status'\]\)/, '
 /* ---------- 8. Mata uang: PayPal tidak menerima IDR ---------- */
 assert.match(lib, /\/ \$cfg\['idr_rate'\]/, 'nominal Rupiah dikonversi dengan kurs server');
 assert.match(contoh, /'currency'\s+=> 'USD'/, 'mata uang default USD');
-assert.match(contoh, /'idr_rate'\s+=> 16000/, 'kurs IDR dikonfigurasi admin');
+assert.match(contoh, /'idr_rate'\s+=> 18375/, 'kurs IDR dikonfigurasi admin mengikuti kurs terbaru 2026');
+// Kurs 2026: default server (paypal_lib.php) & fallback UI harus sama-sama Rp 18.375/USD
+// (kurs tengah BI/JISDOR per 30 Nov 2026) — bukan lagi Rp 16.000 yang sudah usang.
+assert.match(lib, /'idr_rate' => 18375, 'brand_name'/, 'default kurs pp_cfg = 18.375 (2026)');
+assert.match(lib, /: 18375\.0;/, 'fallback kurs pp_cfg = 18.375');
+assert.ok(!lib.includes('16000'), 'tidak ada sisa kurs lama 16.000 di paypal_lib.php');
+const kat = read('src/data/depositKategori.ts');
+assert.match(kat, /PAYPAL_KURS_FALLBACK = 18375/, 'kurs fallback UI = 18.375');
+assert.ok(!kat.includes('= 16000'), 'tidak ada sisa kurs lama di depositKategori.ts');
+// Halaman deposit membaca kurs dari server (action=ping) sebelum memakai fallback.
+const depo = read('src/pages/DepositPage.tsx');
+assert.match(depo, /paypalPing\(\)/, 'halaman deposit meminta kurs server');
+assert.match(depo, /PAYPAL_KURS_FALLBACK/, 'fallback kurs dipakai sebelum ping kembali');
+assert.match(depo, /const amount = isPaypal \? Math\.round\(usd \* kurs\)/, 'USD dikonversi ke Rupiah dengan kurs server');
 assert.match(lib, /function pp_amount_ok\(\$amount, \$expect\)/, 'nominal order divalidasi terhadap invoice');
 assert.match(lib, /Nominal order PayPal tidak sama dengan invoice tersimpan/, 'penolakan bila nominal berbeda');
 assert.match(lib, /in_array\(\$cfg\['currency'\], \['JPY', 'KRW', 'TWD', 'HUF'\], true\) \? 0 : 2/, 'desimal mengikuti mata uang');

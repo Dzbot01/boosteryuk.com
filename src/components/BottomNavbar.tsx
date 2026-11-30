@@ -1,10 +1,11 @@
 import UserAvatar from './UserAvatar';
 import { createPortal } from 'react-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Settings, HelpCircle, Music, Pause } from 'lucide-react';
 import FAQModal from './FAQModal';
 import SettingsModal from './SettingsModal';
+import SettingsMenu from './SettingsMenu';
 import { useAuth } from '../context/AuthContext';
 import { useMusic } from '../context/MusicContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
@@ -22,15 +23,27 @@ export default function BottomNavbar({ placement = 'bottom', onDark = false }: {
   const showMusic = !IS_CHILD_PANEL || !!tenant?.config?.showMusic;
   const [showFAQ, setShowFAQ] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  /**
+   * DESKTOP (ikon di header): klik Pengaturan menjatuhkan menu bar kecil vertikal
+   * (Bahasa + Tema) tepat di bawah ikon — bukan modal besar.
+   * MOBILE (bottom navbar): tetap membuka SettingsModal seperti sebelumnya.
+   */
+  const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const profileActive = (pathname === '/profil' || pathname === '/pengaturan-akun');
+
+  // Pindah halaman menutup menu pengaturan desktop (menu menempel pada header).
+  useEffect(() => { setShowSettingsMenu(false); setShowSettings(false); setShowFAQ(false); }, [pathname]);
 
   const items = [
     {
       key: 'settings',
       icon: Settings,
       label: 'Pengaturan',
-      open: () => setShowSettings(true),
-      on: showSettings,
+      open: () => {
+        if (inHeader) { setShowSettingsMenu((v) => !v); return; }
+        setShowSettings(true);
+      },
+      on: inHeader ? showSettingsMenu : showSettings,
     },
     {
       key: 'faq',
@@ -46,9 +59,15 @@ export default function BottomNavbar({ placement = 'bottom', onDark = false }: {
       <div data-navigation-controls={placement} className={inHeader ? 'hidden lg:block' : 'fixed bottom-5 left-1/2 z-30 -translate-x-1/2 lg:hidden'}>
         <div className={inHeader ? 'relative flex flex-row-reverse items-center gap-1' : 'relative flex items-center gap-1 rounded-full border border-slate-200 bg-white/95 p-1.5 shadow-[0_12px_30px_-8px_rgba(15,23,42,0.28)] backdrop-blur-xl dark:border-slate-700/60 dark:bg-black/95 dark:shadow-black/40'}>
           {items.map(({ key, icon: Icon, label, open, on }) => (
-            <button
+            <div
               key={key}
+              className="relative"
               style={inHeader ? { order: key === 'settings' ? 0 : 3 } : undefined}
+            >
+            <button
+              data-settings-toggle={key === 'settings' ? 'true' : undefined}
+              aria-expanded={key === 'settings' && inHeader ? showSettingsMenu : undefined}
+              aria-haspopup={key === 'settings' && inHeader ? 'menu' : undefined}
               onClick={open}
               aria-label={label}
               title={label}
@@ -65,6 +84,11 @@ export default function BottomNavbar({ placement = 'bottom', onDark = false }: {
                 strokeWidth={2}
               />
             </button>
+            {/* Menu bar vertikal kecil di bawah ikon pengaturan (khusus desktop). */}
+            {key === 'settings' && inHeader && (
+              <SettingsMenu open={showSettingsMenu} onClose={() => setShowSettingsMenu(false)} />
+            )}
+            </div>
           ))}
 
           {showMusic && (

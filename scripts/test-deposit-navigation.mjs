@@ -76,13 +76,17 @@ try {
     if (url.endsWith('/channels')) return new Promise((resolve) => pendingChannel.push(resolve));
     const body = JSON.parse(options.body);
     requests.push({ url, body });
-    assert.equal(body.token, 'test-session', 'semua panggilan deposit membawa token login');
+    if (body.action !== 'ping') assert.equal(body.token, 'test-session', 'semua panggilan deposit membawa token login');
     if (url.endsWith('/paypal.php')) {
       paypalCalls.push(body);
+      // action=ping tidak butuh token: mengembalikan kurs SERVER terbaru (2026).
+      if (body.action === 'ping') {
+        return new Response(JSON.stringify({ ok: true, active: true, mode: 'sandbox', currency: 'USD', idr_rate: 18375, min_amount: 50000, max_amount: 10000000 }));
+      }
       if (body.action === 'create') {
         assert.equal(body.method, undefined, 'endpoint PayPal tidak mengirim method Tripay');
         invoice = { merchant_ref: 'BY-1-pp', reference: 'PP-ORDER-1', nominal: body.amount, bonus: Math.floor(body.amount * 3 / 100), credit: body.amount + Math.floor(body.amount * 3 / 100), method: 'PAYPAL', status: 'UNPAID', created_time: now, cancel_after: now + 600, cancelled_at: null, paid_at: null, transaction: null,
-          paypal: { order_id: 'PP-ORDER-1', pp_status: 'CREATED', intent: 'CAPTURE', currency_code: 'USD', value: '6.25', rate: 16000, approve_url: 'https://www.sandbox.paypal.com/checkoutnow?token=PP-ORDER-1', capture_id: null, capture_status: null, payer_email: null, debug_id: null, updated_time: now } };
+          paypal: { order_id: 'PP-ORDER-1', pp_status: 'CREATED', intent: 'CAPTURE', currency_code: 'USD', value: '6.25', rate: 18375, approve_url: 'https://www.sandbox.paypal.com/checkoutnow?token=PP-ORDER-1', capture_id: null, capture_status: null, payer_email: null, debug_id: null, updated_time: now } };
       }
       return new Response(JSON.stringify({ ok: true, invoice, server_time: now }));
     }
@@ -186,14 +190,36 @@ try {
   const kartuPaypal = document.querySelector('[data-kartu-konfirmasi="PAYPAL"]');
   assert.ok(kartuPaypal, 'kartu konfirmasi PayPal');
   assert.match(kartuPaypal.textContent, /PayPal/, 'deskripsi menyebut PayPal');
-  assert.match(kartuPaypal.textContent, /Min\. Rp 50\.000/, 'batas minimum PayPal dari konfigurasi');
-  assert.ok(!buttons().some((b) => b.textContent.trim() === 'Rp 5.000'), 'nominal cepat di bawah minimum PayPal disembunyikan');
-  await setInput(document.querySelector('#deposit-amount'), '100000');
+  // KHUSUS PAYPAL: kolom nominal berformat DOLAR (USD) + kurs server 2026.
+  const inputPaypal = kartuPaypal.querySelector('#deposit-amount');
+  assert.equal(inputPaypal.getAttribute('data-mata-uang'), 'USD', 'input nominal PayPal berformat dolar');
+  assert.equal(inputPaypal.getAttribute('inputMode'), 'decimal', 'keyboard desimal untuk input USD');
+  assert.equal(inputPaypal.getAttribute('placeholder'), '2.72', 'placeholder = minimum channel dalam USD');
+  assert.match(kartuPaypal.textContent, /Nominal deposit \(USD\)/, 'label menyebut USD');
+  assert.match(kartuPaypal.textContent, /Min\. \$2\.72/, 'batas minimum PayPal ditampilkan dalam USD');
+  assert.match(kartuPaypal.textContent, /Maks\. \$544\.22/, 'batas maksimum PayPal ditampilkan dalam USD');
+  assert.ok(kartuPaypal.querySelector('[data-kurs-paypal="18375"]'), 'kurs server 2026 (18.375) dikirim paypal.php?action=ping');
+  assert.match(kartuPaypal.textContent, /Kurs server 1 USD = Rp 18\.375/, 'kurs terbaru 2026 ditampilkan');
+  assert.ok(paypalCalls.some((b) => b.action === 'ping'), 'halaman membaca kurs dari paypal.php?action=ping');
+  const chipsUsd = [...kartuPaypal.querySelectorAll('[data-nominal-cepat-usd]')].map((b) => b.textContent.trim());
+  assert.deepEqual(chipsUsd, ['$5.00', '$10.00', '$20.00', '$50.00', '$100.00'], 'nominal cepat PayPal dalam USD (bukan Rupiah)');
+  assert.ok(!kartuPaypal.textContent.includes('Rp 5.000'), 'tidak ada nominal cepat Rupiah di kartu PayPal');
+  // Input USD: huruf ditolak, hanya satu titik, maksimal 2 desimal.
+  await setInput(inputPaypal, '10abc');
+  assert.equal(inputPaypal.value, '10', 'huruf pada input USD dibuang');
+  await setInput(inputPaypal, '10.5.7');
+  assert.equal(inputPaypal.value, '10.57', 'hanya satu titik desimal diterima');
+  await setInput(inputPaypal, '10.999');
+  assert.equal(inputPaypal.value, '10.99', 'desimal dibatasi 2 digit');
+  await setInput(inputPaypal, '10');
+  assert.match(kartuPaypal.textContent, /Setara Rupiah/, 'rincian menampilkan konversi Rupiah');
+  assert.ok(kartuPaypal.textContent.includes('Rp 183.750'), 'USD 10 = Rp 183.750 pada kurs 18.375');
   await klik(buttons().find((b) => b.textContent.trim() === 'Konfirmasi deposit'));
   await settle();
   assert.equal(paypalCalls.filter((b) => b.action === 'create').length, 1, 'satu panggilan create ke paypal.php');
-  assert.equal(paypalCalls[0].action, 'create');
-  assert.equal(paypalCalls[0].amount, 100000);
+  const buatPaypal = paypalCalls.find((b) => b.action === 'create');
+  assert.equal(buatPaypal.amount, 183750, 'yang dikirim ke server tetap Rupiah bulat hasil konversi kurs');
+  assert.equal(buatPaypal.method, undefined, 'endpoint PayPal tidak mengirim method Tripay');
   assert.ok(paypalCalls.some((b) => b.action === 'detail'), 'slug PayPal membaca invoice dari paypal.php, bukan deposit.php');
   assert.equal(createCalls.length, 0, 'PayPal tidak memakai endpoint Tripay');
   assert.equal(location, '/deposit/PAYPAL?order=BY-1-pp', 'konfirmasi PayPal mengarah ke slug /deposit/PAYPAL');
@@ -202,7 +228,7 @@ try {
   assert.equal(bayar.getAttribute('href'), 'https://www.sandbox.paypal.com/checkoutnow?token=PP-ORDER-1', 'link pembayaran dari order');
   assert.match(bayar.textContent, /USD 6\.25/, 'tagihan dalam mata uang PayPal');
   assert.ok(document.querySelector('[data-status-paypal="CREATED"]'), 'status uppercase PayPal ditampilkan');
-  assert.ok(text().includes('Rp 100.000') && text().includes('Rp 3.000'), 'rincian deposit Rupiah + bonus');
+  assert.ok(text().includes('Rp 183.750') && text().includes('Rp 5.512'), 'rincian deposit Rupiah + bonus 3%');
   assert.ok(document.querySelector('[data-cek-status="true"]'), 'tombol cek status pada invoice PayPal');
   assert.equal(document.querySelector('#deposit-amount'), null, 'slug PayPal tanpa input nominal');
   await unmount();

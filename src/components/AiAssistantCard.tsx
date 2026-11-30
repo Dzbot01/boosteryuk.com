@@ -65,6 +65,10 @@ export default function AiAssistantCard({
   const activeVoice = voiceState.voice;
   const subtitle = voiceState.subtitle;
 
+  // Kartu ini sudah menampilkan subtitle sendiri → bar suara global di Layout
+  // disembunyikan selama kartu ter-mount (UI tidak kembar).
+  useEffect(() => boostyVoice.attachInlineHost(), []);
+
   const prevRef = useRef({
     category: '',
     serviceName: null as string | null,

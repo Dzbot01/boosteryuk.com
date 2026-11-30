@@ -104,6 +104,37 @@ export async function paypalCall(
   return data;
 }
 
+/**
+ * Info konfigurasi PayPal dari server (action `ping` — tanpa token).
+ * Dipakai halaman deposit agar input nominal bisa berformat DOLAR (USD)
+ * khusus metode PayPal: kurs yang dipakai adalah kurs SERVER, sehingga
+ * angka yang dikirim tetap Rupiah dan tagihan final tidak bergeser.
+ */
+export interface PaypalPing {
+  ok: boolean;
+  /** PayPal sudah dikonfigurasi (client_id/secret atau worker aktif). */
+  active?: boolean;
+  mode?: 'sandbox' | 'live' | string;
+  currency?: string;
+  /** Kurs server: 1 USD = idr_rate Rupiah. */
+  idr_rate?: number;
+  min_amount?: number;
+  max_amount?: number;
+  message?: string;
+}
+
+export async function paypalPing(): Promise<PaypalPing> {
+  const response = await fetch(`${MAIN_API}/paypal.php`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    cache: 'no-store',
+    body: JSON.stringify({ action: 'ping' }),
+  });
+  const data = (await response.json().catch(() => null)) as PaypalPing | null;
+  if (!data || !data.ok) throw new Error('Info kurs PayPal belum tersedia.');
+  return data;
+}
+
 /** Transaction yang juga membawa snapshot PayPal (di_view versi lama). */
 type TransactionPaypal = (NonNullable<DepositInvoice['transaction']> & { paypal?: PaypalSnapshot | null }) | null;
 

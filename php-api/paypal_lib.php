@@ -41,7 +41,8 @@ function pp_cfg() {
     $f = is_file(__DIR__ . '/paypal_config.php') ? (include __DIR__ . '/paypal_config.php') : [];
     $c = (is_array($f) ? $f : []) + [
         'mode' => 'sandbox', 'client_id' => '', 'secret' => '', 'webhook_id' => '',
-        'currency' => 'USD', 'idr_rate' => 16000, 'brand_name' => 'boosteryuk.com',
+        // idr_rate = kurs tengah BI/JISDOR terbaru 2026 (Rp 18.375 per USD).
+        'currency' => 'USD', 'idr_rate' => 18375, 'brand_name' => 'boosteryuk.com',
         'site_url' => '', 'order_ttl' => 1800, 'min_amount' => 50000,
         'max_amount' => 10000000, 'timeout' => 35,
         // Worker Cloudflare (worker/app-api-proxy.js) memegang client_id/secret PayPal.
@@ -60,7 +61,7 @@ function pp_cfg() {
     $c['secret'] = trim((string)$c['secret']);
     $c['webhook_id'] = trim((string)$c['webhook_id']);
     $c['currency'] = strtoupper(trim((string)$c['currency'])) ?: 'USD';
-    $c['idr_rate'] = (float)$c['idr_rate'] > 0 ? (float)$c['idr_rate'] : 16000.0;
+    $c['idr_rate'] = (float)$c['idr_rate'] > 0 ? (float)$c['idr_rate'] : 18375.0;
     $c['order_ttl'] = max(300, (int)$c['order_ttl']);
     $c['min_amount'] = max(1000, (int)$c['min_amount']);
     $c['max_amount'] = max($c['min_amount'], (int)$c['max_amount']);

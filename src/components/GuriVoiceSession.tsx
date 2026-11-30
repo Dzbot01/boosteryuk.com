@@ -3,26 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { IS_CHILD_PANEL } from '../lib/apiBase';
 import { boostyVoice } from '../services/boostyVoice';
-
-const JUST_LOGIN_KEY = 'by-just-logged-in';
-/** Suara hanya boleh mulai sesaat setelah login (mis. selesai alur redirect Google). */
-const JUST_LOGIN_WINDOW_MS = 2 * 60 * 1000;
-
-/**
- * Ambil & hapus penanda "baru selesai login". Mengembalikan false pada
- * refresh/pemulihan sesi/kunjungan berikutnya sehingga audio tidak play ulang.
- */
-function consumeJustLoggedIn(): boolean {
-  try {
-    const raw = sessionStorage.getItem(JUST_LOGIN_KEY);
-    if (!raw) return false;
-    sessionStorage.removeItem(JUST_LOGIN_KEY);
-    const ts = Number(raw);
-    return Number.isFinite(ts) && Date.now() - ts < JUST_LOGIN_WINDOW_MS;
-  } catch {
-    return false;
-  }
-}
+import { consumeJustLoggedIn } from '../lib/justLoggedIn';
 
 /**
  * Memutar sapaan Guri Booster HANYA saat user baru selesai login (penanda sesi

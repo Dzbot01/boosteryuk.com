@@ -78,16 +78,27 @@ assert.ok(otp.indexOf('Belum ada nomor aktif') < iRiwayat, 'keterangan nomor akt
 
 /* 3. Bug audio Guri Booster: hanya play saat baru selesai login */
 const ses = read('src/components/GuriVoiceSession.tsx');
-assert.match(ses, /const JUST_LOGIN_KEY = 'by-just-logged-in'/, 'kunci penanda login baru');
-assert.match(ses, /function consumeJustLoggedIn\(\)/, 'penanda dikonsumsi sekali');
-assert.match(ses, /sessionStorage\.removeItem\(JUST_LOGIN_KEY\)/, 'penanda dihapus setelah dipakai');
-assert.match(ses, /JUST_LOGIN_WINDOW_MS = 2 \* 60 \* 1000/, 'jendela waktu penanda login');
+assert.match(ses, /import \{ consumeJustLoggedIn \} from '\.\.\/lib\/justLoggedIn'/, 'penanda login dibaca dari modul bersama');
 assert.match(ses, /if \(!consumeJustLoggedIn\(\)\) \{/, 'tanpa penanda → tidak play (refresh/pulihkan sesi)');
 assert.match(ses, /boostyVoice\.start\(voiceMode\)/, 'play hanya setelah penanda valid');
 
+/* Penanda "baru selesai login" SATU modul untuk semua jalur login. */
+const just = read('src/lib/justLoggedIn.ts');
+assert.match(just, /export const JUST_LOGIN_KEY = 'by-just-logged-in'/, 'kunci penanda login baru');
+assert.match(just, /export function consumeJustLoggedIn\(\)/, 'penanda dikonsumsi sekali');
+assert.match(just, /sessionStorage\.removeItem\(JUST_LOGIN_KEY\)/, 'penanda dihapus setelah dipakai');
+assert.match(just, /JUST_LOGIN_WINDOW_MS = 2 \* 60 \* 1000/, 'jendela waktu penanda login');
+
 const auth = read('src/context/AuthContext.tsx');
-const marks = auth.match(/sessionStorage\.setItem\('by-just-logged-in', String\(Date\.now\(\)\)\)/g) || [];
+const marks = auth.match(/markJustLoggedIn\(\);/g) || [];
 assert.equal(marks.length, 2, 'penanda diset di login() dan loginWithGoogle()');
+
+/* BUG FIX audio Guri: login produksi berjalan lewat redirect Google yang menulis
+   token sendiri (finishGoogleLogin) — jalur itu WAJIB menyetel penanda, kalau
+   tidak sapaan suara tidak pernah berbunyi sesudah login. */
+const redirect = read('src/services/googleRedirect.ts');
+assert.match(redirect, /import \{ markJustLoggedIn \} from '\.\.\/lib\/justLoggedIn'/, 'googleRedirect memakai penanda bersama');
+assert.ok(redirect.indexOf('markJustLoggedIn();') > redirect.indexOf("localStorage.setItem('token', data.token);"), 'penanda diset sesudah token disimpan di alur redirect Google');
 
 const voice = read('src/services/boostyVoice.ts');
 assert.match(voice, /RETRY_WINDOW_MS = 60_000/, 'jendela retry gesture dibatasi');

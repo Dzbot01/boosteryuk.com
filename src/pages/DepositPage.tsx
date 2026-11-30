@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import Reveal from '../components/Reveal';
 import IkonPaypal, { PaypalBadge } from '../components/IkonPaypal';
-import { QUICK_AMOUNTS, formatRupiah } from '../constants';
+import { PAYPAL_QUICK_USD, QUICK_AMOUNTS, formatRupiah, formatUsd } from '../constants';
 import { useAuth } from '../context/AuthContext';
 import {
   KATEGORI_LAINNYA,
@@ -29,7 +29,8 @@ import {
 } from '../data/depositKategori';
 import { useTripayChannels } from '../hooks/useTripayChannels';
 import { DepositError, depositCall, depositLabel, depositPending, type DepositInvoice } from '../services/depositApi';
-import { paypalCall } from '../services/paypalApi';
+import { paypalCall, paypalPing } from '../services/paypalApi';
+import { PAYPAL_KURS_FALLBACK } from '../data/depositKategori';
 
 /* ============================================================
    HALAMAN DEPOSIT — pilih kategori, pilih channel, isi nominal
@@ -84,6 +85,10 @@ export default function DepositPage() {
   const [kategori, setKategori] = useState<IdKategoriDeposit>('bank');
   const [kodeTerpilih, setKodeTerpilih] = useState('');
   const [amountText, setAmountText] = useState('');
+  /** Nominal DOLAR (khusus PayPal — gateway ini tidak menerima Rupiah). */
+  const [usdText, setUsdText] = useState('');
+  /** Kurs server 1 USD → IDR, dibaca dari paypal.php?action=ping. */
+  const [kursPaypal, setKursPaypal] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorBuat, setErrorBuat] = useState('');
   const [aktif, setAktif] = useState<DepositInvoice | null>(null);
@@ -143,14 +148,59 @@ export default function DepositPage() {
   }, [pencarian, kanals, cocokkan, kategori]);
 
   const terpilih = useMemo(() => findKanal(kanals, kodeTerpilih), [kanals, kodeTerpilih]);
+  /* Kurs PayPal selalu dari SERVER (paypal_config.php / env PAYPAL_IDR_RATE).
+     Fallback hanya dipakai sebelum ping kembali, supaya kartu tetap tampil. */
+  const isPaypal = terpilih?.provider === 'paypal';
+  const kurs = kursPaypal && kursPaypal > 0 ? kursPaypal : PAYPAL_KURS_FALLBACK;
+  useEffect(() => {
+    if (!isPaypal || kursPaypal !== null) return;
+    let hidup = true;
+    paypalPing()
+      .then((data) => {
+        if (hidup && Number(data.idr_rate) > 0) setKursPaypal(Number(data.idr_rate));
+      })
+      .catch(() => {
+        /* kurs fallback dipakai; angka final tetap dihitung server */
+      });
+    return () => {
+      hidup = false;
+    };
+  }, [isPaypal, kursPaypal]);
+
   const min = terpilih?.minimum_amount ?? 1000;
   const maks = terpilih?.maximum_amount ?? 10000000;
-  const amount = Number(amountText) || 0;
+  /** Nominal USD yang diketik (PayPal) — maksimal 2 desimal seperti aturan PayPal. */
+  const usd = Number(usdText) || 0;
+  const usdValid = !!usdText && usd > 0 && /^\d+(\.\d{1,2})?$/.test(usdText.trim());
+  /* Yang dikirim ke server SELALU Rupiah bulat: untuk PayPal hasilnya dikonversi
+     dengan kurs server, untuk channel lain langsung dari input Rupiah. */
+  const amount = isPaypal ? Math.round(usd * kurs) : Number(amountText) || 0;
   const bonus = Math.floor((amount * 3) / 100);
-  const valid = !!terpilih && Number.isInteger(amount) && amount >= min && amount <= maks;
+  const valid =
+    !!terpilih &&
+    Number.isInteger(amount) &&
+    amount >= min &&
+    amount <= maks &&
+    (!isPaypal || usdValid);
+  /** Batas channel dalam USD (untuk label + placeholder input PayPal). */
+  const minUsd = min / kurs;
+  const maksUsd = maks / kurs;
   const adaAktif = depositPending(aktif);
 
   /* Nominal cepat: hanya yang berada di dalam batas channel terpilih. */
+  /* Nominal cepat PayPal dalam DOLAR, tetap disaring dengan batas Rupiah channel. */
+  const nominalCepatUsd = useMemo(() => {
+    if (!isPaypal) return [];
+    const cocok = PAYPAL_QUICK_USD.filter((nilai) => {
+      const rupiah = Math.round(nilai * kurs);
+      return rupiah >= min && rupiah <= maks;
+    });
+    if (cocok.length >= 2) return cocok;
+    return [Math.ceil(minUsd * 100) / 100, Math.ceil(maksUsd * 0.1 * 100) / 100].filter(
+      (nilai, index, list) => nilai > 0 && list.indexOf(nilai) === index,
+    );
+  }, [isPaypal, kurs, min, maks, minUsd, maksUsd]);
+
   const nominalCepat = useMemo(() => {
     if (!terpilih) return [];
     const dasar = QUICK_AMOUNTS.filter((nilai) => nilai >= min && nilai <= maks);
@@ -162,6 +212,7 @@ export default function DepositPage() {
   const pilih = (kanal: KanalDeposit) => {
     setKodeTerpilih(kanal.code);
     setAmountText('');
+    setUsdText('');
     setErrorBuat('');
   };
 
@@ -398,8 +449,22 @@ export default function DepositPage() {
                   </div>
                   <p className="mt-1.5 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">{deskripsiKanal(terpilih)}</p>
                   <p className="mt-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    Min. {formatRupiah(min)} · Maks. {formatRupiah(maks)} · bonus 3% masuk sebagai saldo
+                    {isPaypal ? (
+                      <>
+                        Min. {formatUsd(minUsd)} · Maks. {formatUsd(maksUsd)} · bonus 3% masuk sebagai saldo
+                      </>
+                    ) : (
+                      <>
+                        Min. {formatRupiah(min)} · Maks. {formatRupiah(maks)} · bonus 3% masuk sebagai saldo
+                      </>
+                    )}
                   </p>
+                  {isPaypal ? (
+                    <p className="mt-1 text-[11px] font-bold text-[#003087] dark:text-sky-300" data-kurs-paypal={kurs}>
+                      Kurs server 1 USD = {formatRupiah(kurs)}
+                      {kursPaypal === null ? ' (memuat kurs terbaru…)' : ''} · setara {formatRupiah(min)} s/d {formatRupiah(maks)}
+                    </p>
+                  ) : null}
                 </div>
                 <button
                   type="button"
@@ -414,35 +479,86 @@ export default function DepositPage() {
               <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)]">
                 <div>
                   <label className="block text-[12px] font-bold text-slate-700 dark:text-slate-200" htmlFor="deposit-amount">
-                    Nominal deposit
+                    {isPaypal ? 'Nominal deposit (USD)' : 'Nominal deposit'}
                   </label>
-                  <input
-                    id="deposit-amount"
-                    inputMode="numeric"
-                    value={amountText}
-                    onChange={(event) => setAmountText(event.target.value.replace(/\D/g, ''))}
-                    placeholder={String(min)}
-                    className="mt-1.5 h-12 w-full rounded-xl border border-slate-200 bg-white px-3.5 font-mono text-[17px] font-black tabular-nums text-slate-900 outline-none transition-colors focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                  />
+                  {isPaypal ? (
+                    /* KHUSUS PAYPAL: kolom nominal berformat DOLAR. PayPal tidak menerima
+                       Rupiah, jadi user mengetik USD; konversi ke Rupiah memakai kurs server. */
+                    <div className="relative mt-1.5">
+                      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-[17px] font-black text-[#003087] dark:text-sky-300">
+                        $
+                      </span>
+                      <input
+                        id="deposit-amount"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        value={usdText}
+                        onChange={(event) => {
+                          /* hanya angka + satu titik desimal, maksimal 2 desimal */
+                          const bersih = event.target.value
+                            .replace(/[^\d.]/g, '')
+                            .replace(/(\..*)\./g, '$1')
+                            .replace(/^(\d*\.\d{0,2}).*$/, '$1');
+                          setUsdText(bersih);
+                        }}
+                        placeholder={minUsd.toFixed(2)}
+                        aria-label="Nominal deposit dalam dolar AS"
+                        data-mata-uang="USD"
+                        className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3.5 font-mono text-[17px] font-black tabular-nums text-slate-900 outline-none transition-colors focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                      />
+                    </div>
+                  ) : (
+                    <input
+                      id="deposit-amount"
+                      inputMode="numeric"
+                      value={amountText}
+                      onChange={(event) => setAmountText(event.target.value.replace(/\D/g, ''))}
+                      placeholder={String(min)}
+                      aria-label="Nominal deposit dalam Rupiah"
+                      data-mata-uang="IDR"
+                      className="mt-1.5 h-12 w-full rounded-xl border border-slate-200 bg-white px-3.5 font-mono text-[17px] font-black tabular-nums text-slate-900 outline-none transition-colors focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                    />
+                  )}
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {nominalCepat.map((nilai) => (
-                      <button
-                        key={nilai}
-                        type="button"
-                        onClick={() => setAmountText(String(nilai))}
-                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[12px] font-bold text-slate-700 transition-colors hover:border-cyan-300 hover:text-cyan-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                      >
-                        {formatRupiah(nilai)}
-                      </button>
-                    ))}
+                    {isPaypal
+                      ? nominalCepatUsd.map((nilai) => (
+                          <button
+                            key={nilai}
+                            type="button"
+                            onClick={() => setUsdText(String(nilai))}
+                            data-nominal-cepat-usd={nilai}
+                            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[12px] font-bold text-slate-700 transition-colors hover:border-cyan-300 hover:text-cyan-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          >
+                            {formatUsd(nilai)}
+                          </button>
+                        ))
+                      : nominalCepat.map((nilai) => (
+                          <button
+                            key={nilai}
+                            type="button"
+                            onClick={() => setAmountText(String(nilai))}
+                            data-nominal-cepat={nilai}
+                            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[12px] font-bold text-slate-700 transition-colors hover:border-cyan-300 hover:text-cyan-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          >
+                            {formatRupiah(nilai)}
+                          </button>
+                        ))}
                   </div>
                 </div>
 
                 <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 dark:border-slate-700 dark:bg-slate-900">
                   <div className="flex items-center justify-between gap-3 py-1.5 text-[12px]">
                     <span className="text-slate-500 dark:text-slate-400">Nominal</span>
-                    <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">{formatRupiah(amount)}</span>
+                    <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                      {isPaypal ? formatUsd(usd) : formatRupiah(amount)}
+                    </span>
                   </div>
+                  {isPaypal ? (
+                    <div className="flex items-center justify-between gap-3 border-t border-slate-100 py-1.5 text-[12px] dark:border-slate-800">
+                      <span className="text-slate-500 dark:text-slate-400">Setara Rupiah</span>
+                      <span className="font-mono font-bold tabular-nums text-slate-700 dark:text-slate-200">{formatRupiah(amount)}</span>
+                    </div>
+                  ) : null}
                   <div className="flex items-center justify-between gap-3 border-t border-slate-100 py-1.5 text-[12px] dark:border-slate-800">
                     <span className="text-slate-500 dark:text-slate-400">Bonus 3%</span>
                     <span className="font-mono font-bold tabular-nums text-emerald-600">+{formatRupiah(bonus)}</span>
@@ -471,7 +587,9 @@ export default function DepositPage() {
               </button>
               <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500 dark:text-slate-400">
                 Tagihan final termasuk biaya gateway tampil pada halaman pembayaran. Invoice tersimpan di akun, termasuk setelah refresh.
-                {terpilih.provider === 'paypal' ? ' Nominal Rupiah dikonversi server ke mata uang PayPal.' : ''}
+                {isPaypal
+                  ? ` Nominal diketik dalam USD lalu dikonversi ke Rupiah memakai kurs server (1 USD = ${formatRupiah(kurs)}); tagihan final di PayPal tetap dalam USD.`
+                  : ''}
               </p>
             </div>
           ) : null}

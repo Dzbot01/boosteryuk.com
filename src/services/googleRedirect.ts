@@ -1,3 +1,5 @@
+import { markJustLoggedIn } from '../lib/justLoggedIn';
+
 // Proof stays in the initiating tab; a stolen URL token alone cannot create a session.
 export const GOOGLE_CENTER = 'https://boosteryuk.com';
 // Browser API calls stay same-origin; child Worker forwards to the shared PHP/database.
@@ -38,6 +40,10 @@ export function finishGoogleLogin(): Promise<void> {
     if (!response.ok || !data.ok || typeof data.token !== 'string' || !/^[a-f0-9]{64}$/.test(data.token)) throw new Error(data.message || 'Token telah digunakan atau kedaluwarsa. Mulai login ulang.');
     localStorage.setItem('token', data.token);
     sessionStorage.removeItem(GOOGLE_PROOF_KEY);
+    // Alur redirect Google menulis token sendiri (tidak lewat AuthContext.login),
+    // jadi penanda "baru selesai login" harus diset di sini — tanpa ini sapaan
+    // suara Guri Booster tidak pernah berbunyi sesudah login.
+    markJustLoggedIn();
   })();
   return pending;
 }

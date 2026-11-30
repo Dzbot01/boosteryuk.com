@@ -59,6 +59,16 @@ export const DEPOSIT_METHODS: DepositMethod[] = [
 /** Pilihan nominal cepat di halaman detail deposit. */
 export const QUICK_AMOUNTS = [5000, 20000, 50000];
 
+/**
+ * Format nominal DOLAR (dipakai khusus metode deposit PayPal, yang memang
+ * tidak menerima Rupiah): "$3.13". Maksimal 2 desimal seperti aturan PayPal.
+ */
+export const formatUsd = (usd: number): string =>
+  `$${(Number(usd) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** Nominal cepat dalam USD untuk kartu deposit PayPal (bukan Rupiah). */
+export const PAYPAL_QUICK_USD = [5, 10, 20, 50, 100];
+
 /* ============================================================
    BAYAR MANUAL via WHATSAPP ADMIN
    ============================================================ */

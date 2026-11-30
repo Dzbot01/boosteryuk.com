@@ -6,6 +6,7 @@ import Header from './Header';
 import PpobHeader from './PpobHeader';
 import { AdminNotificationsProvider } from '../context/AdminNotificationsContext';
 import GuriVoiceSession from './GuriVoiceSession';
+import GuriVoiceBar from './GuriVoiceBar';
 import SideMenu from './SideMenu';
 import BottomNavbar from './BottomNavbar';
 import AuthLoadingModal from './AuthLoadingModal';
@@ -61,6 +62,8 @@ export default function Layout() {
   return (
     <AdminNotificationsProvider><div className={`relative flex min-h-screen flex-col overflow-x-clip bg-[#eef1f5] text-slate-900 transition-[background-color,border-color,color,padding] duration-300 dark:bg-black dark:text-slate-100 lg:pl-16`}>
       <GuriVoiceSession />
+      {/* Indikator + subtitle suara Guri di SEMUA halaman (bukan hanya /layanan). */}
+      <GuriVoiceBar />
       {/* ambient background */}
       <div className="pointer-events-none fixed inset-0 -z-10">
         <div className="absolute inset-0 bg-grid dark:opacity-40" />

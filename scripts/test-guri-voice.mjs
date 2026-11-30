@@ -65,7 +65,14 @@ const realNow=Date.now;Date.now=()=>realNow()+5*60*1000;
 await act(async()=>{window.dispatchEvent(new window.Event('click'));window.dispatchEvent(new window.Event('pointerdown'));});
 Date.now=realNow;await new Promise(setImmediate);
 assert.equal(a.plays,afterLogin+1,'klik lama setelah jendela login tidak lagi membunyikan audio');
-assert.equal(voice.getState().blocked,false);assert.equal(voice.isActive(),false);
+/* BUG FIX: status blocked TIDAK dibuang diam-diam lagi — bar suara global tetap
+   menampilkan tombol "Putar" sehingga sapaan bisa dimulai lewat gesture eksplisit. */
+assert.equal(voice.getState().blocked,true,'blocked tetap terlihat sesudah jendela retry otomatis lewat');
+assert.equal(voice.isActive(),true,'sapaan tidak dihapus tanpa aksi user');
 blocked=false;
+await act(async()=>voice.replay('welcome'));
+assert.equal(a.plays,afterLogin+2,'tombol Putar (replay) membunyikan sapaan dari awal');
+assert.equal(voice.getState().blocked,false,'replay menghapus status blocked');
+await act(async()=>voice.stop());
 await act(async()=>voice.stop());console.log('PASS: sapaan Guri hanya saat baru selesai login; pemulihan sesi/refresh/klik bilah kosong senyap; retry gesture dibatasi jendela login; panel off/welcome/full, subtitle sinkron, logout/relogin, tanpa resurrect promise basi.');
 }finally{if(root)await act(async()=>root.unmount());dom.window.close();rmSync(dir,{recursive:true,force:true});}
