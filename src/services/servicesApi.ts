@@ -122,11 +122,7 @@ export async function fetchServices(server: 1 | 2 | 3 | 4 = 1): Promise<Services
 
   const list = extractList(edge.data);
   if (!list) {
-    // Balasan gagal endpoint bisa memakai kunci msg / message / error. Semua dibaca
-    // supaya sebab asli (mis. "config.php tidak ada", "server ditutup admin") tidak
-    // tertelan jadi "Daftar layanan tidak tersedia." saja.
-    const gagal = edge.data as { msg?: string; message?: string; error?: string };
-    const msg = gagal?.msg || gagal?.message || gagal?.error || 'Daftar layanan tidak tersedia.';
+    const msg = (edge.data as { msg?: string; message?: string })?.msg || 'Daftar layanan tidak tersedia.';
     return { ok: false, message: msg, services: [] };
   }
   const categories = server === 3 && Array.isArray((edge.data as { categories?: unknown }).categories)
