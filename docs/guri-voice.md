@@ -1,4 +1,15 @@
-# Pemulihan suara Guri setelah login Google
+# Suara Guri (audio ElevenLabs + transkrip .srt) dan pemulihannya setelah login Google
+
+## Sumber audio & teks
+
+Semua audio AI lama dihapus (`src/assets/boosty-welcome.mp3`, `boosty-reseller.mp3`, `login-welcome.mp3`) dan diganti SATU file ElevenLabs "Kak Ceria" yang diunggah ke folder public:
+
+- `public/guri-sapaan.mp3` - audio sapaan (diputar untuk mode `full` maupun `welcome`; sapaan ini sudah memuat info reseller/child panel).
+- `public/guri-sapaan.srt` - transkrip ucapan, SUMBER teks subtitle.
+
+Subtitle tidak lagi diketik ulang di kode: `muatCue()` di `src/data/boostyVoices.ts` mengambil file `.srt` saat runtime, mem-parsenya lewat `src/lib/srt.ts` (`parseSrt` + `gabungCuePendek` untuk cue <0,45 detik agar tidak berkedip), lalu `boostyVoice` memperbarui subtitle mengikuti `currentTime`. Bila `.srt` gagal diambil (404/diblokir server/offline), dipakai salinan cadangan `GURI_SAPAAN.cues` yang isinya sama dengan file `.srt` tersebut. Mengganti audio = ganti kedua file itu (nama tetap), tidak perlu build ulang kode.
+
+`.htaccess` menambahkan `AddType text/plain .srt` dan `Cache-Control: no-cache, must-revalidate` untuk `guri-sapaan.(mp3|srt)` agar penggantian file langsung terlihat.
 
 Alur Google redirect tidak lagi memakai handler login lama yang memanggil controller suara. `GuriVoiceSession` di layout sekarang memulai suara setelah AuthContext memuat sesi terverifikasi (termasuk kembali dari redirect dan restore sesi). Tidak ada perubahan OAuth/token/backend.
 
@@ -6,12 +17,12 @@ Alur Google redirect tidak lagi memakai handler login lama yang memanggil contro
 - Domain utama memakai full; child panel menunggu tenant sebelum memainkan welcome/full/off. Bila konfigurasi child gagal, tidak memaksakan suara domain utama. Mode off membersihkan audio dan subtitle.
 - Autoplay tetap mengikuti kebijakan browser. Klik login memanggil prime secara sinkron sebelum await. Jika autoplay sesudah redirect ditolak, controller otomatis mencoba lagi pada interaksi biasa berikutnya tanpa tombol/kontrol tambahan di kartu. Gesture dari halaman sebelum redirect tidak menjamin izin suara di dokumen baru; tidak ada bypass kebijakan browser.
 - Logout menghentikan audio dan melepas gesture listener. Promise play lama tidak boleh menghidupkan ulang suara sesudah stop/logout.
-- Subtitle tetap mengikuti currentTime dari MP3 yang sudah ada; tidak ada audio AI baru atau dependensi runtime baru.
+- Subtitle mengikuti `currentTime` audio, teksnya dari file `.srt` di folder public; tidak ada dependensi runtime baru (fetch + parser sendiri).
 
 ## Deploy
 
-Frontend saja: `npm ci && npm run build`, upload isi `dist/` termasuk aset MP3 hasil build. Tidak perlu upload PHP, menjalankan SQL, atau mengubah Worker.
+Frontend saja: `npm ci && npm run build`, lalu upload isi `dist/` - pastikan `guri-sapaan.mp3` dan `guri-sapaan.srt` (dari `public/`) ikut terupload ke root situs. Tidak perlu upload PHP, menjalankan SQL, atau mengubah Worker. Audio lama hasil build (`assets/boosty-welcome-*.mp3`, `assets/boosty-reseller-*.mp3`) boleh dihapus dari server.
 
 ## Validasi
 
-`NODE_PATH=/tmp/streak-tests/node_modules node scripts/test-guri-voice.mjs` memakai jsdom dan Audio mock untuk sesi login, replay guard, panel modes, subtitle, autoplay/gesture tanpa tombol, logout, stale promise, dan login kembali. Test-only jsdom dipasang di luar proyek. Build dan regresi UI dijalankan terpisah. Pemutaran MP3 nyata, volume perangkat, dan kebijakan Safari/iOS tetap perlu diperiksa melalui browser/perangkat sungguhan; browser dapat mensyaratkan tap setelah redirect.
+`NODE_PATH=/tmp/server3-tests/node_modules node scripts/test-guri-voice.mjs` memakai jsdom dan Audio mock untuk sesi login, replay guard, panel modes, subtitle, autoplay/gesture tanpa tombol, logout, stale promise, dan login kembali. `scripts/test-guri-srt.mjs` menguji parser `.srt` (waktu, BOM/CRLF, cue pendek, blok tanpa waktu), pengambilan transkrip saat runtime + cadangan bila gagal, dan bahwa audio lama benar-benar terhapus. Test-only jsdom dipasang di luar proyek. Build dan regresi UI dijalankan terpisah. Pemutaran MP3 nyata, volume perangkat, dan kebijakan Safari/iOS tetap perlu diperiksa melalui browser/perangkat sungguhan; browser dapat mensyaratkan tap setelah redirect.

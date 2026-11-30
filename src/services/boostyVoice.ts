@@ -1,7 +1,9 @@
 // Controller suara "Guri Booster" (singleton pub/sub).
 // Dimulai setelah sesi login siap, termasuk redirect Google. Bila autoplay
 // diblokir, interaksi biasa berikutnya melanjutkan audio yang sama.
-import { BOOSTY_SEQUENCE, BOOSTY_WELCOME, type BoostyVoice } from '../data/boostyVoices';
+// Audio & teks ucapan berasal dari file ElevenLabs di folder public
+// (/guri-sapaan.mp3 + /guri-sapaan.srt) — lihat data/boostyVoices.ts.
+import { BOOSTY_SEQUENCE, GURI_SAPAAN, muatCue, type BoostyVoice, type VoiceCue } from '../data/boostyVoices';
 
 /** full = sapaan + info reseller, welcome = sapaan saja, off = tanpa suara (diatur per child panel). */
 export type BoostyVoiceMode = 'full' | 'welcome' | 'off';
@@ -24,6 +26,8 @@ let state: BoostyVoiceState = { voice: null, subtitle: '', blocked: false };
  */
 let el: HTMLAudioElement | null = null;
 let sequence: BoostyVoice[] = BOOSTY_SEQUENCE;
+/** Cue subtitle yang sedang dipakai — diisi dari file .srt (lihat muatCue). */
+let cues: VoiceCue[] = [];
 let playing = false;
 let primeToken = 0;
 let playbackVersion = 0;
@@ -72,7 +76,7 @@ function removeGestureRetry() {
 }
 
 function clearAudio() {
-  playbackVersion++;retryPending = false;
+  playbackVersion++;retryPending = false;cues = [];
   removeGestureRetry();
   playing = false;
   if (el) {
@@ -110,14 +114,23 @@ function retryOnGesture() {
   gestureCleanup = () => GESTURE_EVENTS.forEach((ev) => window.removeEventListener(ev, resumeAudio));
 }
 
+/** Cue yang berlaku pada waktu putar tertentu. */
+function cuePada(detik: number): VoiceCue | undefined {
+  return cues.find((c) => detik >= c.start && detik < c.end);
+}
+
 function playAt(index: number) {
   clearAudio();
   const voice = sequence[index];
   if (!voice) {
+    cues = [];
     set({ voice: null, subtitle: '' });
     return;
   }
-  set({ voice, subtitle: voice.cues[0]?.text ?? '', blocked: false });
+  /* Pakai salinan cadangan lebih dulu agar subtitle langsung muncul, lalu
+     diganti transkrip asli begitu file .srt selesai diambil. */
+  cues = voice.cues;
+  set({ voice, subtitle: cues[0]?.text ?? '', blocked: false });
   const a = getEl();
   playing = true;
   a.muted = false;
@@ -125,18 +138,25 @@ function playAt(index: number) {
   if (!a.src.endsWith(voice.src)) a.src = voice.src;
   a.currentTime = 0;
   a.ontimeupdate = () => {
-    const t = a.currentTime;
-    const cue = voice.cues.find((c) => t >= c.start && t < c.end);
+    const cue = cuePada(a.currentTime);
     if (cue) set({ subtitle: cue.text });
   };
   a.onended = () => {
     if (index + 1 < sequence.length) playAt(index + 1);
     else {
       playing = false;
+      cues = [];
       set({ voice: null, subtitle: '' });
     }
   };
   const version = playbackVersion;
+  // Transkrip ucapan dibaca dari file .srt ElevenLabs (bukan hardcode).
+  void muatCue(voice).then((loaded) => {
+    if (version !== playbackVersion) return;
+    cues = loaded;
+    const cue = cuePada(a.currentTime);
+    set({ subtitle: cue?.text ?? loaded[0]?.text ?? '' });
+  });
   a.play().then(() => { if (version === playbackVersion) set({ blocked: false }); }).catch(() => {
     if (version !== playbackVersion) return;
     set({ blocked: true });
@@ -160,7 +180,7 @@ export const boostyVoice = {
    * start() bisa memutar suara walau request login memakan waktu lama.
    */
   prime() {
-    const first = BOOSTY_SEQUENCE[0];
+    const first = GURI_SAPAAN;
     if (!first || playing) return;
     const a = getEl();
     const token = ++primeToken;
@@ -185,7 +205,8 @@ export const boostyVoice = {
       set({ voice: null, subtitle: '', blocked: false });
       return;
     }
-    sequence = mode === 'welcome' ? [BOOSTY_WELCOME] : BOOSTY_SEQUENCE;
+    /* Satu audio untuk semua mode: sapaan baru sudah memuat info reseller. */
+    sequence = BOOSTY_SEQUENCE;
     playAt(0);
   },
   /** Hentikan & kosongkan subtitle. */

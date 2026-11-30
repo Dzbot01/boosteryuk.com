@@ -2,6 +2,8 @@
 <IfModule mod_mime.c>
   AddType audio/mpeg .mp3
   AddType image/webp .webp
+  # Transkrip suara AI (subtitle) dibaca aplikasi lewat fetch.
+  AddType text/plain .srt
 </IfModule>
 
 # Halaman SEO pra-render ada di folder (mis. /layanan/tiktok/index.html): jangan redirect
@@ -19,6 +21,13 @@ DirectorySlash Off
   RewriteRule ^ - [L]
   # Sisanya diarahkan ke SPA.
   RewriteRule ^ index.html [L]
+</IfModule>
+
+# Suara AI Guri: nama file tetap (bisa diganti pemilik), jadi selalu revalidasi.
+<IfModule mod_headers.c>
+  <FilesMatch "^guri-sapaan\.(mp3|srt)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
 </IfModule>
 
 # File musik ber-nama unik per build boleh di-cache lama (immutable).
