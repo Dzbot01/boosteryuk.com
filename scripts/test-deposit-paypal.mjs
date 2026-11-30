@@ -273,7 +273,7 @@ try {
   assert.match(slug, /PaypalOrderCard/, 'slug merender kartu PayPal');
   assert.match(slug, /search\.get\('invoice'\) \|\| search\.get\('order'\)/, 'slug menerima ?invoice= dan ?order=');
   assert.ok(!slug.includes('QUICK_AMOUNTS') && !slug.includes('deposit-amount'), 'slug tidak lagi memuat form nominal');
-  assert.match(slug, /panggil\('detail', \{ merchant_ref: selectedRef \}, slugPaypal\)/, 'slug PayPal membaca detail dari paypal.php');
+  assert.match(slug, /panggil\('detail', \{ merchant_ref: selectedRef \}, slugPenyedia\)/, 'slug PayPal membaca detail dari paypal.php');
   assert.match(slug, /depositCall\('detail', \{ merchant_ref: selectedRef \}\)/, 'deposit.php tetap jadi cadangan');
   assert.match(slug, /snapshotPaypal\(invoice\)/, 'kartu memakai resolver snapshot');
   assert.match(slug, /paypalCall\('detail', \{ merchant_ref: invoice\.merchant_ref \}\)/, 'snapshot diperkaya bila server belum mengirim kunci paypal');

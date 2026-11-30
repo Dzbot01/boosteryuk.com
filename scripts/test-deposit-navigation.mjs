@@ -46,7 +46,7 @@ try {
     ch('Crypto', 'USDT', 'USDT (Tether)'),
     ch('Convenience Store', 'ALFAMART', 'Alfamart'),
   ];
-  const harapan = { BCAVA: 'bank', MANDIRIVA: 'bank', QRIS: 'qr', DANA: 'ewallet', VISA: 'kartu', USDT: 'crypto', ALFAMART: 'lainnya', PAYPAL: 'ewallet' };
+  const harapan = { BCAVA: 'bank', MANDIRIVA: 'bank', QRIS: 'qr', DANA: 'ewallet', VISA: 'kartu', USDT: 'crypto', ALFAMART: 'lainnya', PAYPAL: 'ewallet', HELEKET: 'crypto' };
   for (const kanal of daftarKanal(sampel)) assert.equal(kategoriKanal(kanal), harapan[kanal.code], `kategori ${kanal.code}`);
   const kelompok = kelompokKategori(daftarKanal(sampel));
   assert.deepEqual(kelompok.map((g) => g.kategori.label), ['Bank Indonesia', 'QR', 'E-Wallet', 'Kartu', 'Crypto', 'Lainnya'], 'lima menu tetap + Lainnya bila ada isinya');

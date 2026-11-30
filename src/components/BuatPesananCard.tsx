@@ -401,6 +401,76 @@ function avgTimeLabel(service: ServiceItem | null, parsedWaktu?: string | null):
   return `${minutes} menit ${seconds} detik`;
 }
 
+/**
+ * Card detail layanan terpilih: nama + harga, Deskripsi, Catatan, dan Waktu
+ * Rata-Rata. SATU komponen dipakai di dua posisi supaya isinya tidak pernah
+ * dobel dan selalu sama:
+ *  - posisi 'mobile'  → di bawah kolom "Layanan" (sebelum kolom Target), hanya
+ *    di layar < lg, supaya info layanan terbaca sebelum user mengisi target;
+ *  - posisi 'desktop' → kolom kanan form (lg ke atas), sticky seperti sebelumnya.
+ * `id` DOM hanya dipasang pada posisi desktop agar tidak ada id kembar.
+ */
+function ServiceDetailCard({
+  posisi,
+  service,
+  description,
+  plusActive,
+}: {
+  posisi: 'mobile' | 'desktop';
+  service: ServiceItem;
+  description: ParsedDesc | null;
+  plusActive?: boolean;
+}) {
+  return (
+    <div
+      id={posisi === 'desktop' ? 'buat-pesanan-deskripsi' : undefined}
+      data-detail-layanan={posisi}
+      className="w-full rounded-xl border p-3.5 text-[12.5px] leading-relaxed"
+      style={{ borderColor: COLOR.border, background: COLOR.surface, color: COLOR.secondary }}
+    >
+      <p className="font-bold text-[13.5px] text-slate-900 dark:text-white leading-snug">
+        {service.name}
+      </p>
+
+      <p className="mt-2 text-[12.5px] font-bold text-slate-800 dark:text-slate-200">
+        Harga: {formatRate(service.rate, plusActive)}/K
+      </p>
+
+      <div className="my-3 border-t border-slate-200 dark:border-slate-700/60" />
+
+      <p className="font-bold text-[12.5px] text-slate-900 dark:text-white">Deskripsi :</p>
+      {description && description.deskripsi.length > 0 ? (
+        <div className="mt-1 space-y-1 text-slate-600 dark:text-slate-300">
+          {description.deskripsi.map((line, idx) => (
+            <p key={idx}>{line}</p>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-1 text-slate-500 dark:text-slate-400">-</p>
+      )}
+
+      {description && description.catatan.length > 0 && (
+        <div className="mt-4 text-slate-600 dark:text-slate-300">
+          <p className="text-[12.5px] text-slate-700 dark:text-slate-200">Catatan :</p>
+          <ul className="mt-0.5 space-y-0.5">
+            {description.catatan.map((item, index) => (
+              <li key={index} className="flex items-start gap-1.5 leading-relaxed">
+                <span className="shrink-0">•</span>
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="my-3 border-t border-slate-200 dark:border-slate-700/60" />
+
+      <p className="font-bold text-[12.5px] text-slate-900 dark:text-white">Waktu Rata-Rata:</p>
+      <p className="mt-0.5 text-slate-600 dark:text-slate-300">{avgTimeLabel(service, description?.waktu)}</p>
+    </div>
+  );
+}
+
 function formatRupiah(value: number): string {
   return new Intl.NumberFormat('id-ID', {
     style: 'currency', currency: 'IDR', maximumFractionDigits: 0,
@@ -885,6 +955,15 @@ const handleOrder = async () => {
           />
         </FormSection>
 
+        {/* 3. Detail layanan (MOBILE/tablet) — dipindah ke bawah kolom Layanan
+            supaya terbaca SEBELUM mengisi target. Di desktop card ini tetap di
+            kolom kanan, jadi slot ini disembunyikan (lg:hidden). */}
+        {selected ? (
+          <div className="lg:hidden">
+            <ServiceDetailCard posisi="mobile" service={selected} description={description} plusActive={user?.plusActive} />
+          </div>
+        ) : null}
+
         {/* 4. Target */}
         <FormSection label="Target (URL atau Username)">
           <input
@@ -1033,54 +1112,12 @@ const handleOrder = async () => {
         )}
         </div>
 
-        {/* ============ KANAN: deskripsi layanan (sticky di desktop) ============ */}
-        <div className="mt-6 lg:mt-0 lg:sticky lg:top-24">
+        {/* ============ KANAN: detail layanan (sticky, khusus DESKTOP) ============
+            Di mobile card ini sudah dipindah ke bawah kolom "Layanan", jadi kolom
+            kanan disembunyikan di bawah lg dan tidak ada isi yang dobel. */}
+        <div className="hidden lg:sticky lg:top-24 lg:block">
           {selected ? (
-            <div
-              id="buat-pesanan-deskripsi"
-              className="w-full rounded-xl border p-3.5 text-[12.5px] leading-relaxed"
-              style={{ borderColor: COLOR.border, background: COLOR.surface, color: COLOR.secondary }}
-            >
-              <p className="font-bold text-[13.5px] text-slate-900 dark:text-white leading-snug">
-                {selected.name}
-              </p>
-
-              <p className="mt-2 text-[12.5px] font-bold text-slate-800 dark:text-slate-200">
-                Harga: {formatRate(selected.rate, user?.plusActive)}/K
-              </p>
-
-              <div className="my-3 border-t border-slate-200 dark:border-slate-700/60" />
-
-              <p className="font-bold text-[12.5px] text-slate-900 dark:text-white">Deskripsi :</p>
-              {description && description.deskripsi.length > 0 ? (
-                <div className="mt-1 space-y-1 text-slate-600 dark:text-slate-300">
-                  {description.deskripsi.map((line, idx) => (
-                    <p key={idx}>{line}</p>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-1 text-slate-500 dark:text-slate-400">-</p>
-              )}
-
-              {description && description.catatan.length > 0 && (
-                <div className="mt-4 text-slate-600 dark:text-slate-300">
-                  <p className="text-[12.5px] text-slate-700 dark:text-slate-200">Catatan :</p>
-                  <ul className="mt-0.5 space-y-0.5">
-                    {description.catatan.map((item, index) => (
-                      <li key={index} className="flex items-start gap-1.5 leading-relaxed">
-                        <span className="shrink-0">•</span>
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              <div className="my-3 border-t border-slate-200 dark:border-slate-700/60" />
-
-              <p className="font-bold text-[12.5px] text-slate-900 dark:text-white">Waktu Rata-Rata:</p>
-              <p className="mt-0.5 text-slate-600 dark:text-slate-300">{avgTimeLabel(selected, description?.waktu)}</p>
-            </div>
+            <ServiceDetailCard posisi="desktop" service={selected} description={description} plusActive={user?.plusActive} />
           ) : (
             <div
               className="flex min-h-[90px] w-full items-center justify-center rounded-xl border p-3.5 text-[12.5px]"

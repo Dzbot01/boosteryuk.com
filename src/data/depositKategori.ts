@@ -15,10 +15,14 @@ import type { PaymentChannel } from '../services/tripay';
  *  PayPal adalah metode milik sendiri (bukan channel Tripay):
  *  selalu tersedia di menu E-Wallet dengan ikon merek PayPal dan
  *  diproses lewat php-api/paypal.php (Orders v2, intent CAPTURE).
+ *
+ *  Heleket (kripto) juga metode milik sendiri: selalu tersedia di menu
+ *  Crypto dan diproses lewat php-api/heleket.php (invoice kripto +
+ *  webhook lewat Worker /api/heleket-webhook).
  * ============================================================= */
 
 export type IdKategoriDeposit = 'bank' | 'qr' | 'ewallet' | 'kartu' | 'crypto' | 'lainnya';
-export type PenyediaDeposit = 'tripay' | 'paypal';
+export type PenyediaDeposit = 'tripay' | 'paypal' | 'heleket';
 
 export interface KategoriDeposit {
   id: IdKategoriDeposit;
@@ -47,7 +51,7 @@ export const KATEGORI_LAINNYA: KategoriDeposit = {
 export interface KanalDeposit extends PaymentChannel {
   provider: PenyediaDeposit;
   /** Ikon bawaan aplikasi; dipakai bila channel tidak punya icon_url. */
-  ikonLokal?: 'paypal';
+  ikonLokal?: 'paypal' | 'heleket';
 }
 
 /* ----------------------------- PayPal ----------------------------- */
@@ -79,16 +83,44 @@ export const PAYPAL_CHANNEL: KanalDeposit = {
   ikonLokal: 'paypal',
 };
 
-/** Channel gateway dibungkus jadi KanalDeposit lalu PayPal ditambahkan di E-Wallet. */
+/* --------------------------- Heleket --------------------------- */
+
+/** Batas nominal deposit kripto (Rupiah) — sama dengan batas deposit PayPal. */
+export const HELEKET_MINIMUM = 50000;
+export const HELEKET_MAKSIMUM = 10000000;
+/**
+ * Kurs tampilan bila server belum mengirim kurs (angka final tetap dari server).
+ * Sama dengan deposit PayPal: kurs tengah BI/JISDOR 2026, Rp 18.375 per USD.
+ */
+export const HELEKET_KURS_FALLBACK = 18375;
+
+export const HELEKET_CHANNEL: KanalDeposit = {
+  group: 'Crypto',
+  code: 'HELEKET',
+  name: 'Heleket · Kripto',
+  type: 'direct',
+  fee_merchant: { flat: 0, percent: 0 },
+  fee_customer: { flat: 0, percent: 0 },
+  total_fee: { flat: 0, percent: 0 },
+  minimum_amount: HELEKET_MINIMUM,
+  maximum_amount: HELEKET_MAKSIMUM,
+  active: true,
+  provider: 'heleket',
+  ikonLokal: 'heleket',
+};
+
+/** Channel gateway dibungkus jadi KanalDeposit, lalu metode milik sendiri ditambahkan. */
 export function daftarKanal(channels: PaymentChannel[]): KanalDeposit[] {
   const kanals: KanalDeposit[] = channels.map((channel) => ({ ...channel, provider: 'tripay' as const }));
   if (!kanals.some((kanal) => kanal.code.toUpperCase() === 'PAYPAL')) kanals.push(PAYPAL_CHANNEL);
+  if (!kanals.some((kanal) => kanal.code.toUpperCase() === 'HELEKET')) kanals.push(HELEKET_CHANNEL);
   return kanals;
 }
 
 /* --------------------------- Pemetaan ---------------------------- */
 
 const POLA_KODE: { id: IdKategoriDeposit; pola: RegExp }[] = [
+  { id: 'crypto', pola: /^HELEKET$/ },
   { id: 'qr', pola: /^QRIS|^QR[A-Z0-9]*$/ },
   { id: 'ewallet', pola: /^PAYPAL$/ },
   { id: 'kartu', pola: /CARD|KARTU|^CC$/ },
@@ -150,6 +182,8 @@ export function findKanal(kanals: KanalDeposit[], code: string | undefined): Kan
 /* --------------------------- Deskripsi --------------------------- */
 
 const DESKRIPSI_KODE: Record<string, string> = {
+  HELEKET:
+    'Bayar deposit pakai kripto lewat Heleket. Nominal Rupiah ditukar ke koin dengan kurs server saat invoice dibuat, lalu kamu mengirim koin ke alamat yang muncul. Saldo masuk otomatis setelah transaksi terkonfirmasi di jaringan — biasanya beberapa menit.',
   PAYPAL:
     'Bayar pakai akun PayPal. Nominal Rupiah dikonversi ke mata uang akun PayPal dengan kurs server, lalu saldo masuk otomatis begitu pembayaran berstatus COMPLETED.',
   ALFAMART: 'Bayar di kasir Alfamart dengan menyebutkan kode pembayaran yang muncul di halaman deposit.',
