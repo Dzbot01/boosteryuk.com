@@ -45,6 +45,7 @@ if (!$uid) pp_out(['ok' => false, 'message' => 'Silakan login ulang.'], 401);
 try {
     di_ready($conn);
     di_expire_user($conn, $uid);
+    pp_release_stale($conn, $uid); // slot CREATING tanpa order tidak boleh mengunci akun
     if ($action === 'create') {
         if (!function_exists('curl_init')) throw new Exception('Ekstensi cURL server diperlukan.');
         if (!pp_configured($cfg)) throw new Exception('Deposit PayPal belum diaktifkan di server. Hubungi admin.');
@@ -66,7 +67,7 @@ try {
             if ($existing) {
                 $conn->rollback();
                 pp_out(['ok' => false, 'message' => 'Masih ada deposit menunggu pembayaran. Selesaikan atau batalkan invoice tersebut.',
-                    'invoice' => di_view(di_row($conn, $existing['merchant_ref']))], 409);
+                    'invoice' => pp_view(di_row($conn, $existing['merchant_ref']))], 409);
             }
             $ref = 'BY-' . $uid . '-' . bin2hex(random_bytes(12));
             $bonus = intdiv($nominal * 3, 100);
@@ -77,7 +78,7 @@ try {
             throw $e;
         }
         try {
-            $order = pp_api($conn, '/v2/checkout/orders', 'POST', pp_order_body($ref, $nominal, $amount, $cfg));
+            $order = pp_ensure_link($conn, pp_api($conn, '/v2/checkout/orders', 'POST', pp_order_body($ref, $nominal, $amount, $cfg)));
         } catch (PpRejected $e) {
             // Penolakan tegas: slot boleh dilepas karena order tidak pernah dibuat.
             cp_q($conn, "UPDATE deposit_invoices SET status='FAILED',active_user_id=NULL WHERE merchant_ref=? AND status='CREATING' AND reference IS NULL", 's', $ref)->close();
@@ -85,13 +86,13 @@ try {
         }
         $snapshot = pp_snapshot($order, $nominal, $bonus, $amount, $ref, $cfg);
         $r = pp_apply($conn, $ref, $snapshot);
-        pp_out(['ok' => true, 'invoice' => di_view($r), 'paypal' => $snapshot['paypal'], 'server_time' => time()]);
+        pp_out(['ok' => true, 'invoice' => pp_view($r), 'paypal' => $snapshot['paypal'], 'server_time' => time()]);
     }
     if (!in_array($action, ['detail', 'status', 'cancel'], true)) throw new Exception('Aksi tidak valid.');
     $r = di_row($conn, (string)($in['merchant_ref'] ?? ''), $uid);
     if (!$r) pp_out(['ok' => false, 'message' => 'Invoice tidak ditemukan.'], 404);
     if (strtoupper((string)$r['method']) !== 'PAYPAL') pp_out(['ok' => false, 'message' => 'Invoice ini bukan deposit PayPal.'], 400);
-    if ($action === 'detail') pp_out(['ok' => true, 'invoice' => di_view($r), 'server_time' => time()]);
+    if ($action === 'detail') pp_out(['ok' => true, 'invoice' => pp_view($r), 'server_time' => time()]);
     if ($action === 'cancel' && time() < (int)$r['created_epoch'] + 600) throw new Exception('Deposit baru dapat dibatalkan setelah 10 menit.');
     // Fail closed: baca status live dulu supaya order COMPLETED tidak dibatalkan.
     $r = pp_sync($conn, $r);
@@ -113,7 +114,7 @@ try {
             throw $e;
         }
     }
-    pp_out(['ok' => true, 'invoice' => di_view($r), 'server_time' => time()]);
+    pp_out(['ok' => true, 'invoice' => pp_view($r), 'server_time' => time()]);
 } catch (Throwable $e) {
     error_log('paypal lifecycle: ' . $e->getMessage());
     $message = $e instanceof mysqli_sql_exception ? 'Layanan deposit PayPal belum siap. Hubungi admin.' : $e->getMessage();

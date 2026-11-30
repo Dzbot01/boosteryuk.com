@@ -161,5 +161,44 @@ try {
   assert.ok(document.querySelector('[data-bayar-paypal="true"]'), 'link bayar tetap tersedia setelah batal di PayPal');
   await unmount();
 
-  console.log('PASS: slug QR/QRIS (QR + detail + waktu tunggu + cek status), status PAID menyembunyikan QR, cooldown & pembatalan, kedaluwarsa otomatis, riwayat, slug tanpa form nominal, PayPal Orders v2 (link approve, status uppercase, capture COMPLETED, order batal), return_url/cancel_url PayPal.');
+  /* 10. Regresi "Link pembayaran belum dikirim gateway": server lama mengirim
+     invoice tanpa kunci `paypal` (di_view lama) tetapi invoice_json tetap
+     tergabung ke transaction. Link bayar harus tetap tampil. */
+  const lengkap = makePaypal();
+  stored = { ...lengkap, paypal: undefined, transaction: { ...lengkap.transaction, paypal: lengkap.paypal } };
+  live = 'UNPAID';livePp = 'CREATED';requests = [];paypalRequests = [];
+  await mount('/deposit/PAYPAL?order=BY-1-pp');
+  await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+  assert.ok(paypalRequests.some(r => r.action === 'detail'), 'slug PayPal membaca detail dari paypal.php');
+  const bayarLama = document.querySelector('[data-bayar-paypal="true"]');
+  assert.ok(bayarLama, 'link bayar tetap tampil walau kunci paypal tidak dikirim server');
+  assert.equal(bayarLama.getAttribute('href'), 'https://www.sandbox.paypal.com/checkoutnow?token=PP-ORDER-1');
+  assert.equal(document.querySelector('[data-link-paypal-kosong="true"]'), null, 'pesan error link kosong tidak muncul');
+  assert.match(bayarLama.textContent, /USD 6\.25/, 'rincian mata uang tetap terbaca dari transaction.paypal');
+  await unmount();
+
+  /* 11. Hanya pay_url yang tersedia: snapshot minimal tetap memberi tombol bayar. */
+  const polos = makePaypal();
+  stored = { ...polos, paypal: null, transaction: { ...polos.transaction, paypal: undefined } };
+  live = 'UNPAID';requests = [];paypalRequests = [];
+  await mount('/deposit/PAYPAL?order=BY-1-pp');
+  await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+  const bayarPolos = document.querySelector('[data-bayar-paypal="true"]');
+  assert.ok(bayarPolos, 'link dibangun dari transaction.pay_url');
+  assert.equal(bayarPolos.getAttribute('href'), 'https://www.sandbox.paypal.com/checkoutnow?token=PP-ORDER-1');
+  assert.ok(text().includes('Waktu tunggu'), 'waktu tunggu tetap tampil');
+  assert.ok(document.querySelector('[data-cek-status="true"]'), 'cek status tetap tersedia');
+  await unmount();
+
+  /* 12. Invoice PayPal tanpa snapshot sama sekali: pesan actionable, bukan jalan buntu. */
+  stored = { merchant_ref: 'BY-1-pp', reference: null, nominal: 100000, bonus: 3000, credit: 103000, method: 'PAYPAL', status: 'CREATING', created_time: now, cancel_after: now + 600, cancelled_at: null, paid_at: null, transaction: null, paypal: null };
+  live = 'UNPAID';requests = [];paypalRequests = [];
+  await mount('/deposit/PAYPAL?order=BY-1-pp');
+  const kosong = document.querySelector('[data-link-paypal-kosong="true"]');
+  assert.ok(kosong, 'tanpa order id muncul penjelasan');
+  assert.match(kosong.textContent, /belum tercatat di server/, 'pesan menjelaskan order belum tercatat');
+  assert.match(kosong.textContent, /batalkan deposit setelah 10 menit/, 'pesan memberi jalan keluar');
+  await unmount();
+
+  console.log('PASS: slug QR/QRIS (QR + detail + waktu tunggu + cek status), status PAID menyembunyikan QR, cooldown & pembatalan, kedaluwarsa otomatis, riwayat, slug tanpa form nominal, PayPal Orders v2 (link approve, status uppercase, capture COMPLETED, order batal), return_url/cancel_url PayPal, regresi link bayar dari transaction.paypal/pay_url, pesan actionable tanpa snapshot.');
 } finally { dom.window.close();rmSync(dir, { recursive: true, force: true }); }

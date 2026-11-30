@@ -227,6 +227,23 @@ function pp_link($order, $rel) {
     return '';
 }
 
+/**
+ * Pastikan order membawa link bayar. Beberapa mode create (mis. order dibuat
+ * dengan payment_source.paypal) tidak selalu mengirim `payer-action`/`approve`
+ * pada respon pertama; order dibaca ulang (GET, bukan create baru) supaya
+ * halaman deposit tidak kehabisan tombol bayar.
+ */
+function pp_ensure_link($conn, $order) {
+    if (!is_array($order) || empty($order['id'])) return $order;
+    if (pp_link($order, 'payer-action') !== '' || pp_link($order, 'approve') !== '') return $order;
+    $read = pp_api($conn, '/v2/checkout/orders/' . rawurlencode((string)$order['id']));
+    if (is_array($read) && !empty($read['links']) && (pp_link($read, 'payer-action') !== '' || pp_link($read, 'approve') !== '')) {
+        error_log('paypal: link bayar order ' . (string)$order['id'] . ' diambil dari GET order');
+        return array_merge($order, ['links' => $read['links'], 'status' => strtoupper((string)($read['status'] ?? ($order['status'] ?? 'CREATED')))]);
+    }
+    return $order;
+}
+
 /** Capture pertama dari purchase_units[0].payments.captures[0]. */
 function pp_capture($order) {
     $captures = $order['purchase_units'][0]['payments']['captures'] ?? null;
@@ -258,6 +275,10 @@ function pp_snapshot($order, $nominal, $bonus, $amount, $merchantRef, $cfg = nul
     $live = pp_map_status($ppStatus, $capture['status'] ?? null);
     $orderId = (string)($order['id'] ?? '');
     $payUrl = pp_link($order, 'payer-action') ?: pp_link($order, 'approve');
+    if ($payUrl === '' && strtoupper((string)($order['status'] ?? '')) !== 'COMPLETED') {
+        // Tanpa link ini halaman deposit tidak bisa menampilkan tombol bayar.
+        error_log('paypal: order ' . (string)($order['id'] ?? '?') . ' tidak mengirim link payer-action/approve (status=' . (string)($order['status'] ?? '-') . ')');
+    }
     $expiryRaw = (string)($order['expiration_time'] ?? ($order['valid_until'] ?? ''));
     $expiry = $expiryRaw !== '' ? strtotime($expiryRaw) : 0;
     if (!$expiry || $expiry < time()) $expiry = time() + (int)$cfg['order_ttl'];
@@ -405,6 +426,7 @@ function pp_sync($conn, $r, $order = null) {
     }
     if ($orderId === '') throw new Exception('Order PayPal belum tercatat. Jangan membuat order baru; hubungi admin dengan ID ' . $r['merchant_ref'] . '.');
     if (!is_array($order)) $order = pp_api($conn, '/v2/checkout/orders/' . rawurlencode($orderId));
+    $order = pp_ensure_link($conn, $order);
     $snapshot = pp_snapshot($order, (int)$r['nominal'], (int)$r['bonus'], pp_amount((int)$r['nominal']), (string)$r['merchant_ref']);
     $pp = $snapshot['paypal'];
     // intent CAPTURE: order APPROVED harus di-capture agar jadi COMPLETED.
@@ -429,9 +451,33 @@ function pp_sync($conn, $r, $order = null) {
 
 /**
  * Baris invoice + snapshot PayPal untuk respon JSON.
- * di_view() sudah menyertakan kunci `paypal`, jadi endpoint deposit.php
- * (active/detail/list) dan paypal.php mengirim bentuk yang sama.
+ *
+ * Mandiri (tidak bergantung pada versi deposit_invoice_lib.php di server):
+ * kunci `paypal` selalu dipasang dari invoice_json, dan bila di_view() lama
+ * belum mengirimnya, snapshot tetap terbaca karena seluruh invoice_json ikut
+ * digabung ke `transaction`. Tanpa ini halaman /deposit/PAYPAL bisa tampil
+ * "Link pembayaran belum dikirim gateway" walau order-nya ada.
  */
 function pp_view($r) {
-    return di_view($r);
+    $view = di_view($r);
+    $data = json_decode((string)($r['invoice_json'] ?? ''), true);
+    $snapshot = is_array($data) && is_array($data['paypal'] ?? null) ? $data['paypal'] : null;
+    $view['paypal'] = $snapshot;
+    // Jaring pengaman: link bayar juga dikirim di level atas agar klien tidak
+    // bergantung pada bentuk transaction dari versi di_view mana pun.
+    $view['approve_url'] = $snapshot['approve_url'] ?? (is_array($data) ? ($data['pay_url'] ?? ($data['checkout_url'] ?? null)) : null);
+    return $view;
+}
+
+/**
+ * Lepaskan slot deposit PayPal yang macet: status CREATING tanpa reference
+ * berarti order tidak pernah tercatat (mis. respon PayPal hilang), sehingga
+ * tidak mungkin ada yang bisa membayarnya. Tanpa ini akun user terkunci dari
+ * deposit baru. Hanya baris PAYPAL yang disentuh; bila kelak webhook/cek status
+ * membuktikan order itu COMPLETED, di_next_status tetap memenangkan PAID.
+ */
+function pp_release_stale($conn, $uid) {
+    cp_q($conn, "UPDATE deposit_invoices SET status='FAILED',active_user_id=NULL
+        WHERE method='PAYPAL' AND status='CREATING' AND reference IS NULL AND user_id=?
+          AND created_at < (NOW() - INTERVAL 900 SECOND)", 'i', (int)$uid)->close();
 }

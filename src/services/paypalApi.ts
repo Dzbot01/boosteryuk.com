@@ -103,3 +103,44 @@ export async function paypalCall(
   if (!response.ok || !data.ok) throw new DepositError(data);
   return data;
 }
+
+/** Transaction yang juga membawa snapshot PayPal (di_view versi lama). */
+type TransactionPaypal = (NonNullable<DepositInvoice['transaction']> & { paypal?: PaypalSnapshot | null }) | null;
+
+/**
+ * Snapshot PayPal sebuah invoice, dari mana pun server mengirimnya:
+ *  1. kunci `paypal` (pp_view / di_view versi baru),
+ *  2. `transaction.paypal` (di_view lama menggabung seluruh invoice_json),
+ *  3. disusun dari `reference` + `transaction.pay_url` bila keduanya kosong.
+ *
+ * Tanpa fallback ini halaman /deposit/PAYPAL menampilkan "Link pembayaran belum
+ * dikirim gateway" padahal order-nya sudah dibuat — gejala yang muncul bila
+ * file server belum semuanya diperbarui.
+ */
+export function snapshotPaypal(invoice: DepositInvoice | null): PaypalSnapshot | null {
+  if (!invoice) return null;
+  const transaction = invoice.transaction as TransactionPaypal;
+  const link = transaction?.pay_url || transaction?.checkout_url || '';
+  const dasar = invoice.paypal ?? transaction?.paypal ?? null;
+  if (dasar) return dasar.approve_url || !link ? dasar : { ...dasar, approve_url: link };
+  if (!link && !invoice.reference) return null;
+  return {
+    order_id: invoice.reference || null,
+    pp_status: invoice.status === 'PAID' ? 'COMPLETED' : 'CREATED',
+    intent: 'CAPTURE',
+    currency_code: '',
+    value: '',
+    rate: 0,
+    approve_url: link || null,
+    capture_id: null,
+    capture_status: null,
+    payer_email: null,
+    debug_id: null,
+    updated_time: 0,
+  };
+}
+
+/** Link pembayaran PayPal (payer-action / approve) dari invoice mana pun. */
+export function linkBayarPaypal(invoice: DepositInvoice | null): string {
+  return snapshotPaypal(invoice)?.approve_url || '';
+}
