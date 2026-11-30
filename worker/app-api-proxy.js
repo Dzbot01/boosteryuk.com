@@ -54,6 +54,32 @@ const COOKIE_NAME = "__test";
 const WEBHOOK_PATH = "/api/tokovoucher-webhook";
 const WEBHOOK_PHP = "/api/tokovoucher.php?action=webhook";
 const WEBHOOK_HEADER = "X-TokoVoucher-Authorization";
+
+/**
+ * Gateway PayPal (Orders v2). Pola sama seperti Tripay: kredensial dan semua
+ * panggilan keluar dipegang Worker, PHP hanya memanggil Worker.
+ *
+ *   PHP  --POST /api/paypal/<op> (header X-Paypal-Gateway-Key)-->  Worker ini
+ *        --server-side-->  https://api-m.sandbox.paypal.com | https://api-m.paypal.com
+ *
+ *   PayPal --POST /api/paypal-webhook-->  Worker ini  -->  /api/paypal_webhook.php
+ *   (hosting PHP sering memblokir request masuk dari luar, sama seperti webhook
+ *    TokoVoucher dan callback Tripay)
+ *
+ * Secret Worker (wrangler secret put ...):
+ *   PAYPAL_CLIENT_ID, PAYPAL_SECRET, PAYPAL_MODE (sandbox|live), PAYPAL_GATEWAY_KEY
+ * Keuntungan: OAuth2 dijalankan dari edge Cloudflare sehingga hosting yang
+ * memblokir/menggagalkan koneksi keluar ke PayPal (401/timeout) tidak lagi
+ * menentukan, dan secret tidak pernah disimpan di file PHP.
+ */
+const PAYPAL_GATEWAY_PATH = "/api/paypal";
+const PAYPAL_WEBHOOK_PATH = "/api/paypal-webhook";
+const PAYPAL_WEBHOOK_PHP = "/api/paypal_webhook.php";
+const PAYPAL_KEY_HEADER = "X-Paypal-Gateway-Key";
+const PAYPAL_WEBHOOK_HEADERS = [
+  "paypal-transmission-id", "paypal-transmission-time", "paypal-cert-url",
+  "paypal-auth-algo", "paypal-transmission-sig", "paypal-webhook-id",
+];
 const COOKIE_CACHE_PREFIX = "https://cache.boosteryuk.internal/aeonfree-test-cookie-";
 const API_CACHE_NAME = "by-worker-api-v1";
 const HEALTH_PROBE_PATH = "/api/me.php";
@@ -508,11 +534,276 @@ async function handleWebhook(request, ctx) {
   });
 }
 
+// ---------------------------------------------------------------------------------------------
+// Gateway PayPal (Orders v2) — token OAuth2 di-cache di isolate, refresh otomatis saat 401
+// ---------------------------------------------------------------------------------------------
+
+/** Token akses PayPal untuk isolate ini (bukan per pengunjung; milik merchant). */
+let paypalToken = { value: "", expiresAt: 0, mode: "" };
+
+function paypalMode(env) {
+  return String(env.PAYPAL_MODE || "sandbox").toLowerCase() === "live" ? "live" : "sandbox";
+}
+
+function paypalBase(env) {
+  return paypalMode(env) === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
+}
+
+function paypalConfigured(env) {
+  return !!(env.PAYPAL_CLIENT_ID && env.PAYPAL_SECRET);
+}
+
+/** Error bernomor HTTP supaya pemanggil bisa membalas kode yang tepat. */
+function paypalError(message, status, extra) {
+  const e = new Error(message);
+  e.status = status;
+  if (extra) Object.assign(e, extra);
+  return e;
+}
+
+/**
+ * POST /v1/oauth2/token — Basic auth client_id:secret, grant_type=client_credentials.
+ * error/error_description dari PayPal ikut dilaporkan supaya 401 bisa didiagnosa
+ * (kredensial salah vs kredensial sandbox dipakai di live vs app belum aktif).
+ */
+async function paypalFetchToken(env) {
+  if (!paypalConfigured(env)) {
+    throw paypalError("PAYPAL_CLIENT_ID / PAYPAL_SECRET belum diisi di Worker (wrangler secret put).", 503, {
+      name: "WORKER_UNCONFIGURED",
+    });
+  }
+  let res;
+  try {
+    res = await fetch(paypalBase(env) + "/v1/oauth2/token", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+        Authorization: "Basic " + btoa(env.PAYPAL_CLIENT_ID + ":" + env.PAYPAL_SECRET),
+      },
+      body: "grant_type=client_credentials",
+    });
+  } catch (err) {
+    throw paypalError("Tidak bisa menghubungi " + paypalBase(env) + " (" + (err && err.message ? err.message : "network") + ").", 502, {
+      name: "NETWORK",
+    });
+  }
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (_) { data = null; }
+  if (!res.ok || !data || !data.access_token) {
+    const rawName = String((data && (data.error || data.name)) || "");
+    const name = rawName.toUpperCase();
+    const description = String((data && (data.error_description || data.message)) || "");
+    throw paypalError(
+      "OAuth2 PayPal ditolak (HTTP " + res.status + (rawName ? " " + rawName : "") + ")" + (description ? ": " + description.slice(0, 220) : "") +
+      (res.status === 401 ? ". Pastikan PAYPAL_MODE=" + paypalMode(env) + " memakai kredensial app " + paypalMode(env) + " (kredensial sandbox tidak berlaku di live)." : "."),
+      res.status || 502,
+      { name: name || "OAUTH_REJECTED", detail: description.slice(0, 220), debugId: (data && data.debug_id) || "" },
+    );
+  }
+  paypalToken = {
+    value: String(data.access_token),
+    expiresAt: Date.now() + (Math.max(60, Number(data.expires_in || 3600)) - 60) * 1000,
+    mode: paypalMode(env),
+  };
+  return paypalToken.value;
+}
+
+async function paypalTokenValue(env, force) {
+  if (!paypalConfigured(env)) {
+    throw paypalError("PAYPAL_CLIENT_ID / PAYPAL_SECRET belum diisi di Worker (wrangler secret put).", 503, {
+      name: "WORKER_UNCONFIGURED",
+    });
+  }
+  const mode = paypalMode(env);
+  if (!force && paypalToken.value && paypalToken.mode === mode && paypalToken.expiresAt > Date.now() + 30000) {
+    return paypalToken.value;
+  }
+  return paypalFetchToken(env);
+}
+
+/**
+ * Panggil REST API PayPal. Operasi tulis memakai Prefer: return=representation
+ * dan PayPal-Request-Id (idempotensi). Respon 401 memicu satu kali refresh token
+ * dengan request id baru, lalu permintaan diulang.
+ */
+async function paypalApi(env, path, options) {
+  const opts = options || {};
+  const method = String(opts.method || "GET").toUpperCase();
+  const force = !!opts.force;
+  const headers = { "Content-Type": "application/json", Accept: "application/json" };
+  if (method !== "GET") {
+    headers["Prefer"] = "return=representation";
+    headers["PayPal-Request-Id"] = String(opts.requestId || crypto.randomUUID());
+  }
+  headers.Authorization = "Bearer " + (await paypalTokenValue(env, force));
+  const body = method === "GET" ? undefined : opts.body === undefined || opts.body === null ? "{}" : JSON.stringify(opts.body);
+  let res;
+  try {
+    res = await fetch(paypalBase(env) + path, { method, headers, body });
+  } catch (err) {
+    throw paypalError("Tidak bisa menghubungi PayPal (" + (err && err.message ? err.message : "network") + ").", 502, { name: "NETWORK" });
+  }
+  if (res.status === 401 && !force) {
+    return paypalApi(env, path, { method, body: opts.body, requestId: crypto.randomUUID(), force: true });
+  }
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (_) { data = text ? { raw: text.slice(0, 400) } : null; }
+  return { http: res.status, data: data && typeof data === "object" ? data : {} };
+}
+
+/** Balasan seragam untuk PHP: {success,data} atau {success:false,message,http,name,debug_id}. */
+function paypalOut(result) {
+  const http = Number(result.http || 0);
+  if (http >= 200 && http < 300) return jsonOut({ success: true, http, data: result.data || {} });
+  const data = result.data || {};
+  return jsonOut(
+    {
+      success: false,
+      http,
+      name: String(data.name || data.error || "").toUpperCase(),
+      message: String(data.message || data.error_description || data.error || "PayPal menolak permintaan."),
+      debug_id: String(data.debug_id || ""),
+      details: Array.isArray(data.details) ? data.details.slice(0, 5) : [],
+    },
+    http >= 400 && http < 600 ? http : 502,
+  );
+}
+
+/** Kunci gateway wajib cocok; tanpa itu endpoint internal tidak bisa dipakai. */
+function paypalAuthorized(request, env) {
+  const key = (request.headers.get(PAYPAL_KEY_HEADER) || "").trim();
+  return !!env.PAYPAL_GATEWAY_KEY && key === String(env.PAYPAL_GATEWAY_KEY);
+}
+
+async function readPaypalPayload(request) {
+  try {
+    const parsed = await request.json();
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+/**
+ * Endpoint internal untuk PHP:
+ *   POST /api/paypal/ping            → status konfigurasi Worker
+ *   POST /api/paypal/create          → {order}         POST /v2/checkout/orders
+ *   POST /api/paypal/order           → {order_id}      GET  /v2/checkout/orders/{id}
+ *   POST /api/paypal/capture         → {order_id}      POST /v2/checkout/orders/{id}/capture
+ *   POST /api/paypal/capture-status  → {capture_id}    GET  /v2/payments/captures/{id}
+ *   POST /api/paypal/verify-webhook  → {transmisi..., webhook_id, webhook_event}
+ */
+async function handlePaypalGateway(request, env, url) {
+  const op = url.pathname.slice(PAYPAL_GATEWAY_PATH.length).replace(/^\//, "");
+  if (op === "ping") {
+    return jsonOut({
+      success: true,
+      worker: true,
+      configured: paypalConfigured(env),
+      key_set: !!env.PAYPAL_GATEWAY_KEY,
+      mode: paypalMode(env),
+      base_url: paypalBase(env),
+      token_cached: !!paypalToken.value && paypalToken.mode === paypalMode(env) && paypalToken.expiresAt > Date.now(),
+    });
+  }
+  if (request.method.toUpperCase() !== "POST") return jsonOut({ success: false, message: "Gunakan POST." }, 405);
+  if (!paypalAuthorized(request, env)) {
+    return jsonOut({ success: false, message: "Kunci gateway PayPal tidak valid (X-Paypal-Gateway-Key / PAYPAL_GATEWAY_KEY)." }, 403);
+  }
+  const payload = await readPaypalPayload(request);
+  try {
+    if (op === "create") return paypalOut(await paypalApi(env, "/v2/checkout/orders", { method: "POST", body: payload.order || {} }));
+    if (op === "order") {
+      if (!payload.order_id) return jsonOut({ success: false, message: "order_id wajib diisi." }, 400);
+      return paypalOut(await paypalApi(env, "/v2/checkout/orders/" + encodeURIComponent(payload.order_id)));
+    }
+    if (op === "capture") {
+      if (!payload.order_id) return jsonOut({ success: false, message: "order_id wajib diisi." }, 400);
+      return paypalOut(await paypalApi(env, "/v2/checkout/orders/" + encodeURIComponent(payload.order_id) + "/capture", { method: "POST", body: {} }));
+    }
+    if (op === "capture-status") {
+      if (!payload.capture_id) return jsonOut({ success: false, message: "capture_id wajib diisi." }, 400);
+      return paypalOut(await paypalApi(env, "/v2/payments/captures/" + encodeURIComponent(payload.capture_id)));
+    }
+    if (op === "verify-webhook") {
+      return paypalOut(await paypalApi(env, "/v1/notifications/verify-webhook-signature", { method: "POST", body: payload }));
+    }
+    return jsonOut({ success: false, message: "Operasi PayPal tidak dikenal: " + (op || "-") }, 404);
+  } catch (e) {
+    const status = Number(e.status || 502);
+    return jsonOut(
+      { success: false, http: status, name: String(e.name || ""), message: e.message, debug_id: String(e.debugId || ""), detail: String(e.detail || "") },
+      status >= 400 && status < 600 ? status : 502,
+    );
+  }
+}
+
+/**
+ * Webhook PayPal diterima di Worker lalu diteruskan ke PHP (signature tetap
+ * diverifikasi PHP lewat op verify-webhook). Balasan 200 hanya bila PHP berhasil
+ * menyimpan; selain itu 5xx supaya PayPal mengulang pengiriman.
+ */
+async function handlePaypalWebhook(request, env, ctx) {
+  const url = new URL(request.url);
+  if (url.searchParams.get("probe") === "1") {
+    return jsonOut({
+      success: true,
+      endpoint: "webhook PayPal",
+      url: url.origin + PAYPAL_WEBHOOK_PATH,
+      metode: "POST",
+      header_diteruskan: PAYPAL_WEBHOOK_HEADERS,
+      diteruskan_ke: ORIGIN + PAYPAL_WEBHOOK_PHP,
+      catatan: "URL ini yang didaftarkan di dashboard PayPal; verifikasi signature tetap di PHP.",
+    });
+  }
+  if (request.method.toUpperCase() !== "POST") return jsonOut({ success: false, message: "Gunakan POST." }, 405);
+
+  let buf;
+  try { buf = await request.arrayBuffer(); } catch (_) { buf = new TextEncoder().encode("{}").buffer; }
+
+  if (Date.now() < blockedUntil) {
+    return jsonOut({ success: false, message: "Server asal sedang membatasi request; coba kirim ulang webhook." }, 503, { "Retry-After": "120" });
+  }
+
+  const headers = { "Content-Type": "application/json", Accept: "application/json" };
+  for (const name of PAYPAL_WEBHOOK_HEADERS) {
+    const value = request.headers.get(name);
+    if (value) headers[name] = value;
+  }
+  const target = ORIGIN + PAYPAL_WEBHOOK_PHP;
+  const fwd = new Request(target, { method: "POST", headers });
+
+  let php = null;
+  let phpStatus = 502;
+  try {
+    const result = await callOrigin(fwd, target, buf, ctx);
+    if (result.error) {
+      php = { ok: false, detail: result.error };
+    } else {
+      const text = await result.res.text();
+      let parsed = null;
+      try { parsed = JSON.parse(text); } catch (_) { parsed = null; }
+      php = { ...(parsed && typeof parsed === "object" ? parsed : { ok: false, raw: text.slice(0, 300) }), http: result.res.status };
+      phpStatus = result.res.status >= 200 && result.res.status < 300 && php.ok !== false ? 200 : 500;
+    }
+  } catch (e) {
+    php = { ok: false, detail: e instanceof Error ? e.message.slice(0, 120) : "forward failed" };
+  }
+  return jsonOut({ success: phpStatus === 200, diterima: true, php }, phpStatus);
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/api/__health") return health(ctx);
     if (url.pathname === WEBHOOK_PATH) return handleWebhook(request, ctx);
+    if (url.pathname === PAYPAL_WEBHOOK_PATH) return handlePaypalWebhook(request, env, ctx);
+    if (url.pathname === PAYPAL_GATEWAY_PATH || url.pathname.startsWith(PAYPAL_GATEWAY_PATH + "/")) {
+      return handlePaypalGateway(request, env, url);
+    }
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return proxyApi(request, ctx);
     // Selain /api: layani file statis hasil build (UI tidak disentuh).
     return env.ASSETS.fetch(request);

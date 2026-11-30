@@ -48,7 +48,9 @@ try {
     pp_release_stale($conn, $uid); // slot CREATING tanpa order tidak boleh mengunci akun
     if ($action === 'create') {
         if (!function_exists('curl_init')) throw new Exception('Ekstensi cURL server diperlukan.');
-        if (!pp_configured($cfg)) throw new Exception('Deposit PayPal belum diaktifkan di server. Hubungi admin.');
+        if (!pp_configured($cfg)) throw new Exception(pp_use_worker($cfg)
+            ? 'Deposit PayPal belum aktif: secret Worker (PAYPAL_CLIENT_ID / PAYPAL_SECRET) belum diisi.'
+            : 'Deposit PayPal belum diaktifkan di server. Isi paypal_config.php atau worker_key.');
         $nominal = filter_var($in['amount'] ?? null, FILTER_VALIDATE_INT);
         if (!$nominal || $nominal < (int)$cfg['min_amount'] || $nominal > (int)$cfg['max_amount']) {
             throw new Exception('Nominal PayPal minimum ' . number_format((int)$cfg['min_amount'], 0, ',', '.') . ' dan maksimum ' . number_format((int)$cfg['max_amount'], 0, ',', '.') . '.');
@@ -78,7 +80,7 @@ try {
             throw $e;
         }
         try {
-            $order = pp_ensure_link($conn, pp_api($conn, '/v2/checkout/orders', 'POST', pp_order_body($ref, $nominal, $amount, $cfg)));
+            $order = pp_ensure_link($conn, pp_op($conn, 'create_order', pp_order_body($ref, $nominal, $amount, $cfg)));
         } catch (PpRejected $e) {
             // Penolakan tegas: slot boleh dilepas karena order tidak pernah dibuat.
             cp_q($conn, "UPDATE deposit_invoices SET status='FAILED',active_user_id=NULL WHERE merchant_ref=? AND status='CREATING' AND reference IS NULL", 's', $ref)->close();
