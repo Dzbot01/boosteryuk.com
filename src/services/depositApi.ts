@@ -1,5 +1,6 @@
 import { MAIN_API } from '../lib/apiBase';
 import type { TripayTransaction } from './tripay';
+import type { PaypalSnapshot } from './paypalApi';
 export interface DepositInvoice {
   merchant_ref: string;
   reference: string | null;
@@ -13,6 +14,8 @@ export interface DepositInvoice {
   cancelled_at: string | null;
   paid_at: string | null;
   transaction: TripayTransaction | null;
+  /** Snapshot Orders v2 — hanya terisi untuk baris dengan method PAYPAL. */
+  paypal?: PaypalSnapshot | null;
 }
 interface Response {
   ok: boolean;

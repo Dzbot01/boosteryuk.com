@@ -52,6 +52,8 @@ function di_view($r) {
         'bonus'=>$r['bonus']===null?null:(int)$r['bonus'],'credit'=>$r['nominal']===null?(float)$r['legacy_credit']:(int)$r['nominal']+(int)$r['bonus'],'method'=>$r['method'],
         'status'=>$status,'created_time'=>(int)$r['created_epoch'],'cancel_after'=>$r['nominal']===null?0:(int)$r['created_epoch']+600,
         'cancelled_at'=>$r['cancelled_at'],'paid_at'=>$r['paid_at'],
+        // Snapshot Orders v2 untuk baris method=PAYPAL (null pada invoice Tripay).
+        'paypal'=>is_array($data['paypal']??null)?$data['paypal']:null,
         'transaction'=>$data ? array_merge($data,['merchant_ref'=>$r['merchant_ref'],'status'=>$status,
             'deposit_amount'=>(int)$r['nominal'],'saldo_masuk'=>(int)$r['nominal']+(int)$r['bonus'],
             'total_due'=>(int)$data['amount'],'created_time'=>(int)$r['created_epoch']]) : null];
