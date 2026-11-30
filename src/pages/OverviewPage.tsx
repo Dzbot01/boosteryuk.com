@@ -106,6 +106,10 @@ export default function OverviewPage() {
   const { settings } = useSiteSettings();
 
   const [services, setServices] = useState<ServiceItem[]>([]);
+  /** Pesan gagal dari API katalog Server 1 — ditampilkan, jangan diam-diam kosong. */
+  const [servicesError, setServicesError] = useState('');
+  /** Penaik untuk tombol "Muat ulang" daftar layanan. */
+  const [servicesTick, setServicesTick] = useState(0);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(true);
   const [showAllNews, setShowAllNews] = useState(false);
@@ -114,15 +118,22 @@ export default function OverviewPage() {
   // fetchServices() sudah menerapkan filter emoji reaction WhatsApp (😢🤬😥😭😡).
   useEffect(() => {
     let alive = true;
+    setLoading(true);
     fetchServices().then((r) => {
       if (!alive) return;
-      if (r.ok) setServices(r.services);
+      if (r.ok) {
+        setServices(r.services);
+        setServicesError('');
+      } else {
+        setServices([]);
+        setServicesError(r.message || 'Gagal memuat layanan Server 1.');
+      }
       setLoading(false);
     });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [servicesTick]);
 
   // Statistik kartu dari database, per user (token login).
   useEffect(() => {
@@ -287,7 +298,27 @@ export default function OverviewPage() {
                 ))}
 
               {!loading && rekomendasi.length === 0 && (
-                <li className="px-4 py-8 text-center text-[13px] text-slate-400">Layanan belum tersedia.</li>
+                <li className="px-4 py-8 text-center text-[13px] text-slate-400">
+                  {servicesError ? (
+                    <span className="block space-y-2.5">
+                      {/* Sebab kegagalan ditampilkan apa adanya (mis. services.php belum
+                          terupload, provider gangguan, atau server ditutup admin). */}
+                      <span data-layanan-gagal="true" className="block px-2 text-[12.5px] font-semibold leading-relaxed text-rose-500 dark:text-rose-400">
+                        {servicesError}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setServicesTick((v) => v + 1)}
+                        data-muat-ulang-layanan="true"
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-[12px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        Muat ulang
+                      </button>
+                    </span>
+                  ) : (
+                    'Layanan belum tersedia.'
+                  )}
+                </li>
               )}
 
               {!loading &&
