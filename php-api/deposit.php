@@ -33,6 +33,8 @@ try {
     $method=strtoupper(trim((string)($in['method']??'')));
     if($method==='QRIS2')$method='QRIS'; // Same alias as the existing Worker.
     if(!$nominal||$nominal<1000||$nominal>10000000||!preg_match('/^[A-Z0-9_]{2,60}$/D',$method))throw new Exception('Nominal atau metode tidak valid.');
+    // PayPal diproses php-api/paypal.php (Orders v2), bukan gateway Tripay.
+    if($method==='PAYPAL')throw new Exception('Metode PayPal diproses endpoint terpisah. Muat ulang halaman deposit lalu konfirmasi lagi.');
     // Reserve BEFORE making any gateway call. The unique active_user_id also covers parallel tabs.
     $conn->begin_transaction();
     try {
@@ -60,7 +62,9 @@ try {
  if($action==='detail')di_out(['ok'=>true,'invoice'=>di_view($r),'server_time'=>time()]);
  if($action==='cancel' && time()<(int)$r['created_epoch']+600)throw new Exception('Deposit baru dapat dibatalkan setelah 10 menit.');
  // Fail closed: never cancel if live payment status cannot be verified.
- $r=di_sync($conn,$r);
+ // Baris method=PAYPAL dibaca dari PayPal (Orders v2), bukan dari Worker Tripay.
+ if(strtoupper((string)$r['method'])==='PAYPAL'){require_once __DIR__.'/paypal_lib.php';$r=pp_sync($conn,$r);}
+ else $r=di_sync($conn,$r);
  if($action==='cancel' && in_array($r['status'],['UNPAID','PENDING'],true)) {
     $conn->begin_transaction();
     try {

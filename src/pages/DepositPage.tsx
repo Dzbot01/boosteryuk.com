@@ -1,93 +1,224 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  Bitcoin,
   ChevronRight,
+  CreditCard,
+  Landmark,
   LoaderCircle,
+  MoreHorizontal,
+  QrCode,
   Search,
   Sparkles,
   TriangleAlert,
   Wallet,
 } from 'lucide-react';
 import Reveal from '../components/Reveal';
-import { QRIS_IMAGE, WHATSAPP_ADMIN, formatRupiah } from '../constants';
+import IkonPaypal, { PaypalBadge } from '../components/IkonPaypal';
+import { QRIS_IMAGE, QUICK_AMOUNTS, WHATSAPP_ADMIN, formatRupiah } from '../constants';
+import { useAuth } from '../context/AuthContext';
+import {
+  KATEGORI_LAINNYA,
+  daftarKanal,
+  deskripsiKanal,
+  findKanal,
+  kelompokKategori,
+  kategoriKanal,
+  type IdKategoriDeposit,
+  type KanalDeposit,
+} from '../data/depositKategori';
 import { useTripayChannels } from '../hooks/useTripayChannels';
-import type { PaymentChannel } from '../services/tripay';
+import { DepositError, depositCall, depositLabel, depositPending, type DepositInvoice } from '../services/depositApi';
+import { paypalCall } from '../services/paypalApi';
 
-/** Ikon channel dengan fallback kalau gambar dari Tripay gagal dimuat. */
-function ChannelIcon({ src, code }: { src?: string | null; code: string }) {
-  const [failed, setFailed] = useState(false);
+/* ============================================================
+   HALAMAN DEPOSIT — pilih kategori, pilih channel, isi nominal
+   ------------------------------------------------------------
+   • Menu kategori di atas modal card: Bank Indonesia, QR,
+     E-Wallet, Kartu, Crypto (+ Lainnya bila ada channel ritel).
+   • Daftar channel hanya menampilkan ikon dan namanya.
+   • Klik channel → kartu berisi deskripsi, input nominal, dan
+     tombol Konfirmasi. Pembuatan invoice terjadi DI SINI.
+   • Setelah konfirmasi user diarahkan ke /deposit/<channel> yang
+     hanya menampilkan link pembayaran / respon payment gateway.
+   • PayPal (menu E-Wallet) diproses php-api/paypal.php.
+   ============================================================ */
 
+/** Ikon per menu kategori. */
+const IKON_KATEGORI: Record<IdKategoriDeposit, typeof Wallet> = {
+  bank: Landmark,
+  qr: QrCode,
+  ewallet: Wallet,
+  kartu: CreditCard,
+  crypto: Bitcoin,
+  lainnya: MoreHorizontal,
+};
+
+/** Ikon channel: PayPal memakai ikon merek, sisanya logo dari gateway. */
+function KanalIkon({ kanal, ukuran = 'h-11 w-11' }: { kanal: KanalDeposit; ukuran?: string }) {
+  const [gagal, setGagal] = useState(false);
+
+  if (kanal.ikonLokal === 'paypal') {
+    return (
+      <span className={`${ukuran} shrink-0 overflow-hidden rounded-xl p-1 ring-1 ring-slate-100 dark:ring-slate-800`}>
+        <PaypalBadge />
+      </span>
+    );
+  }
   return (
-    <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5 ring-1 ring-slate-100 dark:bg-slate-900 dark:ring-slate-800">
-      {src && !failed ? (
-        <img src={src} alt={code} loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-contain" />
+    <span className={`flex ${ukuran} shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5 ring-1 ring-slate-100 dark:bg-slate-900 dark:ring-slate-800`}>
+      {kanal.icon_url && !gagal ? (
+        <img src={kanal.icon_url} alt={kanal.name} loading="lazy" onError={() => setGagal(true)} className="h-full w-full object-contain" />
       ) : (
-        <span className="text-[10px] font-black leading-tight text-slate-400 dark:text-slate-400">{code.slice(0, 4)}</span>
+        <span className="text-[10px] font-black leading-tight text-slate-400 dark:text-slate-400">{kanal.code.slice(0, 4)}</span>
       )}
     </span>
   );
 }
 
-/** Ringkasan biaya channel untuk ditampilkan di kartu. */
-function feeLabel(channel: PaymentChannel): string {
-  const flat = channel.total_fee?.flat ?? 0;
-  const percent = channel.total_fee?.percent ?? 0;
-  if (flat && percent) return `${formatRupiah(flat)} + ${percent}%`;
-  if (flat) return formatRupiah(flat);
-  if (percent) return `${percent}%`;
-  return 'Gratis';
-}
-
-/* ============================================================
-   HALAMAN DEPOSIT — daftar channel pembayaran Tripay
-   ------------------------------------------------------------
-   • GET /merchant/payment-channel → channel aktif, dikelompokkan
-     berdasarkan field `group` (Virtual Account, E-Wallet, dst).
-   • Ada pencarian + tombol refresh.
-   • Bila API gagal (CORS/API Key), dipakai FALLBACK_CHANNELS.
-   • Kartu "Bayar Manual" terpisah → /deposit/manual (WhatsApp).
-   ============================================================ */
 export default function DepositPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { channels, fallback, loading, error } = useTripayChannels();
   const [query, setQuery] = useState('');
+  const [kategori, setKategori] = useState<IdKategoriDeposit>('bank');
+  const [kodeTerpilih, setKodeTerpilih] = useState('');
+  const [amountText, setAmountText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [errorBuat, setErrorBuat] = useState('');
+  const [aktif, setAktif] = useState<DepositInvoice | null>(null);
+  const [memuatAktif, setMemuatAktif] = useState(true);
 
-  /* Kelompokkan channel berdasarkan `group` sesuai urutan respon API */
-  const groups = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const filtered = q
-      ? channels.filter(
-          (channel) =>
-            channel.name.toLowerCase().includes(q) ||
-            channel.code.toLowerCase().includes(q) ||
-            channel.group.toLowerCase().includes(q),
-        )
-      : channels;
+  /* Semua channel gateway + PayPal sebagai satu daftar KanalDeposit. */
+  const kanals = useMemo(() => daftarKanal(channels), [channels]);
+  const kelompok = useMemo(() => kelompokKategori(kanals), [kanals]);
+  const menu = useMemo(
+    () => kelompok.filter((item) => item.kategori.id !== 'lainnya' || item.kanals.length > 0),
+    [kelompok],
+  );
 
-    const map = new Map<string, PaymentChannel[]>();
-    filtered.forEach((channel) => {
-      const list = map.get(channel.group) ?? [];
-      list.push(channel);
-      map.set(channel.group, list);
-    });
-    return Array.from(map.entries());
-  }, [channels, query]);
+  /* Pulihkan deposit aktif supaya user tidak membuat invoice kedua. */
+  useEffect(() => {
+    let hidup = true;
+    setMemuatAktif(true);
+    depositCall('active')
+      .then((data) => {
+        if (hidup) setAktif(data.invoice ?? null);
+      })
+      .catch(() => {
+        if (hidup) setAktif(null);
+      })
+      .finally(() => {
+        if (hidup) setMemuatAktif(false);
+      });
+    return () => {
+      hidup = false;
+    };
+  }, [user?.id]);
+
+  const pencarian = query.trim().toLowerCase();
+  const cocokkan = useCallback(
+    (kanal: KanalDeposit) =>
+      !pencarian ||
+      kanal.name.toLowerCase().includes(pencarian) ||
+      kanal.code.toLowerCase().includes(pencarian) ||
+      kanal.group.toLowerCase().includes(pencarian),
+    [pencarian],
+  );
+
+  const isiKategori = useMemo(() => {
+    const grup = kelompok.find((item) => item.kategori.id === kategori);
+    return (grup?.kanals ?? []).filter(cocokkan);
+  }, [kelompok, kategori, cocokkan]);
+
+  const kategoriAktif = useMemo(
+    () => kelompok.find((item) => item.kategori.id === kategori)?.kategori ?? KATEGORI_LAINNYA,
+    [kelompok, kategori],
+  );
+
+  /* Jumlah kecocokan di menu lain — dipakai sebagai petunjuk pencarian. */
+  const cocokLain = useMemo(() => {
+    if (!pencarian) return 0;
+    return kanals.filter((kanal) => cocokkan(kanal) && kategoriKanal(kanal) !== kategori).length;
+  }, [pencarian, kanals, cocokkan, kategori]);
+
+  const terpilih = useMemo(() => findKanal(kanals, kodeTerpilih), [kanals, kodeTerpilih]);
+  const min = terpilih?.minimum_amount ?? 1000;
+  const maks = terpilih?.maximum_amount ?? 10000000;
+  const amount = Number(amountText) || 0;
+  const bonus = Math.floor((amount * 3) / 100);
+  const valid = !!terpilih && Number.isInteger(amount) && amount >= min && amount <= maks;
+  const adaAktif = depositPending(aktif);
+
+  /* Nominal cepat: hanya yang berada di dalam batas channel terpilih. */
+  const nominalCepat = useMemo(() => {
+    if (!terpilih) return [];
+    const dasar = QUICK_AMOUNTS.filter((nilai) => nilai >= min && nilai <= maks);
+    if (dasar.length >= 2) return dasar;
+    const ganti = [min, Math.min(maks, min * 2), Math.min(maks, min * 5)];
+    return ganti.filter((nilai, index, list) => list.indexOf(nilai) === index);
+  }, [terpilih, min, maks]);
+
+  const pilih = (kanal: KanalDeposit) => {
+    setKodeTerpilih(kanal.code);
+    setAmountText('');
+    setErrorBuat('');
+  };
+
+  /** Kirim create ke gateway yang sesuai lalu pindah ke halaman slug. */
+  const konfirmasi = async () => {
+    if (!terpilih || !valid || busy || adaAktif) return;
+    setBusy(true);
+    setErrorBuat('');
+    try {
+      const data =
+        terpilih.provider === 'paypal'
+          ? await paypalCall('create', { amount })
+          : await depositCall('create', { amount, method: terpilih.code });
+      const invoice = data.invoice;
+      if (!invoice) throw new Error('Server tidak mengembalikan invoice. Coba lagi atau hubungi admin.');
+      const kunci = terpilih.provider === 'paypal' ? 'order' : 'invoice';
+      navigate(`/deposit/${encodeURIComponent(terpilih.code)}?${kunci}=${encodeURIComponent(invoice.merchant_ref)}`);
+    } catch (e) {
+      if (e instanceof DepositError && e.invoice) {
+        // Server menolak karena masih ada deposit aktif: tampilkan invoice itu.
+        setAktif(e.invoice);
+      } else {
+        try {
+          const pulih = await depositCall('active');
+          setAktif(pulih.invoice ?? null);
+        } catch {
+          /* biarkan pesan error asli yang tampil */
+        }
+      }
+      setErrorBuat(e instanceof Error ? e.message : 'Gagal membuat invoice. Coba lagi.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const lanjutkanAktif = () => {
+    if (!aktif) return;
+    const kunci = aktif.method.toUpperCase() === 'PAYPAL' ? 'order' : 'invoice';
+    navigate(`/deposit/${encodeURIComponent(aktif.method)}?${kunci}=${encodeURIComponent(aktif.merchant_ref)}`);
+  };
 
   return (
     <div className="page-align-left mx-auto max-w-2xl px-4 pb-32 pt-8 sm:px-6 lg:max-w-5xl">
-
       {/* Judul */}
       <Reveal delay={30}>
         <h1 className="text-[28px] font-extrabold tracking-tight text-slate-900 sm:text-[32px] dark:text-white">Deposit</h1>
         <p className="mt-1.5 text-[13.5px] text-slate-500 dark:text-slate-400">
           Pilih metode pembayaran untuk melakukan deposit saldo.
         </p>
-        <Link to="/riwayat-deposit" className="mt-3 inline-flex rounded-xl border border-cyan-300 px-4 py-2 text-sm font-bold text-cyan-600">Riwayat Deposit &amp; invoice aktif</Link>
+        <Link to="/riwayat-deposit" className="mt-3 inline-flex rounded-xl border border-cyan-300 px-4 py-2 text-sm font-bold text-cyan-600">
+          Riwayat Deposit &amp; invoice aktif
+        </Link>
       </Reveal>
 
       <Reveal delay={60}>
         <div className="mt-6 flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-2 rounded-full border border-cyan-200 bg-cyan-50 px-3.5 py-1.5 text-[11.5px] font-bold text-cyan-700 dark:bg-cyan-950/40 dark:border-cyan-800/60">
+          <div className="inline-flex items-center gap-2 rounded-full border border-cyan-200 bg-cyan-50 px-3.5 py-1.5 text-[11.5px] font-bold text-cyan-700 dark:border-cyan-800/60 dark:bg-cyan-950/40">
             <Sparkles className="h-3.5 w-3.5" strokeWidth={2.4} />
             Bonus deposit aktif — 3% untuk semua channel
           </div>
@@ -96,69 +227,32 @@ export default function DepositPage() {
               <TriangleAlert className="h-3 w-3" strokeWidth={2.6} />
               Daftar bawaan
             </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-[10.5px] font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/40">
-              Tersedia · {channels.length} channel
-            </span>
-          )}
+          ) : null}
         </div>
       </Reveal>
 
-      {/* ==========================================================
-          MODAL PENCARIAN CHANNEL — diletakkan di atas Bayar Manual
-         ========================================================== */}
-      <Reveal delay={75}>
-        <div className="mt-5">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-400" strokeWidth={2.4} />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Cari channel (QRIS, BNI, Alfamart…)"
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 text-[13px] font-medium text-slate-800 outline-none transition-colors focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10 dark:text-slate-100 dark:bg-slate-900 dark:border-slate-700"
-            />
-          </div>
-        </div>
-      </Reveal>
-
-      {/* ==========================================================
-          ALERT ERROR CHANNEL — merah.
-          Muncul ketika pengambilan daftar channel gagal / fallback.
-         ========================================================== */}
+      {/* Alert error channel */}
       {error ? (
         <Reveal delay={85}>
-          <div
-            role="alert"
-            className="mt-3 flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-3 dark:bg-rose-950/40"
-          >
+          <div role="alert" className="mt-3 flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-3 dark:bg-rose-950/40">
             <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white">
               <TriangleAlert className="h-3.5 w-3.5" strokeWidth={2.8} />
             </span>
             <p className="text-[12px] font-semibold leading-relaxed text-rose-700">
-              Fitur Deposit Lainnya seperti Qris 2 sedang ditutup sementara, Silakan gunakan Qris 1 untuk pembayaran
-              Alternatif.
+              Fitur Deposit Lainnya seperti Qris 2 sedang ditutup sementara, Silakan gunakan Qris 1 untuk pembayaran Alternatif.
             </p>
           </div>
         </Reveal>
       ) : null}
 
-      {/* ==========================================================
-          MODAL BAYAR MANUAL — redirect WhatsApp admin
-          Ikon memakai logo QRIS dari constants.ts
-         ========================================================== */}
+      {/* Bayar Manual — WhatsApp admin */}
       <Reveal delay={95}>
         <button
           onClick={() => navigate('/deposit/manual')}
           className="group mt-5 flex w-full items-center gap-4 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-white p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg sm:p-5 dark:border-emerald-800/60"
         >
-          {/* Ikon QRIS dari constants.ts */}
           <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white p-2 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
-            <img
-              src={QRIS_IMAGE}
-              alt="Bayar Manual QRIS"
-              loading="lazy"
-              className="h-full w-full object-contain"
-            />
+            <img src={QRIS_IMAGE} alt="Bayar Manual QRIS" loading="lazy" className="h-full w-full object-contain" />
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-2">
@@ -175,86 +269,246 @@ export default function DepositPage() {
         </button>
       </Reveal>
 
-      {/* Skeleton saat memuat */}
-      {loading ? (
-        <div className="mt-5 space-y-3">
-          {[0, 1, 2].map((index) => (
-            <div key={index} className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 dark:bg-slate-900 dark:border-slate-700">
-              <div className="h-12 w-12 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />
-              <div className="flex-1 space-y-2">
-                <div className="h-3 w-1/3 animate-pulse rounded bg-slate-100 dark:bg-slate-800" />
-                <div className="h-2.5 w-2/3 animate-pulse rounded bg-slate-100 dark:bg-slate-800" />
-              </div>
-            </div>
-          ))}
-          <p className="flex items-center justify-center gap-2 text-[11.5px] font-semibold text-slate-400 dark:text-slate-400">
-            <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-            Memuat channel pembayaran…
-          </p>
-        </div>
+      {/* Deposit aktif yang belum dibayar */}
+      {adaAktif && aktif ? (
+        <Reveal delay={100}>
+          <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-700/60 dark:bg-amber-950/40" data-deposit-aktif="true">
+            <p className="text-[12.5px] font-extrabold text-amber-800 dark:text-amber-200">
+              Masih ada deposit menunggu pembayaran · {depositLabel(aktif.status)}
+            </p>
+            <p className="mt-1 break-all font-mono text-[11.5px] text-amber-700 dark:text-amber-300">{aktif.merchant_ref}</p>
+            <p className="mt-1 text-[11.5px] text-amber-700/90 dark:text-amber-300/90">
+              {aktif.method} · {formatRupiah(aktif.nominal || 0)} + bonus {formatRupiah(aktif.bonus || 0)} = saldo {formatRupiah(aktif.credit)}.
+              Satu deposit aktif per akun — selesaikan atau batalkan dulu untuk membuat yang baru.
+            </p>
+            <button
+              onClick={lanjutkanAktif}
+              className="mt-3 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-[12.5px] font-bold text-white transition-colors hover:bg-amber-600"
+            >
+              Lanjutkan pembayaran
+              <ChevronRight className="h-4 w-4" strokeWidth={2.6} />
+            </button>
+          </div>
+        </Reveal>
       ) : null}
 
-      {/* ======================================================
-          MODAL DAFTAR CHANNEL — dikelompokkan per `group`
-         ====================================================== */}
-      {!loading && (
-        <div className="mt-5 space-y-6">
-          {groups.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center text-[12.5px] font-medium text-slate-500 dark:text-slate-400 dark:bg-slate-800/60 dark:border-slate-600">
-              Tidak ada channel yang cocok dengan “{query}”.
+      {/* ==========================================================
+          MODAL CARD — menu kategori · daftar channel · konfirmasi
+         ========================================================== */}
+      <Reveal delay={110}>
+        <section
+          className="mt-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_28px_70px_-46px_rgba(15,23,42,0.6)] dark:border-slate-700 dark:bg-slate-900"
+          data-modal-deposit="true"
+        >
+          <header className="border-b border-slate-100 px-4 py-4 sm:px-5 dark:border-slate-800">
+            <h2 className="text-[15px] font-extrabold tracking-tight text-slate-900 dark:text-white">Pilih metode pembayaran</h2>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500 dark:text-slate-400">
+              Tentukan kategori, pilih channel, lalu isi nominal. Halaman berikutnya hanya menampilkan link pembayaran dari gateway.
             </p>
-          ) : null}
-
-          {groups.map(([groupName, list], groupIndex) => (
-            <div key={groupName} className="space-y-3">
-              {/* Header grup */}
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-white">
-                  <Wallet className="h-3.5 w-3.5" strokeWidth={2.6} />
-                </span>
-                <h2 className="text-[13.5px] font-extrabold tracking-tight text-slate-900 dark:text-white">{groupName}</h2>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold text-slate-500 dark:text-slate-400 dark:bg-slate-800">
-                  {list.length}
-                </span>
-                <span className="h-px flex-1 bg-slate-200" />
-              </div>
-
-              {/* Kartu channel — grid card di desktop */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {list.map((channel, index) => (
-                <Reveal key={channel.code} delay={groupIndex * 40 + index * 30} className="h-full">
-                  <button
-                    onClick={() => navigate(`/deposit/${channel.code}`)}
-                    className="group flex h-full w-full items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-300 hover:shadow-lg dark:bg-slate-900 dark:border-slate-700"
-                  >
-                    <ChannelIcon src={channel.icon_url} code={channel.code} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-[14.5px] font-extrabold text-slate-900 dark:text-white">{channel.name}</p>
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-slate-500 dark:text-slate-400 dark:bg-slate-800">
-                          {channel.code}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11.5px] text-slate-500 dark:text-slate-400">
-                        Biaya {feeLabel(channel)}
-                        {channel.minimum_amount ? ` · Min ${formatRupiah(channel.minimum_amount)}` : ''}
-                      </p>
-                      {/* Batas nominal channel */}
-                      {channel.maximum_amount ? (
-                        <p className="mt-1 text-[10.5px] font-medium text-slate-400 dark:text-slate-400">
-                          Maks {formatRupiah(channel.maximum_amount)} · biaya dihitung otomatis
-                        </p>
-                      ) : null}
-                    </div>
-                    <ChevronRight className="h-5 w-5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 dark:text-slate-400" />
-                  </button>
-                </Reveal>
-              ))}
-              </div>
+            <div className="relative mt-3">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-400" strokeWidth={2.4} />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Cari channel (QRIS, BNI, PayPal…)"
+                aria-label="Cari channel pembayaran"
+                className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 text-[13px] font-medium text-slate-800 outline-none transition-colors focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              />
             </div>
-          ))}
-        </div>
-      )}
+          </header>
+
+          {/* Menu kategori */}
+          <div
+            role="tablist"
+            aria-label="Kategori metode pembayaran"
+            className="flex gap-2 overflow-x-auto border-b border-slate-100 px-3 py-3 sm:px-4 dark:border-slate-800"
+            data-menu-kategori="true"
+          >
+            {menu.map((item) => {
+              const Ikon = IKON_KATEGORI[item.kategori.id];
+              const dipilih = item.kategori.id === kategori;
+              return (
+                <button
+                  key={item.kategori.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={dipilih}
+                  data-kategori-deposit={item.kategori.id}
+                  onClick={() => setKategori(item.kategori.id)}
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-[12px] font-extrabold transition-all ${
+                    dipilih
+                      ? 'bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900'
+                      : 'border border-slate-200 bg-white text-slate-600 hover:border-cyan-300 hover:text-cyan-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                  }`}
+                >
+                  <Ikon className="h-4 w-4" strokeWidth={2.4} />
+                  {item.kategori.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Daftar channel: ikon + nama saja */}
+          <div className="px-4 py-4 sm:px-5" role="tabpanel" aria-label={`Channel ${kategoriAktif.label}`}>
+            <p className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400">{kategoriAktif.petunjuk}</p>
+
+            {loading || memuatAktif ? (
+              <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
+                {[0, 1, 2, 3, 4, 5].map((index) => (
+                  <div key={index} className="flex flex-col items-center gap-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+                    <div className="h-11 w-11 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />
+                    <div className="h-2.5 w-4/5 animate-pulse rounded bg-slate-100 dark:bg-slate-800" />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6" data-daftar-kanal={kategori}>
+                {isiKategori.map((kanal) => {
+                  const dipilih = kanal.code === kodeTerpilih;
+                  return (
+                    <button
+                      key={kanal.code}
+                      type="button"
+                      aria-pressed={dipilih}
+                      data-kanal-deposit={kanal.code}
+                      onClick={() => pilih(kanal)}
+                      className={`flex flex-col items-center gap-2 rounded-2xl border p-3 text-center transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+                        dipilih
+                          ? 'border-cyan-400 bg-cyan-50/70 ring-2 ring-cyan-500/20 dark:bg-cyan-950/30'
+                          : 'border-slate-200 bg-white hover:border-cyan-300 dark:border-slate-700 dark:bg-slate-900'
+                      }`}
+                    >
+                      <KanalIkon kanal={kanal} />
+                      <span className="line-clamp-2 text-[11px] font-bold leading-tight text-slate-800 dark:text-slate-100">{kanal.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {!loading && isiKategori.length === 0 ? (
+              <p className="mt-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center text-[12px] font-medium text-slate-500 dark:border-slate-600 dark:bg-slate-800/60 dark:text-slate-400">
+                {pencarian
+                  ? `Tidak ada channel “${query}” pada menu ${kategoriAktif.label}.`
+                  : `Belum ada channel aktif pada menu ${kategoriAktif.label}.`}
+              </p>
+            ) : null}
+
+            {cocokLain > 0 ? (
+              <p className="mt-2 text-[11px] font-semibold text-cyan-600 dark:text-cyan-400">
+                {cocokLain} channel lain cocok dengan pencarianmu di menu berbeda.
+              </p>
+            ) : null}
+          </div>
+
+          {/* Kartu channel terpilih: deskripsi + nominal + konfirmasi */}
+          {terpilih ? (
+            <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-4 sm:px-5 dark:border-slate-800 dark:bg-slate-800/40" data-kartu-konfirmasi={terpilih.code}>
+              <div className="flex items-start gap-3">
+                <KanalIkon kanal={terpilih} ukuran="h-12 w-12" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[14.5px] font-extrabold text-slate-900 dark:text-white">{terpilih.name}</p>
+                    {terpilih.provider === 'paypal' ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#003087] px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide text-white">
+                        <IkonPaypal className="h-2.5 w-2.5" />
+                        PayPal
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-slate-200/70 px-2 py-0.5 font-mono text-[9.5px] font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                        {terpilih.code}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">{deskripsiKanal(terpilih)}</p>
+                  <p className="mt-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    Min. {formatRupiah(min)} · Maks. {formatRupiah(maks)} · bonus 3% masuk sebagai saldo
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setKodeTerpilih('')}
+                  aria-label="Tutup kartu nominal"
+                  className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 transition-colors hover:text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400"
+                >
+                  <ChevronRight className="h-4 w-4 rotate-180" strokeWidth={2.6} />
+                </button>
+              </div>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)]">
+                <div>
+                  <label className="block text-[12px] font-bold text-slate-700 dark:text-slate-200" htmlFor="deposit-amount">
+                    Nominal deposit
+                  </label>
+                  <input
+                    id="deposit-amount"
+                    inputMode="numeric"
+                    value={amountText}
+                    onChange={(event) => setAmountText(event.target.value.replace(/\D/g, ''))}
+                    placeholder={String(min)}
+                    className="mt-1.5 h-12 w-full rounded-xl border border-slate-200 bg-white px-3.5 font-mono text-[17px] font-black tabular-nums text-slate-900 outline-none transition-colors focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  />
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {nominalCepat.map((nilai) => (
+                      <button
+                        key={nilai}
+                        type="button"
+                        onClick={() => setAmountText(String(nilai))}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[12px] font-bold text-slate-700 transition-colors hover:border-cyan-300 hover:text-cyan-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      >
+                        {formatRupiah(nilai)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 dark:border-slate-700 dark:bg-slate-900">
+                  <div className="flex items-center justify-between gap-3 py-1.5 text-[12px]">
+                    <span className="text-slate-500 dark:text-slate-400">Nominal</span>
+                    <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">{formatRupiah(amount)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 border-t border-slate-100 py-1.5 text-[12px] dark:border-slate-800">
+                    <span className="text-slate-500 dark:text-slate-400">Bonus 3%</span>
+                    <span className="font-mono font-bold tabular-nums text-emerald-600">+{formatRupiah(bonus)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 border-t border-slate-100 py-1.5 text-[12px] dark:border-slate-800">
+                    <span className="font-bold text-slate-700 dark:text-slate-200">Saldo masuk</span>
+                    <span className="font-mono font-black tabular-nums text-cyan-600">{formatRupiah(amount + bonus)}</span>
+                  </div>
+                </div>
+              </div>
+
+              {errorBuat ? (
+                <p role="alert" className="mt-3 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-[11.5px] font-semibold text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40">
+                  {errorBuat}
+                </p>
+              ) : null}
+
+              <button
+                type="button"
+                disabled={!valid || busy || adaAktif || memuatAktif}
+                onClick={() => void konfirmasi()}
+                className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-cyan-600 text-[13.5px] font-extrabold text-white shadow-lg shadow-cyan-600/20 transition-all hover:bg-cyan-500 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {busy ? <LoaderCircle className="h-4 w-4 animate-spin" strokeWidth={2.6} /> : null}
+                {busy ? 'Memproses…' : adaAktif ? 'Selesaikan deposit aktif dulu' : 'Konfirmasi deposit'}
+              </button>
+              <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500 dark:text-slate-400">
+                Tagihan final termasuk biaya gateway tampil pada halaman pembayaran. Invoice tersimpan di akun, termasuk setelah refresh.
+                {terpilih.provider === 'paypal' ? ' Nominal Rupiah dikonversi server ke mata uang PayPal.' : ''}
+              </p>
+            </div>
+          ) : null}
+        </section>
+      </Reveal>
+
+      {/* Skeleton saat memuat daftar channel */}
+      {loading ? (
+        <p className="mt-4 flex items-center justify-center gap-2 text-[11.5px] font-semibold text-slate-400 dark:text-slate-400">
+          <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+          Memuat channel pembayaran…
+        </p>
+      ) : null}
     </div>
   );
 }
