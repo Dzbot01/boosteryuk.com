@@ -8,7 +8,7 @@ import { formatRupiah } from '../constants';
 import { daftarKanal, findKanal, kategoriKanal } from '../data/depositKategori';
 import { useTripayChannels } from '../hooks/useTripayChannels';
 import { depositCall, depositLabel, depositPending, type DepositInvoice } from '../services/depositApi';
-import { paypalCall } from '../services/paypalApi';
+import { paypalCall, snapshotPaypal } from '../services/paypalApi';
 
 /**
  * =============================================================
@@ -47,6 +47,7 @@ export default function DepositMethodPage() {
   const pending = depositPending(invoice);
   const expiryChecked = useRef('');
   const autoSync = useRef('');
+  const enriched = useRef('');
 
   const apply = useCallback((data: { invoice?: DepositInvoice | null; server_time?: number }) => {
     setInvoice(data.invoice || null);
@@ -67,7 +68,15 @@ export default function DepositMethodPage() {
     setReady(false);
     setInvoice(null);
     setError('');
-    depositCall(selectedRef ? 'detail' : 'active', selectedRef ? { merchant_ref: selectedRef } : {})
+    // Invoice PayPal dibaca dari paypal.php supaya snapshot order (link bayar,
+    // kurs, status uppercase) pasti ikut terkirim; deposit.php jadi cadangan.
+    const slugPaypal = (method || '').toUpperCase() === 'PAYPAL';
+    const muat = selectedRef
+      ? panggil('detail', { merchant_ref: selectedRef }, slugPaypal).catch((e) =>
+          slugPaypal ? depositCall('detail', { merchant_ref: selectedRef }) : Promise.reject(e),
+        )
+      : depositCall('active');
+    muat
       .then((data) => {
         if (!alive) return;
         const found = apply(data);
@@ -87,7 +96,7 @@ export default function DepositMethodPage() {
     return () => {
       alive = false;
     };
-  }, [apply, navigate, method, selectedRef, user?.id]);
+  }, [apply, navigate, method, panggil, selectedRef, user?.id]);
 
   useEffect(() => {
     if (invoice && !selectedRef) setSearch({ invoice: invoice.merchant_ref }, { replace: true });
@@ -133,6 +142,19 @@ export default function DepositMethodPage() {
     const timer = window.setTimeout(() => void run('status'), 15000);
     return () => clearTimeout(timer);
   }, [pending, invoice, busy, run]);
+
+  /* Server lama bisa mengirim invoice tanpa kunci `paypal`: ambil dari paypal.php. */
+  useEffect(() => {
+    if (!invoice || invoice.method.toUpperCase() !== 'PAYPAL' || invoice.paypal || busy || enriched.current === invoice.merchant_ref) return;
+    enriched.current = invoice.merchant_ref;
+    paypalCall('detail', { merchant_ref: invoice.merchant_ref })
+      .then((data) => {
+        if (data.invoice?.paypal) setInvoice(data.invoice);
+      })
+      .catch(() => {
+        /* snapshot tetap dibangun dari transaction.pay_url oleh snapshotPaypal */
+      });
+  }, [invoice, busy]);
 
   /* Kembali dari PayPal (return_url ?pp=done) → sinkronkan capture sekali. */
   const kembaliDariGateway = search.get('pp') || '';
@@ -243,7 +265,7 @@ export default function DepositMethodPage() {
               bonus={invoice.bonus || 0}
               credit={invoice.credit}
               deadline={deadline}
-              paypal={invoice.paypal ?? null}
+              paypal={snapshotPaypal(invoice)}
               refreshing={busy}
               onRefresh={() => void run('status')}
               polling={pending}

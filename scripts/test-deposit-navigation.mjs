@@ -187,9 +187,10 @@ try {
   await setInput(document.querySelector('#deposit-amount'), '100000');
   await klik(buttons().find((b) => b.textContent.trim() === 'Konfirmasi deposit'));
   await settle();
-  assert.equal(paypalCalls.length, 1, 'satu panggilan create ke paypal.php');
+  assert.equal(paypalCalls.filter((b) => b.action === 'create').length, 1, 'satu panggilan create ke paypal.php');
   assert.equal(paypalCalls[0].action, 'create');
   assert.equal(paypalCalls[0].amount, 100000);
+  assert.ok(paypalCalls.some((b) => b.action === 'detail'), 'slug PayPal membaca invoice dari paypal.php, bukan deposit.php');
   assert.equal(createCalls.length, 0, 'PayPal tidak memakai endpoint Tripay');
   assert.equal(location, '/deposit/PAYPAL?order=BY-1-pp', 'konfirmasi PayPal mengarah ke slug /deposit/PAYPAL');
   assert.ok(document.querySelector('[data-invoice-paypal="true"]'), 'slug menampilkan respon gateway PayPal');

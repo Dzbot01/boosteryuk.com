@@ -125,6 +125,22 @@ assert.match(hook, /method='PAYPAL'/, 'hanya baris PayPal yang diproses');
 assert.match(hook, /pw_out\(\['ok' => false, 'message' => 'Webhook gagal diproses\.'\], 500\)/, 'kegagalan dibalas 500 agar PayPal mengulang');
 assert.match(hook, /supplementary_data'\]\['related_ids'\]\['order_id'/, 'order induk dicari dari supplementary_data.related_ids.order_id');
 
+/* ---------- 11b. Snapshot selalu terkirim ke klien (regresi link bayar kosong) ---------- */
+assert.match(lib, /function pp_view\(\$r\) \{/, 'pp_view tersedia');
+assert.match(lib, /\$view\['paypal'\] = \$snapshot;/, 'pp_view memasang snapshot sendiri, tidak bergantung versi di_view');
+assert.match(lib, /\$view\['approve_url'\] = \$snapshot\['approve_url'\]/, 'link bayar juga dikirim di level atas');
+assert.match(api, /'invoice' => pp_view\(\$r\)/, 'paypal.php mengirim pp_view');
+assert.ok(!/'invoice' => di_view\(\$r\)/.test(api), 'paypal.php tidak lagi bergantung pada di_view lama');
+assert.match(lib, /tidak mengirim link payer-action\/approve/, 'order tanpa link dicatat di log server');
+assert.match(lib, /function pp_ensure_link\(\$conn, \$order\)/, 'link bayar dibaca ulang bila respon create tidak mengirimnya');
+assert.match(lib, /pp_link\(\$order, 'payer-action'\) !== '' \|\| pp_link\(\$order, 'approve'\) !== ''/, 'baca ulang hanya bila link benar-benar kosong');
+assert.match(api, /pp_ensure_link\(\$conn, pp_api\(\$conn, '\/v2\/checkout\/orders', 'POST'/, 'create order langsung diamankan link-nya');
+assert.match(lib, /\$order = pp_ensure_link\(\$conn, \$order\);/, 'sinkronisasi status juga mengamankan link bayar');
+assert.match(lib, /function pp_release_stale\(\$conn, \$uid\)/, 'slot CREATING macet bisa dilepas');
+assert.match(lib, /method='PAYPAL' AND status='CREATING' AND reference IS NULL/, 'pelepasan hanya untuk baris PayPal tanpa order');
+assert.match(lib, /INTERVAL 900 SECOND/, 'pelepasan setelah 15 menit');
+assert.match(api, /pp_release_stale\(\$conn, \$uid\);/, 'endpoint melepas slot macet sebelum create');
+
 /* ---------- 12. Jalur deposit yang sudah ada tidak rusak ---------- */
 assert.match(deposit, /if\(\$method==='PAYPAL'\)throw new Exception\('Metode PayPal diproses endpoint terpisah/, 'deposit.php menolak method PAYPAL');
 assert.match(deposit, /require_once __DIR__\.'\/paypal_lib\.php';\$r=pp_sync\(\$conn,\$r\);/, 'baris PAYPAL disinkronkan lewat PayPal');
@@ -140,12 +156,12 @@ localStorage.setItem('token', 'token-user');
 const dir = mkdtempSync(path.join(tmpdir(), 'deposit-paypal-'));
 try {
   const { outputFiles } = await build({
-    stdin: { contents: `export {paypalCall,paypalLabel,paypalMenunggu} from './src/services/paypalApi';export {DepositError} from './src/services/depositApi';export {kategoriKanal,daftarKanal,deskripsiKanal,PAYPAL_CHANNEL,PAYPAL_MINIMUM} from './src/data/depositKategori';`, resolveDir: process.cwd() },
+    stdin: { contents: `export {paypalCall,paypalLabel,paypalMenunggu,snapshotPaypal,linkBayarPaypal} from './src/services/paypalApi';export {DepositError} from './src/services/depositApi';export {kategoriKanal,daftarKanal,deskripsiKanal,PAYPAL_CHANNEL,PAYPAL_MINIMUM} from './src/data/depositKategori';`, resolveDir: process.cwd() },
     bundle: true, platform: 'node', format: 'cjs', write: false, jsx: 'automatic', define: { 'process.env.NODE_ENV': '"development"' },
   });
   const file = path.join(dir, 'bundle.cjs');
   writeFileSync(file, outputFiles[0].text);
-  const { paypalCall, paypalLabel, paypalMenunggu, DepositError, kategoriKanal, daftarKanal, deskripsiKanal, PAYPAL_CHANNEL, PAYPAL_MINIMUM } = require(file);
+  const { paypalCall, paypalLabel, paypalMenunggu, snapshotPaypal, linkBayarPaypal, DepositError, kategoriKanal, daftarKanal, deskripsiKanal, PAYPAL_CHANNEL, PAYPAL_MINIMUM } = require(file);
 
   const fee = { flat: 0, percent: 0 };
   const paypal = daftarKanal([{ group: 'E-Wallet', code: 'DANA', name: 'DANA', type: 'direct', fee_merchant: fee, fee_customer: fee, total_fee: fee, active: true }]).find((k) => k.code === 'PAYPAL');
@@ -183,6 +199,20 @@ try {
   assert.equal(paypalLabel({ pp_status: 'COMPLETED' }, 'PAID'), 'Pembayaran selesai');
   assert.equal(paypalLabel({ pp_status: 'VOIDED' }, 'EXPIRED'), 'Kedaluwarsa');
 
+  /* Resolver snapshot: tiga tingkat fallback agar link bayar tidak pernah hilang. */
+  const snap = { order_id: 'PP-1', pp_status: 'CREATED', intent: 'CAPTURE', currency_code: 'USD', value: '6.25', rate: 16000, approve_url: 'https://www.sandbox.paypal.com/checkoutnow?token=PP-1', capture_id: null, capture_status: null, payer_email: null, debug_id: null, updated_time: 1 };
+  const tx = { reference: 'PP-1', merchant_ref: 'BY-1-pp', payment_method: 'PAYPAL', payment_name: 'PayPal', amount: 100000, fee_customer: 0, fee_merchant: 0, total_fee: 0, amount_received: 100000, total_due: 100000, deposit_amount: 100000, saldo_masuk: 103000, status: 'UNPAID', expired_time: 4000000000, qr_string: null, pay_code: null, pay_url: 'https://www.sandbox.paypal.com/checkoutnow?token=PP-1', checkout_url: '', instructions: [], created_time: 1 };
+  const base = { merchant_ref: 'BY-1-pp', reference: 'PP-1', nominal: 100000, bonus: 3000, credit: 103000, method: 'PAYPAL', status: 'UNPAID', created_time: 1, cancel_after: 601, cancelled_at: null, paid_at: null };
+  assert.equal(snapshotPaypal({ ...base, paypal: snap, transaction: tx }).approve_url, snap.approve_url, 'level 1: kunci paypal');
+  assert.equal(snapshotPaypal({ ...base, transaction: { ...tx, paypal: snap } }).value, '6.25', 'level 2: transaction.paypal (di_view lama)');
+  const minimal = snapshotPaypal({ ...base, transaction: tx });
+  assert.equal(minimal.approve_url, tx.pay_url, 'level 3: dibangun dari transaction.pay_url');
+  assert.equal(minimal.order_id, 'PP-1', 'order id diambil dari reference invoice');
+  assert.equal(minimal.pp_status, 'CREATED', 'status minimal mengikuti status invoice');
+  assert.equal(linkBayarPaypal({ ...base, paypal: null, transaction: null }), '', 'tanpa data apa pun tidak mengarang link');
+  assert.equal(snapshotPaypal(null), null);
+  assert.equal(snapshotPaypal({ ...base, paypal: { ...snap, approve_url: null }, transaction: tx }).approve_url, tx.pay_url, 'approve_url kosong ditutup dari pay_url');
+
   /* Ikon PayPal = path monogram resmi (simple-icons, CC0). */
   const ikon = read('src/components/IkonPaypal.tsx');
   assert.match(ikon, /M15\.607 4\.653H8\.941L6\.645 19\.251H1\.82L4\.862 0h7\.995/, 'path monogram PayPal');
@@ -198,6 +228,10 @@ try {
   assert.match(slug, /PaypalOrderCard/, 'slug merender kartu PayPal');
   assert.match(slug, /search\.get\('invoice'\) \|\| search\.get\('order'\)/, 'slug menerima ?invoice= dan ?order=');
   assert.ok(!slug.includes('QUICK_AMOUNTS') && !slug.includes('deposit-amount'), 'slug tidak lagi memuat form nominal');
+  assert.match(slug, /panggil\('detail', \{ merchant_ref: selectedRef \}, slugPaypal\)/, 'slug PayPal membaca detail dari paypal.php');
+  assert.match(slug, /depositCall\('detail', \{ merchant_ref: selectedRef \}\)/, 'deposit.php tetap jadi cadangan');
+  assert.match(slug, /snapshotPaypal\(invoice\)/, 'kartu memakai resolver snapshot');
+  assert.match(slug, /paypalCall\('detail', \{ merchant_ref: invoice\.merchant_ref \}\)/, 'snapshot diperkaya bila server belum mengirim kunci paypal');
 } finally {
   dom.window.close();
   rmSync(dir, { recursive: true, force: true });

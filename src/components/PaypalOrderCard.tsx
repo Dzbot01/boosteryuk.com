@@ -195,9 +195,11 @@ export default function PaypalOrderCard({
               </span>
             </a>
           ) : (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center dark:border-slate-600 dark:bg-slate-800/60">
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center dark:border-slate-600 dark:bg-slate-800/60" data-link-paypal-kosong="true">
               <p className="text-[11.5px] leading-relaxed text-slate-500 dark:text-slate-400">
-                Link pembayaran belum dikirim gateway. Tekan Cek status; bila tetap kosong hubungi admin dengan ID di atas.
+                {paypal?.order_id
+                  ? `PayPal belum mengirim link pembayaran untuk order ${paypal.order_id}. Tekan Cek status untuk membaca ulang order; bila tetap kosong, hubungi admin dengan ID invoice di atas.`
+                  : 'Order PayPal belum tercatat di server. Tekan Cek status; bila tetap kosong, batalkan deposit setelah 10 menit lalu buat deposit baru, atau hubungi admin dengan ID invoice di atas.'}
               </p>
             </div>
           )}
