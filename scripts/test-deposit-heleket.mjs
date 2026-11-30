@@ -5,7 +5,7 @@
 // NODE_PATH=/tmp/server3-tests/node_modules node scripts/test-deposit-heleket.mjs
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'esbuild';
@@ -199,6 +199,15 @@ assert.ok(lib.includes("if ($orderId !== (string)$merchantRef)"), 'invoice asing
 assert.match(lib, /function hk_validate\(\$r, \$snapshot\) \{/, 'validasi identitas + nominal terhadap baris tersimpan');
 assert.match(lib, /AND created_at < \(NOW\(\) - INTERVAL 900 SECOND\)/, 'slot CREATING tanpa reference dilepas setelah 15 menit');
 assert.match(lib, /function hk_snapshot\(\$invoice, \$nominal, \$bonus, \$amount, \$merchantRef, \$cfg = null\)/, 'snapshot gateway disimpan di invoice_json');
+// Alur IP: server -> Heleket untuk semua panggilan API (satu IP allowlist),
+// Heleket -> Worker untuk webhook. IP pengunjung tidak pernah ikut.
+assert.match(lib, /Topologi IP Heleket/, 'topologi IP terdokumentasi di kode');
+const bodyInvoice = lib.slice(lib.indexOf('function hk_invoice_body('), lib.indexOf('function hk_snapshot('));
+assert.ok(!/REMOTE_ADDR|X_FORWARDED_FOR|cf-connecting|HTTP_CLIENT_IP/i.test(bodyInvoice), 'body invoice tidak memuat IP pengunjung');
+assert.ok(!/payer_ip|client_ip|user_ip/i.test(bodyInvoice), 'tidak ada field IP di body invoice');
+for (const kunci of ['amount', 'currency', 'order_id', 'url_return', 'url_success', 'url_callback']) {
+  assert.ok(bodyInvoice.includes(`'${kunci}' =>`), `body invoice memuat ${kunci}`);
+}
 assert.ok(lib.includes("'address_qr_code' =>") && lib.includes("'pay_url' => $payUrl"), 'QR alamat + link bayar ikut disimpan');
 
 const ep = read('php-api/heleket.php');
@@ -330,7 +339,7 @@ assert.match(page, /data-mata-uang="IDR"/, 'channel Rupiah tetap memakai input R
 assert.match(page, /data-nominal-cepat-usd=\{nilai\}/, 'chip nominal cepat dolar');
 assert.match(page, /\{pakaiUsd \? formatUsd\(usd\) : formatRupiah\(amount\)\}/, 'ringkasan nominal mengikuti mata uang');
 assert.ok(page.includes('Nominal diketik dalam USD seperti tagihan Heleket'), 'catatan kaki menjelaskan input USD untuk kripto');
-assert.match(page, /data-ikon-heleket="true"/, 'ikon lokal kanal kripto');
+assert.match(page, /HeleketBadge/, 'ikon lokal kanal kripto kini logo resmi Heleket');
 assert.ok(page.includes('Jumlah koin, jaringan, dan alamat final dikirim Heleket'), 'catatan jumlah koin final di ringkasan');
 assert.ok(page.includes('terpilih?.provider === \'paypal\''), 'cabang PayPal lama tetap ada');
 
@@ -346,7 +355,19 @@ assert.match(slug, /: heleketCall\('detail', \{ merchant_ref: invoice\.merchant_
 assert.match(slug, /PaypalOrderCard/, 'kartu PayPal lama tetap dirender');
 assert.match(slug, /TripayInvoice/, 'kartu Tripay lama tetap dirender');
 
+const ikon = read('src/components/IkonHeleket.tsx');
+assert.match(ikon, /export const HELEKET_ICON_SRC = '\/images\/payment\/heleket\.png';/, 'logo Heleket disimpan di public/images/payment');
+assert.match(ikon, /export function HeleketBadge\(/, 'badge chip putih berisi logo');
+assert.match(ikon, /data-ikon-heleket="true"/, 'penanda ikon kripto dipertahankan');
+assert.ok(existsSync('public/images/payment/heleket.png'), 'file logo ada di repo');
 const kartu = read('src/components/HeleketInvoiceCard.tsx');
+assert.match(kartu, /import \{ HeleketBadge \} from '\.\/IkonHeleket';/, 'kartu invoice memakai logo Heleket');
+assert.ok(!kartu.includes('Bitcoin'), 'kartu tidak lagi memakai glyph Bitcoin generik');
+assert.match(kartu, /<HeleketBadge className="h-11 w-11 shrink-0" \/>/, 'ikon header kartu = logo Heleket');
+assert.match(kartu, /Buka halaman pembayaran Heleket \(opsional\)/, 'halaman Heleket ditegaskan sebagai alternatif');
+assert.match(page, /import IkonHeleket, \{ HeleketBadge \} from '\.\.\/components\/IkonHeleket';/, 'halaman deposit memakai logo Heleket');
+assert.match(page, /return <HeleketBadge className=\{`\$\{ukuran\} shrink-0`\} \/>;/, 'ikon grid channel = logo Heleket mengikuti ukuran slot');
+assert.match(page, /<IkonHeleket className="h-3\.5 w-3\.5 rounded-\[4px\] bg-white p-\[2px\]" \/>/, 'badge konfirmasi memakai logo Heleket');
 assert.match(kartu, /export default function HeleketInvoiceCard\(\{/, 'komponen kartu invoice');
 assert.match(kartu, /data-invoice-heleket/, 'penanda status untuk test/otomasi');
 assert.match(kartu, /data-alamat-heleket/, 'alamat kripto terbaca mesin');
@@ -474,7 +495,11 @@ try {
   assert.ok(tiles.some((t) => t.getAttribute('data-kanal-deposit') === 'HELEKET'), 'kanal Heleket tampil di menu Crypto');
   await klik(tiles.find((t) => t.getAttribute('data-kanal-deposit') === 'HELEKET'));
   await settle(40);
-  assert.ok(document.querySelector('[data-ikon-heleket="true"]'), 'ikon lokal kripto dirender');
+  const badgeKanal = document.querySelector('[data-kanal-deposit="HELEKET"] [data-ikon-heleket="true"]');
+  assert.ok(badgeKanal, 'ikon kripto dirender di kartu channel');
+  const imgKanal = badgeKanal.querySelector('img[src="/images/payment/heleket.png"]');
+  assert.ok(imgKanal, 'logo Heleket (PNG) dipakai sebagai ikon channel');
+  assert.equal(imgKanal.getAttribute('alt'), '', 'logo dekoratif tidak dibaca screen reader dua kali');
   assert.match(text(), /Kurs server 1 USD = Rp 18\.375/, 'kurs server dari heleket.php ping');
   assert.match(text(), /setara Rp 50\.000 s\/d Rp 10\.000\.000/, 'batas channel dalam Rupiah');
   assert.match(text(), /dibayar dalam USDT jaringan TRON/, 'koin + jaringan default dari server');
@@ -520,6 +545,9 @@ try {
   assert.ok(document.querySelector('[data-tunggu-deposit="true"]'), 'batas waktu pembayaran tampil');
   assert.ok(document.querySelector('[data-cek-status="true"]'), 'tombol cek status ada');
   assert.ok(document.querySelector('[data-salin="Salin alamat"]'), 'tombol salin alamat ada');
+  const imgKartu = document.querySelector('[data-invoice-heleket="true"] img[src="/images/payment/heleket.png"]');
+  assert.ok(imgKartu, 'logo Heleket tampil di header kartu invoice');
+  assert.match(text(), /Buka halaman pembayaran Heleket \(opsional\)/, 'tombol halaman Heleket berlabel alternatif');
   assert.ok(!document.querySelector('#deposit-amount'), 'slug tidak memuat form nominal');
   assert.ok(!text().includes('Konfirmasi deposit'), 'pembuatan invoice hanya di /deposit');
 
