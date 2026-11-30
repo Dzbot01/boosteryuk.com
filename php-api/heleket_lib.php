@@ -475,7 +475,22 @@ function hk_pending($hkStatus) {
     return in_array(hk_map_status($hkStatus), ['UNPAID', 'PENDING'], true);
 }
 
-/** Body create invoice sesuai dokumen Heleket. */
+/**
+ * Topologi IP Heleket (jangan "dirapikan" jadi per-pengunjung):
+ *  - SEMUA panggilan ke api.heleket.hk (create/info/services) keluar dari PHP
+ *    ini, jadi IP yang dilihat Heleket adalah IP keluar server - satu IP yang
+ *    sama untuk semua pengunjung. Itulah satu-satunya IP yang perlu masuk API
+ *    allowlist merchant (lihat hk_server_ip).
+ *  - Webhook masuk dari IP Heleket (31.133.220.8) lewat Worker, bukan dari
+ *    browser pengunjung; IP itu yang diperiksa hk_webhook_ip_ok.
+ *  - Browser pengunjung hanya memanggil API kita sendiri. Satu-satunya halaman
+ *    Heleket yang boleh dibuka pengunjung adalah halaman bayar publik
+ *    (pay_url) sebagai ALTERNATIF - alamat, QR, dan nominal persis sudah
+ *    ditampilkan di kartu kita, dan halaman publik itu tidak memakai API key,
+ *    signature, maupun allowlist, jadi IP pengunjung tidak pernah relevan.
+ *  Karena itu body invoice di bawah TIDAK memuat IP pengunjung: tidak dipakai
+ *  gateway, dan akan membuat allowlist mustahil dipelihara.
+ */
 function hk_invoice_body($merchantRef, $amount, $cfg = null) {
     $cfg = $cfg ?: hk_cfg();
     $site = hk_site_url($cfg);

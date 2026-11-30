@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   BadgeCheck,
-  Bitcoin,
   Check,
   Clock3,
   Copy,
@@ -16,6 +15,7 @@ import {
 import { formatRupiah } from '../constants';
 import { qrImageUrl } from '../services/tripay';
 import { formatKoin, heleketLabel, heleketMenunggu, type HeleketSnapshot } from '../services/heleketApi';
+import { HeleketBadge } from './IkonHeleket';
 
 /**
  * =============================================================
@@ -161,12 +161,7 @@ export default function HeleketInvoiceCard({
       {/* ---------- HEADER ---------- */}
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
         <div className="flex min-w-0 items-start gap-3">
-          <span
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500"
-            data-ikon-heleket="true"
-          >
-            <Bitcoin className="h-6 w-6 text-white" strokeWidth={2.2} />
-          </span>
+          <HeleketBadge className="h-11 w-11 shrink-0" />
           <div className="min-w-0">
             <p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-slate-400">
               <BadgeCheck className="h-3.5 w-3.5 text-cyan-500" strokeWidth={2.6} />
@@ -304,7 +299,7 @@ export default function HeleketInvoiceCard({
             >
               <span className="flex items-center gap-2">
                 <ExternalLink className="h-4 w-4" strokeWidth={2.6} />
-                Buka halaman pembayaran Heleket
+                Buka halaman pembayaran Heleket (opsional)
               </span>
               {jumlahKoin ? (
                 <span className="font-mono text-[10.5px] font-bold opacity-90">

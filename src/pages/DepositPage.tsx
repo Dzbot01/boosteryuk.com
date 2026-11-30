@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import Reveal from '../components/Reveal';
 import IkonPaypal, { PaypalBadge } from '../components/IkonPaypal';
+import IkonHeleket, { HeleketBadge } from '../components/IkonHeleket';
 import { PAYPAL_QUICK_USD, QUICK_AMOUNTS, formatRupiah, formatUsd } from '../constants';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -71,14 +72,9 @@ function KanalIkon({ kanal, ukuran = 'h-11 w-11' }: { kanal: KanalDeposit; ukura
     );
   }
   if (kanal.ikonLokal === 'heleket') {
-    return (
-      <span
-        className={`${ukuran} flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500`}
-        data-ikon-heleket="true"
-      >
-        <Bitcoin className="h-6 w-6 text-white" strokeWidth={2.2} />
-      </span>
-    );
+    /* Logo resmi Heleket (PNG transparan) di chip putih — ukuran mengikuti
+       slot ikon channel, sama seperti badge PayPal. */
+    return <HeleketBadge className={`${ukuran} shrink-0`} />;
   }
   return (
     <span className={`flex ${ukuran} shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5 ring-1 ring-slate-100 dark:bg-slate-900 dark:ring-slate-800`}>
@@ -494,7 +490,7 @@ export default function DepositPage() {
                       </span>
                     ) : terpilih.provider === 'heleket' ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-br from-amber-500 to-orange-600 px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide text-white">
-                        <Bitcoin className="h-2.5 w-2.5" strokeWidth={2.6} />
+                        <IkonHeleket className="h-3.5 w-3.5 rounded-[4px] bg-white p-[2px]" />
                         Kripto
                       </span>
                     ) : (
