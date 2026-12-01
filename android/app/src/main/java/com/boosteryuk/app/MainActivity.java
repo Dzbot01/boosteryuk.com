@@ -1,6 +1,11 @@
 package com.boosteryuk.app;
 
 import android.webkit.CookieManager;
+
+import androidx.webkit.WebViewCompat;
+
+import java.util.Collections;
+import java.util.HashSet;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -23,6 +28,42 @@ import com.getcapacitor.BridgeWebViewClient;
  *    dst.) tetap dilayani bundle seperti semula.
  */
 public class MainActivity extends BridgeActivity {
+
+  /* Shim fetch same-origin /api -> CapacitorHttp.request (native, body POST ikut).
+     Respon JSON yang sudah diparse native diseretakkan kembali ke string supaya
+     response.json() di kode web berperilaku sama seperti di browser. */
+  private static final String API_SHIM_JS =
+      "(function(){" +
+      "if(window.__boosteryukApiShim){return;}" +
+      "window.__boosteryukApiShim=true;" +
+      "var orig=window.fetch?window.fetch.bind(window):null;" +
+      "function headersOf(init){var out={};var h=init&&init.headers;if(!h){return out;}" +
+      "if(typeof Headers!=='undefined'&&h instanceof Headers){h.forEach(function(v,k){out[k]=v;});return out;}" +
+      "if(Object.prototype.toString.call(h)==='[object Array]'){h.forEach(function(p){out[p[0]]=p[1];});return out;}" +
+      "for(var k in h){if(Object.prototype.hasOwnProperty.call(h,k)){out[k]=h[k];}}" +
+      "return out;}" +
+      "window.fetch=function(input,init){" +
+      "try{" +
+      "var url=typeof input==='string'?input:((input&&input.url)||'');" +
+      "var abs=new URL(url,window.location.origin);" +
+      "var plugin=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.CapacitorHttp;" +
+      "if(plugin&&abs.origin===window.location.origin&&abs.pathname.indexOf('/api/')===0){" +
+      "init=init||{};" +
+      "var body=init.body;" +
+      "if(body!=null&&typeof body!=='string'){body=String(body);}" +
+      "return plugin.request({url:abs.href,method:String(init.method||'GET').toUpperCase(),headers:headersOf(init),data:body==null?undefined:body}).then(function(r){" +
+      "var hs=r.headers||{};" +
+      "var data=r.data;" +
+      "if(r.status===204){data=null;}" +
+      "else if(data!=null&&typeof data!=='string'){data=JSON.stringify(data);}" +
+      "else if(data==null){data='';}" +
+      "var resp=new Response(data,{status:r.status||200,headers:hs});" +
+      "try{Object.defineProperty(resp,'url',{value:r.url||abs.href});}catch(e){}" +
+      "return resp;});}" +
+      "}catch(e){}" +
+      "return orig?orig(input,init):Promise.reject(new Error('fetch tidak tersedia'));" +
+      "};" +
+      "})();";
 
   /** UA browser mobile tanpa tanda embedded WebView, dipakai WebView & HTTP native. */
   private static final String CHROME_UA =
@@ -48,6 +89,16 @@ public class MainActivity extends BridgeActivity {
     cookieManager.setAcceptThirdPartyCookies(webView, true);
 
     webView.getSettings().setUserAgentString(CHROME_UA);
+
+    /* Patch fetch Capacitor MENGECUALIKAN request same-origin (server URL) dari
+       routing native - fetch('/api/...') justru jatuh ke bundle offline dan
+       membalas index.html. Shim document-start ini membelokkan fetch same-origin
+       /api/* ke plugin CapacitorHttp (HTTP native sungguhan, body POST ikut),
+       sebelum skrip halaman berjalan; selebihnya tetap fetch asli. */
+    WebViewCompat.addDocumentStartJavaScript(
+        webView,
+        API_SHIM_JS,
+        new HashSet<>(Collections.singletonList("https://boosteryuk.com")));
 
     getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
       @Override
