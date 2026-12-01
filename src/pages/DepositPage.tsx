@@ -463,7 +463,7 @@ export default function DepositPage() {
               <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
                 {[0, 1, 2, 3, 4, 5].map((index) => (
                   <div key={index} className="flex flex-col items-center gap-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
-                    <div className="h-11 w-11 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />
+                    <div className="h-11 w-11 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800 lg:h-16 lg:w-16" />
                     <div className="h-2.5 w-4/5 animate-pulse rounded bg-slate-100 dark:bg-slate-800" />
                   </div>
                 ))}
@@ -479,13 +479,13 @@ export default function DepositPage() {
                       aria-pressed={dipilih}
                       data-kanal-deposit={kanal.code}
                       onClick={() => pilih(kanal)}
-                      className={`flex flex-col items-center gap-2 rounded-2xl border p-3 text-center transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+                      className={`flex flex-col items-center gap-2 rounded-2xl border p-3 text-center transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md lg:gap-2.5 lg:p-4 ${
                         dipilih
                           ? 'border-cyan-400 bg-cyan-50/70 ring-2 ring-cyan-500/20 dark:bg-cyan-950/30'
                           : 'border-slate-200 bg-white hover:border-cyan-300 dark:border-slate-700 dark:bg-slate-900'
                       }`}
                     >
-                      <KanalIkon kanal={kanal} />
+                      <KanalIkon kanal={kanal} ukuran="h-11 w-11 lg:h-16 lg:w-16" />
                       <span className="line-clamp-2 text-[11px] font-bold leading-tight text-slate-800 dark:text-slate-100">{kanal.name}</span>
                     </button>
                   );
@@ -512,7 +512,7 @@ export default function DepositPage() {
           {terpilih ? (
             <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-4 sm:px-5 dark:border-slate-800 dark:bg-slate-800/40" data-kartu-konfirmasi={terpilih.code}>
               <div className="flex items-start gap-3">
-                <KanalIkon kanal={terpilih} ukuran="h-12 w-12" />
+                <KanalIkon kanal={terpilih} ukuran="h-12 w-12 lg:h-20 lg:w-20" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-[14.5px] font-extrabold text-slate-900 dark:text-white">{terpilih.name}</p>
