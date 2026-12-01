@@ -372,6 +372,12 @@ assert.match(kartu, /<HeleketBadge className="h-11 w-11 shrink-0" \/>/, 'ikon he
 assert.match(kartu, /Buka halaman pembayaran Heleket \(opsional\)/, 'halaman Heleket ditegaskan sebagai alternatif');
 assert.match(page, /import IkonHeleket, \{ HeleketBadge \} from '\.\.\/components\/IkonHeleket';/, 'halaman deposit memakai logo Heleket');
 assert.match(page, /return <HeleketBadge className=\{`\$\{ukuran\} shrink-0`\} \/>;/, 'ikon grid channel = logo Heleket mengikuti ukuran slot');
+/* Desktop: ikon grid & ikon kartu konfirmasi DIPERBESAR (keluhan user: ikon kecil
+   dan logo tidak terlihat pada card yang muncul saat grid Heleket diklik). */
+assert.match(page, /<KanalIkon kanal=\{kanal\} ukuran="h-11 w-11 lg:h-16 lg:w-16" \/>/, 'ikon grid channel diperbesar di desktop (lg:h-16 lg:w-16)');
+assert.match(page, /<KanalIkon kanal=\{terpilih\} ukuran="h-12 w-12 lg:h-20 lg:w-20" \/>/, 'ikon kartu konfirmasi (muncul saat grid diklik) diperbesar di desktop (lg:h-20) supaya logo Heleket jelas terlihat');
+assert.match(page, /className="h-11 w-11 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800 lg:h-16 lg:w-16"/, 'skeleton grid mengikuti ukuran ikon desktop');
+assert.match(page, /lg:gap-2\.5 lg:p-4/, 'tile grid lebih lega di desktop agar ikon besar tidak sesak');
 assert.match(page, /<IkonHeleket className="h-3\.5 w-3\.5 rounded-\[4px\] bg-white p-\[2px\]" \/>/, 'badge konfirmasi memakai logo Heleket');
 assert.match(page, /\{aktif\.method\.toUpperCase\(\) === 'HELEKET' \? <HeleketBadge className="h-10 w-10 shrink-0" \/> : null\}/, 'kartu deposit aktif ikut menampilkan logo Heleket');
 const metode = read('src/pages/DepositMethodPage.tsx');
