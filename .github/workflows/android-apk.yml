@@ -36,28 +36,58 @@ jobs:
       - name: Sinkron aset web ke proyek Android
         run: npx cap sync android
 
-      - name: Build APK debug
-        run: |
-          cd android && chmod +x gradlew
-          set +e
-          ./gradlew assembleDebug --no-daemon > ../gradle-build.log 2>&1
-          CODE=$?
-          set -e
-          if [ $CODE -eq 0 ]; then rm -f ../gradle-build.log; else echo "GRADLE GAGAL - log akan di-commit untuk diagnostik"; fi
-          exit $CODE
-
-      # Sandbox tidak bisa mengunduh log Actions (host blob di luar allowlist),
-      # jadi log gradle kegagalan di-commit agar bisa dibaca lewat git.
-      - name: Commit log kegagalan
-        if: failure()
+      - name: Siapkan keystore signing dari GitHub Secrets
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add gradle-build.log || true
-          git commit -m "Log kegagalan build APK (diagnostik)" || true
-          git push origin HEAD:${{ github.ref_name }} || true
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "Secret KEYSTORE_BASE64 belum disetel." >&2
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/boosteryuk.keystore
+          test -s android/app/boosteryuk.keystore
+
+      - name: Build APK debug dengan signer tetap
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+            echo "Secret KEYSTORE_PASSWORD, KEY_ALIAS, dan KEY_PASSWORD wajib disetel." >&2
+            exit 1
+          fi
+          cd android && chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --quiet
+
+      - name: Verifikasi sidik jari APK
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          CERTS=$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk)
+          ACTUAL_SHA1=$(printf '%s\n' "$CERTS" | awk -F': ' '/certificate SHA-1 digest/ { print $NF; exit }' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          EXPECTED_SHA1=$(printf '%s' '2E:AF:D9:4A:BD:B4:24:93:D5:A2:C3:73:2E:82:A8:B5:01:F8:A9:0D' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          ACTUAL_SHA256=$(printf '%s\n' "$CERTS" | awk -F': ' '/certificate SHA-256 digest/ { print $NF; exit }' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          EXPECTED_SHA256=$(printf '%s' 'F5:70:71:F1:0E:25:ED:D5:B5:B3:C1:70:25:C0:D0:33:DE:D7:99:45:BA:87:C7:CE:3B:C1:5D:88:3B:F8:73:4F' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          if [ -z "$ACTUAL_SHA1" ] || [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
+            echo "Sidik jari SHA-1 APK tidak cocok dengan keystore yang ditentukan." >&2
+            echo "SHA-1 signer APK: ${ACTUAL_SHA1:-tidak terbaca}" >&2
+            exit 1
+          fi
+          if [ -z "$ACTUAL_SHA256" ] || [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+            echo "Sidik jari SHA-256 APK tidak cocok dengan assetlinks.json." >&2
+            echo "SHA-256 signer APK: ${ACTUAL_SHA256:-tidak terbaca}" >&2
+            exit 1
+          fi
+          echo "Signer APK terverifikasi: SHA-1 $ACTUAL_SHA1; SHA-256 $ACTUAL_SHA256"
+
+      - name: Hapus file keystore sementara
+        if: always()
+        run: rm -f android/app/boosteryuk.keystore
 
       - uses: actions/upload-artifact@v4
         with:

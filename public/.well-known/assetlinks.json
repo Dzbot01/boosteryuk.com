@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.boosteryuk.app",
+      "sha256_cert_fingerprints": [
+        "F5:70:71:F1:0E:25:ED:D5:B5:B3:C1:70:25:C0:D0:33:DE:D7:99:45:BA:87:C7:CE:3B:C1:5D:88:3B:F8:73:4F"
+      ]
+    }
+  }
+]
