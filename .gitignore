@@ -37,3 +37,12 @@ php-api/paypal_raw.txt
 php-api/heleket_config.php
 php-api/heleket_raw.txt
 php-api/heleket_ip.txt
+
+# Proyek Android (Capacitor): keluaran build & aset web yang disinkron otomatis
+android/.gradle/
+android/.idea/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+android/app/src/main/assets/public/

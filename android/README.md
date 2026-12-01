@@ -1,0 +1,39 @@
+# Shell native Android - Boosteryuk
+
+Proyek Android native (Kotlin + WebView sistem via Capacitor 6) yang membungkus
+HASIL BUILD web (`dist/`) sebagai aset offline di dalam APK. Bukan "web yang
+dibungkus app" dalam arti menunjuk ke server jauh: seluruh UI dijalankan dari
+aset lokal di perangkat, dengan origin WebView diset ke `boosteryuk.com`
+(lihat `capacitor.config.ts`) sehingga `src/lib/apiBase.ts` tetap memakai
+`/api` same-origin persis seperti web utama - cookie sesi, jalur pembayaran
+(Tripay/PayPal/Heleket), signature, dan seluruh logika sensitif di SKILL.md
+tidak diubah satu baris pun. UI juga tidak diubah: yang dirender adalah bundle
+`dist/` yang sama dengan yang dipakai situs.
+
+## Isi folder
+
+- `app/` - modul aplikasi Android (MainActivity Kotlin, manifest, resource).
+- `app/src/main/res/mipmap-*`, `drawable*/splash.png` - ikon launcher & splash
+  memakai logo asli situs (`public/branding/root-logo-zigzag.png`).
+- `app/src/main/assets/public/` - ISI OTOMATIS dari `npx cap sync android`
+  (di-gitignore; dibangun ulang oleh workflow atau perintah di bawah).
+
+## Build APK (butuh JDK 17 + Android SDK 34)
+
+    npm ci && npm run build
+    npx cap sync android
+    cd android && ./gradlew assembleDebug
+    # APK: android/app/build/outputs/apk/debug/app-debug.apk
+
+Workflow `.github/workflows/android-apk.yml` melakukan langkah yang sama di
+runner dan mengunggah APK sebagai artefak; salinan APK rilis disimpan di
+folder `apk/` di root repo.
+
+## Batasan jujur (v1)
+
+- Halaman gateway pembayaran (PayPal/Heleket) dibuka di browser eksternal
+  perangkat (bukan di dalam WebView), karena domain pihak ketiga tidak boleh
+  di-intercept; setelah selesai, sinkronisasi invoice terjadi saat aplikasi
+  memuat ulang halaman deposit (invoice tersimpan di akun/server).
+- APK ini build DEBUG (signatur debug). Untuk rilis Play Store perlu signer
+  sendiri di luar repo ini (secret tidak boleh masuk Git - aturan SKILL.md).
