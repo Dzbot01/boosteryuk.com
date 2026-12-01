@@ -36,7 +36,7 @@ public class StartupTest {
                         value -> { if ("true".equals(value)) uiSiap.countDown(); }
                     );
                     webView.evaluateJavascript(
-                        "JSON.stringify({host:location.hostname,ready:document.readyState,platform:window.Capacitor && window.Capacitor.getPlatform(),root:!!(document.getElementById('root') && document.getElementById('root').firstElementChild)})",
+                        "JSON.stringify({host:location.hostname,ready:document.readyState,platform:window.Capacitor && window.Capacitor.getPlatform(),modules:'noModule' in document.createElement('script'),root:!!(document.getElementById('root') && document.getElementById('root').firstElementChild)})",
                         keadaan::set
                     );
                 });

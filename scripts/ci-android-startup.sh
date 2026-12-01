@@ -10,6 +10,13 @@ status=$?
 cat "$LOG"
 if [ "$status" -ne 0 ]; then
   adb logcat -d -v brief AndroidRuntime:E chromium:I '*:S' > "$LOGCAT" 2>/dev/null || true
+  echo '::error title=Versi WebView emulator::Pemeriksaan versi WebView menyusul di log diagnostik.'
+  for pkg in com.google.android.webview com.android.webview com.android.chrome; do
+    info=$(adb shell dumpsys package "$pkg" 2>/dev/null | grep -m 1 'versionName=' || true)
+    if [ -n "$info" ]; then
+      echo "::error title=WebView emulator::$pkg $info"
+    fi
+  done
   python3 - "$LOG" "$LOGCAT" <<'PY'
 import glob, os, re, sys, xml.etree.ElementTree as ET
 
