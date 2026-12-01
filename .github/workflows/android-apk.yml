@@ -146,7 +146,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: cd android && ./gradlew connectedDebugAndroidTest --no-daemon
+          script: bash scripts/ci-android-startup.sh connectedDebugAndroidTest
 
       - name: Uji startup Android 14
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
@@ -160,7 +160,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: cd android && ./gradlew connectedDebugAndroidTest --no-daemon
+          script: bash scripts/ci-android-startup.sh connectedDebugAndroidTest
 
       - name: Verifikasi sidik jari APK
         run: |
