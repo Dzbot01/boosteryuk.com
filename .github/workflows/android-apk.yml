@@ -127,6 +127,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Pastikan kelas Firebase DataStore ada di APK
+        run: python3 scripts/check-android-firebase-dex.py android/app/build/outputs/apk/debug/app-debug.apk
+
       # APK tidak dibagikan bila Activity langsung crash saat dibuka di emulator.
       - name: Aktifkan akses KVM
         run: |
