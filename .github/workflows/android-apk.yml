@@ -49,6 +49,29 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/boosteryuk.keystore
           test -s android/app/boosteryuk.keystore
 
+      - name: Validasi akses keystore dan private key
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if ! keytool -importkeystore \
+            -srckeystore android/app/boosteryuk.keystore \
+            -srcstorepass "$KEYSTORE_PASSWORD" \
+            -srcalias "$KEY_ALIAS" \
+            -srckeypass "$KEY_PASSWORD" \
+            -destkeystore "$RUNNER_TEMP/boosteryuk-validate.p12" \
+            -deststoretype PKCS12 \
+            -deststorepass "$KEYSTORE_PASSWORD" \
+            -destkeypass "$KEY_PASSWORD" \
+            -destalias "$KEY_ALIAS" \
+            -noprompt >/dev/null 2>&1; then
+            echo "Validasi keystore gagal: periksa format file, alias, password store, dan password key di GitHub Secrets." >&2
+            exit 1
+          fi
+          rm -f "$RUNNER_TEMP/boosteryuk-validate.p12"
+
       - name: Build APK debug dengan signer tetap
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}

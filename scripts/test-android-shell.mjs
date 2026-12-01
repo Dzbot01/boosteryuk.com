@@ -30,6 +30,7 @@ assert.match(workflow, /base64 --decode > android\/app\/boosteryuk\.keystore/, '
 assert.match(workflow, /KEYSTORE_PASSWORD: \${\{ secrets\.KEYSTORE_PASSWORD \}\}/, 'password store diambil dari Secret');
 assert.match(workflow, /KEY_ALIAS: \${\{ secrets\.KEY_ALIAS \}\}/, 'alias key diambil dari Secret');
 assert.match(workflow, /KEY_PASSWORD: \${\{ secrets\.KEY_PASSWORD \}\}/, 'password key diambil dari Secret');
+assert.match(workflow, /keytool -importkeystore/, 'private key diuji tanpa menampilkan password di log');
 assert.match(workflow, /ACTUAL_SHA1/, 'SHA-1 signer APK diverifikasi sesudah build');
 assert.match(workflow, /ACTUAL_SHA256/, 'SHA-256 signer APK divalidasi terhadap App Links');
 assert.match(workflow, /rm -f android\/app\/boosteryuk\.keystore/, 'file keystore dihapus setelah build');
