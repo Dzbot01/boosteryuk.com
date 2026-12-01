@@ -302,7 +302,18 @@ export default function DepositPage() {
   };
 
   return (
-    <div className="page-align-left mx-auto max-w-2xl px-4 pb-32 pt-8 sm:px-6 lg:max-w-5xl">
+    <div className="page-align-left relative mx-auto max-w-2xl px-4 pb-32 pt-8 sm:px-6 lg:max-w-5xl">
+      {/* Ilustrasi dekoratif deposit. Desktop: pojok kanan atas, tepat di bawah
+          header situs (di luar aliran konten supaya tidak menggeser apa pun). */}
+      <img
+        src="/images/deposit-ilustrasi.webp"
+        alt=""
+        aria-hidden="true"
+        data-ikon-deposit="desktop"
+        loading="eager"
+        decoding="async"
+        className="pointer-events-none absolute right-0 top-0 hidden w-40 select-none lg:block xl:w-52"
+      />
       {/* Judul */}
       <Reveal delay={30}>
         <h1 className="text-[28px] font-extrabold tracking-tight text-slate-900 sm:text-[32px] dark:text-white">Deposit</h1>
@@ -371,6 +382,20 @@ export default function DepositPage() {
           </div>
         </Reveal>
       ) : null}
+
+      {/* Mobile/tablet: ilustrasi yang sama tampil tepat sebelum card channel
+          pembayaran (di desktop ia pindah ke pojok kanan atas di atas). */}
+      <Reveal delay={105}>
+        <img
+          src="/images/deposit-ilustrasi.webp"
+          alt=""
+          aria-hidden="true"
+          data-ikon-deposit="mobile"
+          loading="lazy"
+          decoding="async"
+          className="pointer-events-none mx-auto mt-6 w-44 select-none sm:w-52 lg:hidden"
+        />
+      </Reveal>
 
       {/* ==========================================================
           MODAL CARD — menu kategori · daftar channel · konfirmasi

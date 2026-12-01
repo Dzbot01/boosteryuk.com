@@ -360,6 +360,11 @@ assert.match(ikon, /export const HELEKET_ICON_SRC = '\/images\/payment\/heleket\
 assert.match(ikon, /export function HeleketBadge\(/, 'badge chip putih berisi logo');
 assert.match(ikon, /data-ikon-heleket="true"/, 'penanda ikon kripto dipertahankan');
 assert.ok(existsSync('public/images/payment/heleket.png'), 'file logo ada di repo');
+assert.ok(existsSync('public/images/deposit-ilustrasi.webp'), 'ilustrasi deposit ada di repo');
+assert.match(page, /data-ikon-deposit="desktop"/, 'halaman deposit memuat ilustrasi versi desktop');
+assert.match(page, /data-ikon-deposit="mobile"/, 'halaman deposit memuat ilustrasi versi mobile');
+assert.match(page, /className="pointer-events-none absolute right-0 top-0 hidden w-40 select-none lg:block xl:w-52"/, 'versi desktop di pojok kanan atas dan hanya tampil di lg+');
+assert.match(page, /className="pointer-events-none mx-auto mt-6 w-44 select-none sm:w-52 lg:hidden"/, 'versi mobile hanya tampil di bawah lg');
 const kartu = read('src/components/HeleketInvoiceCard.tsx');
 assert.match(kartu, /import IkonHeleket, \{ HeleketBadge \} from '\.\/IkonHeleket';/, 'kartu invoice memakai logo Heleket');
 assert.ok(!kartu.includes('Bitcoin'), 'kartu tidak lagi memakai glyph Bitcoin generik');
@@ -490,6 +495,19 @@ try {
   await mount('/deposit');
   await settleChannels();
   await settle();
+  /* ilustrasi deposit: dua versi (desktop pojok kanan atas, mobile sebelum card channel) */
+  const ikonDesktop = document.querySelector('[data-ikon-deposit="desktop"]');
+  const ikonMobile = document.querySelector('[data-ikon-deposit="mobile"]');
+  assert.ok(ikonDesktop && ikonMobile, 'ilustrasi deposit dirender dua versi');
+  assert.equal(ikonDesktop.getAttribute('src'), '/images/deposit-ilustrasi.webp', 'illustrasi memakai berkas webp transparan');
+  assert.match(ikonDesktop.className, /\blg:block\b/, 'versi desktop tampil mulai lg');
+  assert.match(ikonDesktop.className, /\bhidden\b/, 'versi desktop tersembunyi di mobile');
+  assert.match(ikonDesktop.className, /absolute right-0 top-0/, 'versi desktop menempel pojok kanan atas halaman');
+  assert.match(ikonMobile.className, /\blg:hidden\b/, 'versi mobile hilang di desktop');
+  const modalCard = document.querySelector('[data-modal-deposit="true"]');
+  assert.ok(modalCard, 'card channel pembayaran ada');
+  assert.ok(ikonMobile.compareDocumentPosition(modalCard) & 4, 'versi mobile berada SEBELUM card channel pembayaran');
+  assert.equal(ikonDesktop.getAttribute('alt'), '', 'ilustrasi dekoratif tidak dibaca screen reader');
   /* channel Rupiah tetap memakai input Rupiah (penjaga regresi) */
   await klik(document.querySelector('[data-kategori-deposit="qr"]'));
   await klik([...document.querySelectorAll('[data-kanal-deposit]')].find((t) => t.getAttribute('data-kanal-deposit') === 'QRIS'));
