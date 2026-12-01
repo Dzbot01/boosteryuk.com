@@ -21,25 +21,28 @@ def redact(text):
     return text
 
 def annotation(text):
-    text = redact(text[:1200]).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+    text = redact(text[:5000]).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
     print('::error title=Android startup diagnostics::' + text)
 
-for filename in glob.glob('app/build/outputs/androidTest-results/connected/**/*.xml', recursive=True):
+failures = []
+for filename in glob.glob('**/build/outputs/androidTest-results/connected/**/*.xml', recursive=True):
     try:
         for failure in ET.parse(filename).iter('failure'):
-            annotation((failure.get('message') or '') + '\n' + (failure.text or '')[:1000])
+            failures.append((failure.get('message') or '') + '\n' + (failure.text or '')[:1500])
     except ET.ParseError:
         pass
+if failures:
+    annotation('Instrumented test failures:\n' + '\n'.join(failures[:3]))
 with open(sys.argv[1], errors='replace') as f:
     lines = f.read().splitlines()
-matched = [line for line in lines if re.search(r'(^.*\.java:\d+: error:|^FAILURE:|^\* What went wrong:|^> | FAILED$| tests? completed|^.*Exception:)', line)]
-for line in matched[-20:]:
-    annotation(line)
+# Batasi jumlah anotasi per langkah, dan jangan memenuhi kuota dengan baris task Gradle.
+meaningful = [line for line in lines if not line.startswith('> Task ') and line.strip()]
+annotation('Gradle output tail:\n' + '\n'.join(meaningful[-35:]))
 if os.path.exists(sys.argv[2]):
     with open(sys.argv[2], errors='replace') as f:
         crash = [line for line in f if re.search(r'FATAL EXCEPTION|Caused by:|com\.boosteryuk\.app|chromium.*(SyntaxError|Uncaught)', line)]
-    for line in crash[-15:]:
-        annotation(line.strip())
+    if crash:
+        annotation('Emulator crash log:\n' + ''.join(crash[-15:]))
 PY
 fi
 exit "$status"
