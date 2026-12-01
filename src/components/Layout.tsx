@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { PENDING_ORDER_PATH_KEY } from './GoogleMapsReviewColumns';
@@ -15,12 +16,14 @@ import HeaderOrnament from './HeaderOrnament';
 import SessionGuard from './SessionGuard';
 import NexSpaceBanner from './NexSpaceBanner';
 import OrderReviewBanner from './OrderReviewBanner';
+import AppDownloadBanner from './AppDownloadBanner';
 
 export default function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, loading } = useAuth();
+  const showAppDownloadBanner = !Capacitor.isNativePlatform();
 
   // Setelah login Google (kembali ke /overview), lanjutkan step order yang tertunda
   // dari tombol keranjang Google Maps Review di dashboard.
@@ -86,9 +89,10 @@ export default function Layout() {
           {/* Aksesoris tema (ketupat, lentera, dll) menggantung di bawah header */}
           <HeaderOrnament />
           {/* spacer for fixed header */}
-          <div className="h-[68px]" />
+          <div className={`h-[68px] ${pathname === '/' && showAppDownloadBanner ? 'bg-[#141519]' : ''}`} />
         </>
       )}
+      {showAppDownloadBanner && <AppDownloadBanner />}
       {/* Pintu masuk kembali ke Portal Server NexSpace Pro (pesanan belum diambil) */}
       <NexSpaceBanner />
       {/* Notifikasi pesanan selesai → ajakan beri penilaian (mobile: bawah header, desktop: atas) */}
@@ -100,6 +104,9 @@ export default function Layout() {
         onOpen={() => setMenuOpen(true)}
       />
 
+      {/* Hero beranda memakai margin negatif untuk berada di belakang header. Setelah
+          banner ditambahkan, beri ruang agar hero tidak menutupi banner. */}
+      {pathname === '/' && showAppDownloadBanner && <div className="h-[68px]" />}
       <div className="flex-1">
         <Outlet />
       </div>
