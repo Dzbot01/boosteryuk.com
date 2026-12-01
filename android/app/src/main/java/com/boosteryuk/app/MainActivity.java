@@ -24,6 +24,19 @@ import com.getcapacitor.BridgeWebViewClient;
  */
 public class MainActivity extends BridgeActivity {
 
+  /** UA browser mobile tanpa tanda embedded WebView, dipakai WebView & HTTP native. */
+  private static final String CHROME_UA =
+      "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+
+  @Override
+  public void onCreate(android.os.Bundle savedInstanceState) {
+    /* HTTP native (CapacitorHttp) memakai User-Agent bawaan HttpURLConnection
+       ("Dalvik/...") yang mudah ditolak anti-bot hosting/CDN; samakan dengan
+       browser mobile supaya /api/perlakuan sama seperti web biasa. */
+    System.setProperty("http.agent", CHROME_UA);
+    super.onCreate(savedInstanceState);
+  }
+
   @Override
   public void onStart() {
     super.onStart();
@@ -34,11 +47,7 @@ public class MainActivity extends BridgeActivity {
     cookieManager.setAcceptCookie(true);
     cookieManager.setAcceptThirdPartyCookies(webView, true);
 
-    WebSettings settings = webView.getSettings();
-    String ua = settings.getUserAgentString();
-    if (ua != null && ua.contains("; wv")) {
-      settings.setUserAgentString(ua.replace("; wv", ""));
-    }
+    webView.getSettings().setUserAgentString(CHROME_UA);
 
     getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
       @Override
