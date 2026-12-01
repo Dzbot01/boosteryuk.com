@@ -7,8 +7,8 @@ aset lokal di perangkat, dengan origin WebView diset ke `boosteryuk.com`
 (lihat `capacitor.config.ts`) sehingga `src/lib/apiBase.ts` tetap memakai
 `/api` same-origin persis seperti web utama - cookie sesi, jalur pembayaran
 (Tripay/PayPal/Heleket), signature, dan seluruh logika sensitif di SKILL.md
-tidak diubah satu baris pun. UI juga tidak diubah: yang dirender adalah bundle
-`dist/` yang sama dengan yang dipakai situs.
+tidak diubah satu baris pun. UI berasal dari kode yang sama dengan situs,
+dengan target JavaScript khusus Android agar kompatibel dengan WebView lama.
 
 ## Isi folder
 
@@ -20,7 +20,7 @@ tidak diubah satu baris pun. UI juga tidak diubah: yang dirender adalah bundle
 
 ## Build APK (butuh JDK 17 + Android SDK 34)
 
-    npm ci && npm run build
+    npm ci && npm run build -- --target chrome69
     npx cap sync android
     cd android && ./gradlew assembleDebug
     # APK: android/app/build/outputs/apk/debug/app-debug.apk
