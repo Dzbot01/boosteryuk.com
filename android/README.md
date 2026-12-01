@@ -35,7 +35,9 @@ Alur login di APK dibuka lewat Chrome Custom Tabs (bukan embedded WebView),
 agar halaman konsent Google dirender oleh browser dan cookie OAuth berlaku.
 Setelah callback PHP mengarah ke `/auth/finish`, Android App Links membuka APK;
 proof PKCE sementara dipulihkan dari penyimpanan privat native ke sessionStorage
-WebView sebelum route finish berjalan. Domain diverifikasi memakai
+WebView sebelum route finish berjalan. POST API dari HTTP native juga mengirim
+header `Origin` same-origin yang diwajibkan PHP untuk menukar grant login.
+Domain diverifikasi memakai
 `public/.well-known/assetlinks.json` dan intent filter `autoVerify`.
 
 Build GitHub Actions memakai empat Secrets `KEYSTORE_BASE64`,
