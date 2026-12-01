@@ -1,11 +1,7 @@
 package com.boosteryuk.app;
 
+import android.graphics.Bitmap;
 import android.webkit.CookieManager;
-
-import androidx.webkit.WebViewCompat;
-
-import java.util.Collections;
-import java.util.HashSet;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -90,17 +86,22 @@ public class MainActivity extends BridgeActivity {
 
     webView.getSettings().setUserAgentString(CHROME_UA);
 
-    /* Patch fetch Capacitor MENGECUALIKAN request same-origin (server URL) dari
-       routing native - fetch('/api/...') justru jatuh ke bundle offline dan
-       membalas index.html. Shim document-start ini membelokkan fetch same-origin
-       /api/* ke plugin CapacitorHttp (HTTP native sungguhan, body POST ikut),
-       sebelum skrip halaman berjalan; selebihnya tetap fetch asli. */
-    WebViewCompat.addDocumentStartJavaScript(
-        webView,
-        API_SHIM_JS,
-        new HashSet<>(Collections.singletonList("https://boosteryuk.com")));
 
     getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
+      @Override
+      public void onPageStarted(WebView view, String url, Bitmap favicon) {
+        super.onPageStarted(view, url, favicon);
+        /* Patch fetch Capacitor MENGECUALIKAN request same-origin (server URL)
+           dari routing native - fetch('/api/...') justru jatuh ke bundle offline
+           dan membalas index.html. Shim ini (dieksekusi saat navigasi commit,
+           sebelum skrip halaman berjalan) membelokkan fetch same-origin /api/*
+           ke plugin CapacitorHttp (HTTP native sungguhan, body POST ikut);
+           selebihnya tetap fetch asli. */
+        if (url != null && url.startsWith("https://boosteryuk.com")) {
+          view.evaluateJavascript(API_SHIM_JS, null);
+        }
+      }
+
       @Override
       public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
         String path = request.getUrl() == null ? null : request.getUrl().getPath();
