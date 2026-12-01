@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Clock3, LoaderCircle, QrCode, Receipt, Wallet } from 'lucide-react';
 import HeleketInvoiceCard from '../components/HeleketInvoiceCard';
+import { HeleketBadge } from '../components/IkonHeleket';
 import PaypalOrderCard from '../components/PaypalOrderCard';
 import TripayInvoice from '../components/TripayInvoice';
 import { useAuth } from '../context/AuthContext';
@@ -212,7 +213,9 @@ export default function DepositMethodPage() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900 dark:text-white">
-            <Wallet /> Deposit {kanal?.name || invoice?.method || ''}
+            {/* Ikon mengikuti metodenya: logo resmi Heleket untuk deposit kripto. */}
+            {isHeleket ? <HeleketBadge className="h-8 w-8 shrink-0" /> : <Wallet className="h-6 w-6" />} Deposit{' '}
+            {kanal?.name || invoice?.method || ''}
           </h1>
           <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
             Halaman ini hanya menampilkan respon payment gateway. Nominal dipilih di halaman Deposit.
@@ -237,18 +240,26 @@ export default function DepositMethodPage() {
 
       {!initializing && invoice && (
         <>
-          <div className="rounded-xl border border-cyan-300 bg-cyan-50/50 p-4 text-sm dark:border-cyan-800/60 dark:bg-cyan-950/30">
-            <strong className="text-slate-900 dark:text-white">{depositLabel(invoice.status)}</strong>
-            <p className="mt-1 break-all font-mono text-[12.5px] text-slate-600 dark:text-slate-300">ID: {invoice.merchant_ref}</p>
-            <p className="mt-1 text-[12.5px] text-slate-600 dark:text-slate-300">
-              Nominal {formatRupiah(invoice.nominal || 0)} + bonus {formatRupiah(invoice.bonus || 0)} = saldo {formatRupiah(invoice.credit)}
-            </p>
-            {invoice.status === 'CANCELLED' && (
-              <p className="mt-2 text-[12.5px] text-slate-600 dark:text-slate-300">
-                Deposit dibatalkan di aplikasi. Jangan bayar QR/kode lama. Jika pembayaran terlanjur berhasil, saldo tetap diproses setelah
-                verifikasi gateway.
-              </p>
-            )}
+          <div
+            className="rounded-xl border border-cyan-300 bg-cyan-50/50 p-4 text-sm dark:border-cyan-800/60 dark:bg-cyan-950/30"
+            data-kartu-status-deposit="true"
+          >
+            <div className="flex items-start gap-3">
+              {isHeleket ? <HeleketBadge className="h-10 w-10 shrink-0" /> : null}
+              <div className="min-w-0 flex-1">
+                <strong className="text-slate-900 dark:text-white">{depositLabel(invoice.status)}</strong>
+                <p className="mt-1 break-all font-mono text-[12.5px] text-slate-600 dark:text-slate-300">ID: {invoice.merchant_ref}</p>
+                <p className="mt-1 text-[12.5px] text-slate-600 dark:text-slate-300">
+                  Nominal {formatRupiah(invoice.nominal || 0)} + bonus {formatRupiah(invoice.bonus || 0)} = saldo {formatRupiah(invoice.credit)}
+                </p>
+                {invoice.status === 'CANCELLED' && (
+                  <p className="mt-2 text-[12.5px] text-slate-600 dark:text-slate-300">
+                    Deposit dibatalkan di aplikasi. Jangan bayar QR/kode lama. Jika pembayaran terlanjur berhasil, saldo tetap diproses setelah
+                    verifikasi gateway.
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
 
           {/* Kembali dari PayPal dengan cancel_url. */}

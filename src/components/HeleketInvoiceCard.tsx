@@ -5,7 +5,6 @@ import {
   Check,
   Clock3,
   Copy,
-  ExternalLink,
   Loader2,
   QrCode,
   RefreshCw,
@@ -15,7 +14,7 @@ import {
 import { formatRupiah } from '../constants';
 import { qrImageUrl } from '../services/tripay';
 import { formatKoin, heleketLabel, heleketMenunggu, type HeleketSnapshot } from '../services/heleketApi';
-import { HeleketBadge } from './IkonHeleket';
+import IkonHeleket, { HeleketBadge } from './IkonHeleket';
 
 /**
  * =============================================================
@@ -298,7 +297,7 @@ export default function HeleketInvoiceCard({
               className="mt-3 flex h-12 w-full flex-col items-center justify-center gap-1 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-[13px] font-black text-white shadow-lg transition-all hover:opacity-95 active:scale-[0.99]"
             >
               <span className="flex items-center gap-2">
-                <ExternalLink className="h-4 w-4" strokeWidth={2.6} />
+                <IkonHeleket className="h-4 w-4 rounded-[4px] bg-white p-[1px]" />
                 Buka halaman pembayaran Heleket (opsional)
               </span>
               {jumlahKoin ? (

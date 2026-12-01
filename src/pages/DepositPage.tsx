@@ -347,21 +347,27 @@ export default function DepositPage() {
       {adaAktif && aktif ? (
         <Reveal delay={100}>
           <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-700/60 dark:bg-amber-950/40" data-deposit-aktif="true">
-            <p className="text-[12.5px] font-extrabold text-amber-800 dark:text-amber-200">
-              Masih ada deposit menunggu pembayaran · {depositLabel(aktif.status)}
-            </p>
-            <p className="mt-1 break-all font-mono text-[11.5px] text-amber-700 dark:text-amber-300">{aktif.merchant_ref}</p>
-            <p className="mt-1 text-[11.5px] text-amber-700/90 dark:text-amber-300/90">
-              {aktif.method} · {formatRupiah(aktif.nominal || 0)} + bonus {formatRupiah(aktif.bonus || 0)} = saldo {formatRupiah(aktif.credit)}.
-              Satu deposit aktif per akun — selesaikan atau batalkan dulu untuk membuat yang baru.
-            </p>
-            <button
-              onClick={lanjutkanAktif}
-              className="mt-3 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-[12.5px] font-bold text-white transition-colors hover:bg-amber-600"
-            >
-              Lanjutkan pembayaran
-              <ChevronRight className="h-4 w-4" strokeWidth={2.6} />
-            </button>
+            <div className="flex items-start gap-3">
+              {/* Logo metode ikut tampil supaya jelas deposit aktif ini lewat gateway apa. */}
+              {aktif.method.toUpperCase() === 'HELEKET' ? <HeleketBadge className="h-10 w-10 shrink-0" /> : null}
+              <div className="min-w-0 flex-1">
+                <p className="text-[12.5px] font-extrabold text-amber-800 dark:text-amber-200">
+                  Masih ada deposit menunggu pembayaran · {depositLabel(aktif.status)}
+                </p>
+                <p className="mt-1 break-all font-mono text-[11.5px] text-amber-700 dark:text-amber-300">{aktif.merchant_ref}</p>
+                <p className="mt-1 text-[11.5px] text-amber-700/90 dark:text-amber-300/90">
+                  {aktif.method} · {formatRupiah(aktif.nominal || 0)} + bonus {formatRupiah(aktif.bonus || 0)} = saldo {formatRupiah(aktif.credit)}.
+                  Satu deposit aktif per akun — selesaikan atau batalkan dulu untuk membuat yang baru.
+                </p>
+                <button
+                  onClick={lanjutkanAktif}
+                  className="mt-3 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-[12.5px] font-bold text-white transition-colors hover:bg-amber-600"
+                >
+                  Lanjutkan pembayaran
+                  <ChevronRight className="h-4 w-4" strokeWidth={2.6} />
+                </button>
+              </div>
+            </div>
           </div>
         </Reveal>
       ) : null}

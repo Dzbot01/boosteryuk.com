@@ -60,7 +60,7 @@ assert.match(exp, /rec\.start\(250\)/, 'rekaman memakai timeslice agar data meng
 assert.match(exp, /watchdog = window\.setTimeout\(/, 'watchdog: rekaman tidak mungkin menggantung tanpa batas');
 assert.match(exp, /if \(signal\?\.aborted\) return akhiri\(new Error\('Export dibatalkan\.'\)\);/, 'tombol Cancel menghentikan rekaman');
 assert.match(exp, /pengaman = window\.setInterval\(langkah, 400\);/, 'tab tersembunyi (rAF berhenti) tetap menyelesaikan rekaman');
-assert.match(exp, /onProgress\?\.\(\{ phase: 'merekam', pct: Math\.min\(99, 4 \+ \(t \/ duration\) \* 95\), detik: t, total: duration \}\);/, 'progres ekspor dilaporkan ke UI');
+assert.match(exp, /onProgress\?\.\(\{ phase: 'merekam', pct: Math\.min\(99, 4 \+ \(t \/ durasi\) \* 95\), detik: t, total: durasi \}\);/, 'progres ekspor dilaporkan ke UI (durasi = timeline setelah durasi clip dirapikan)');
 assert.match(exp, /if \(!blob \|\| blob\.size < 1024\) \{/, 'hasil kosong dibalas error, bukan file rusak');
 assert.match(exp, /Promise\.race\(\[\s*\n\s*blobSelesai,\s*\n\s*new Promise<null>\(\(resolve\) => window\.setTimeout\(\(\) => resolve\(null\), 20000\)\),/, 'menunggu onstop MediaRecorder ada batas waktunya');
 assert.match(exp, /export function pilihMime\(format: string\)/, 'pemilihan container/codec sesuai dukungan browser');
