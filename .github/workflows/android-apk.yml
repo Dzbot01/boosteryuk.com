@@ -37,8 +37,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Pasang dependensi web dan build aset
-        run: npm ci && npm run build
+      # Android 7 dapat memakai WebView Chrome 69; build web produksi tetap memakai target Vite bawaan.
+      - name: Pasang dependensi web dan build aset Android
+        run: npm ci && npm run build -- --target chrome69
 
       - name: Sinkron aset web ke proyek Android
         run: npx cap sync android

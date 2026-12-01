@@ -18,6 +18,7 @@ assert(onStart.indexOf('if (getBridge() == null) return;') < onStart.indexOf('ge
 assert.match(instrumented, /ActivityScenario\.launch\(MainActivity\.class\)/);
 assert.match(instrumented, /window\.Capacitor\.getPlatform\(\) === 'android'/);
 assert.match(instrumented, /scenario\.moveToState\(Lifecycle\.State\.RESUMED\)/);
+assert.match(workflow, /npm run build -- --target chrome69/, 'bundle APK menargetkan WebView lama tanpa mengubah build web');
 assert.match(workflow, /api-level: 24/);
 assert.match(workflow, /api-level: 34/);
 assert(workflow.indexOf('connectedDebugAndroidTest') < workflow.indexOf('Simpan APK ke folder apk/'));
