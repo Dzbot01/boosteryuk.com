@@ -26,8 +26,14 @@ tidak diubah satu baris pun. UI juga tidak diubah: yang dirender adalah bundle
     # APK: android/app/build/outputs/apk/debug/app-debug.apk
 
 Workflow `.github/workflows/android-apk.yml` melakukan langkah yang sama di
-runner dan mengunggah APK sebagai artefak; salinan APK rilis disimpan di
-folder `apk/` di root repo.
+runner, menguji pembukaan Activity dan UI lokal pada emulator Android 7 dan 14,
+lalu mengunggah APK sebagai artefak. APK tidak disimpan ke folder `apk/` bila
+uji startup gagal. Android minimum adalah versi 7.0 (API 24).
+
+Uji emulator memastikan bridge dan UI lokal terbuka, tetapi tidak menggantikan
+uji di perangkat fisik. Jika aplikasi masih force close, ambil logcat saat
+membuka aplikasi dan periksa baris `FATAL EXCEPTION` dan `Caused by`, beserta
+versi Android dan versi Android System WebView di perangkat.
 
 ## Login Google di APK
 

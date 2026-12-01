@@ -7,6 +7,7 @@ import android.webkit.WebView;
 import android.content.Intent;
 import android.net.Uri;
 import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.core.splashscreen.SplashScreen;
 import org.json.JSONTokener;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -151,6 +152,8 @@ public class MainActivity extends BridgeActivity {
        ("Dalvik/...") yang mudah ditolak anti-bot hosting/CDN; samakan dengan
        browser mobile supaya /api/perlakuan sama seperti web biasa. */
     System.setProperty("http.agent", CHROME_UA);
+    // Pasang tema aplikasi sebelum AppCompatActivity membuat tampilan.
+    SplashScreen.installSplashScreen(this);
     super.onCreate(savedInstanceState);
   }
 
@@ -163,6 +166,9 @@ public class MainActivity extends BridgeActivity {
   @Override
   public void onStart() {
     super.onStart();
+    // Capacitor menampilkan halaman fallback bila WebView tidak tersedia; pada
+    // kondisi tersebut bridge belum dibuat dan tidak boleh langsung dipakai.
+    if (getBridge() == null) return;
     final WebView webView = getBridge().getWebView();
     if (webView == null) return;
 
