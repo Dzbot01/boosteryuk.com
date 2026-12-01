@@ -2,8 +2,11 @@ package com.boosteryuk.app;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import android.net.Uri;
 import android.os.SystemClock;
 import android.webkit.WebView;
 import androidx.lifecycle.Lifecycle;
@@ -18,6 +21,19 @@ import org.junit.runner.RunWith;
 /** Uji startup nyata di emulator: Activity, bridge, WebView, dan UI lokal. */
 @RunWith(AndroidJUnit4.class)
 public class StartupTest {
+    @Test
+    public void proxyHanyaUntukAsetGambarPublik() {
+        assertEquals("https://app.boosteryuk.com/api/site_settings.php?asset=slide&index=2&v=abc123",
+            MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/site_settings.php?asset=slide&index=2&v=abc123&token=RAHASIA")).toString());
+        assertNotNull(MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/site_settings.php?asset=hero&v=a1")));
+        assertNotNull(MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/child_panel.php?asset=123-slide0&v=abc")));
+        assertNull(MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/site_settings.php?asset=slide&index=3")));
+        assertNull(MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/site_settings.php?asset=slide&asset=hero&index=0")));
+        assertNull(MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/push.php?asset=hero")));
+        assertNull(MainActivity.publicAssetProxy(Uri.parse("https://example.com/api/site_settings.php?asset=hero")));
+        assertNull(MainActivity.publicAssetProxy(Uri.parse("http://boosteryuk.com/api/site_settings.php?asset=hero")));
+    }
+
     @Test
     public void aplikasiTerbukaDanBisaDilanjutkan() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
