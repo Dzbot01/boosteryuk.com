@@ -32,12 +32,14 @@ assert.match(workflow, /KEY_ALIAS: \${\{ secrets\.KEY_ALIAS \}\}/, 'alias key di
 assert.match(workflow, /KEY_PASSWORD: \${\{ secrets\.KEY_PASSWORD \}\}/, 'password key diambil dari Secret');
 assert.match(workflow, /keytool -importkeystore/, 'private key diuji tanpa menampilkan password di log');
 assert.match(workflow, /ACTUAL_SHA1/, 'SHA-1 signer APK diverifikasi sesudah build');
+assert.ok(workflow.includes('82:F9:BC:B0:64:16:CE:4D:A6:91:30:E5:BD:8E:87:DD:E0:68:05:BD'), 'workflow mewajibkan SHA-1 signer yang disetujui');
 assert.match(workflow, /ACTUAL_SHA256/, 'SHA-256 signer APK divalidasi terhadap App Links');
+assert.ok(workflow.includes('78:20:82:16:73:76:30:53:D0:0E:E8:B5:5A:ED:2E:97:D3:95:02:2D:E4:DA:C6:00:9F:F6:44:BF:C6:B0:5A:A9'), 'workflow memeriksa SHA-256 signer App Links yang disetujui');
 assert.match(workflow, /rm -f android\/app\/boosteryuk\.keystore/, 'file keystore dihapus setelah build');
 
 const links = JSON.parse(read('public/.well-known/assetlinks.json'));
 assert.equal(links[0].target.package_name, 'com.boosteryuk.app');
-assert.deepEqual(links[0].target.sha256_cert_fingerprints, ['F5:70:71:F1:0E:25:ED:D5:B5:B3:C1:70:25:C0:D0:33:DE:D7:99:45:BA:87:C7:CE:3B:C1:5D:88:3B:F8:73:4F']);
+assert.deepEqual(links[0].target.sha256_cert_fingerprints, ['78:20:82:16:73:76:30:53:D0:0E:E8:B5:5A:ED:2E:97:D3:95:02:2D:E4:DA:C6:00:9F:F6:44:BF:C6:B0:5A:A9']);
 const manifest = read('android/app/src/main/AndroidManifest.xml');
 assert.match(manifest, /android:autoVerify="true"/);
 assert.match(manifest, /android:host="boosteryuk\.com" android:pathPrefix="\/auth\/finish"/);

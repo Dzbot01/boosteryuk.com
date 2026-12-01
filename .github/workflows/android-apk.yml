@@ -131,9 +131,9 @@ jobs:
           APKSIGNER=$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)
           CERTS=$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk)
           ACTUAL_SHA1=$(printf '%s\n' "$CERTS" | awk -F': ' '/certificate SHA-1 digest/ { print $NF; exit }' | tr -d ':' | tr '[:upper:]' '[:lower:]')
-          EXPECTED_SHA1=$(printf '%s' '2E:AF:D9:4A:BD:B4:24:93:D5:A2:C3:73:2E:82:A8:B5:01:F8:A9:0D' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          EXPECTED_SHA1=$(printf '%s' '82:F9:BC:B0:64:16:CE:4D:A6:91:30:E5:BD:8E:87:DD:E0:68:05:BD' | tr -d ':' | tr '[:upper:]' '[:lower:]')
           ACTUAL_SHA256=$(printf '%s\n' "$CERTS" | awk -F': ' '/certificate SHA-256 digest/ { print $NF; exit }' | tr -d ':' | tr '[:upper:]' '[:lower:]')
-          EXPECTED_SHA256=$(printf '%s' 'F5:70:71:F1:0E:25:ED:D5:B5:B3:C1:70:25:C0:D0:33:DE:D7:99:45:BA:87:C7:CE:3B:C1:5D:88:3B:F8:73:4F' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          EXPECTED_SHA256=$(printf '%s' '78:20:82:16:73:76:30:53:D0:0E:E8:B5:5A:ED:2E:97:D3:95:02:2D:E4:DA:C6:00:9F:F6:44:BF:C6:B0:5A:A9' | tr -d ':' | tr '[:upper:]' '[:lower:]')
           if [ -z "$ACTUAL_SHA1" ] || [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
             echo "Sidik jari SHA-1 APK tidak cocok dengan keystore yang ditentukan." >&2
             echo "SHA-1 signer APK: ${ACTUAL_SHA1:-tidak terbaca}" >&2
