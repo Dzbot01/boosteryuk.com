@@ -22,6 +22,10 @@ assert.match(main, /path\.startsWith\("\/auth\/google"\)/, 'endpoint /auth/googl
 assert.match(main, /view\.evaluateJavascript\(API_SHIM_JS, null\)/, 'shim fetch dieksekusi saat navigasi halaman aplikasi (sebelum skrip halaman)');
 assert.match(main, /window\.__boosteryukApiShim/, 'penanda shim fetch same-origin /api ada');
 assert.match(main, /CapacitorHttp/, 'shim memakai plugin HTTP native Capacitor (body POST ikut)');
+assert.match(main, /public String resolveFirstHop\(String url\)/, 'resolver hop pertama rantai OAuth ada di sisi native');
+assert.match(main, /setInstanceFollowRedirects\(false\)/, 'resolver membaca Location 3xx tanpa mengikuti redirect');
+assert.match(main, /L\.assign=function\(u\)/, 'location.assign untuk /auth/google dibelokkan ke URL konsent hasil hop native');
+assert.match(main, /addJavascriptInterface\(new RedirectResolver\(\), "BoosteryukBridge"\)/, 'jembatan native terdaftar untuk shim');
 assert.match(main, /return null;/, 'permintaan /auth/google tidak di-intercept local server');
 
 /* Logika sensitif tetap tidak boleh disentuh oleh pekerjaan Android. */

@@ -2,10 +2,14 @@ package com.boosteryuk.app;
 
 import android.graphics.Bitmap;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+
+import java.net.HttpURLConnection;
+import java.net.URL;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
-import android.webkit.WebView;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
@@ -25,6 +29,34 @@ import com.getcapacitor.BridgeWebViewClient;
  */
 public class MainActivity extends BridgeActivity {
 
+  /** Resolver hop pertama: balas Location 3xx tanpa mengikuti redirect. */
+  public static class RedirectResolver {
+    @JavascriptInterface
+    public String resolveFirstHop(String url) {
+      HttpURLConnection conn = null;
+      try {
+        conn = (HttpURLConnection) new URL(url).openConnection();
+        conn.setInstanceFollowRedirects(false);
+        conn.setRequestMethod("GET");
+        conn.setConnectTimeout(15000);
+        conn.setReadTimeout(15000);
+        conn.setRequestProperty("User-Agent", CHROME_UA);
+        String cookie = CookieManager.getInstance().getCookie(url);
+        if (cookie != null && !cookie.isEmpty()) conn.setRequestProperty("Cookie", cookie);
+        int code = conn.getResponseCode();
+        if (code >= 300 && code < 400) {
+          String location = conn.getHeaderField("Location");
+          if (location != null && !location.isEmpty()) return location;
+        }
+        return url;
+      } catch (Exception e) {
+        return url;
+      } finally {
+        if (conn != null) conn.disconnect();
+      }
+    }
+  }
+
   /* Shim fetch same-origin /api -> CapacitorHttp.request (native, body POST ikut).
      Respon JSON yang sudah diparse native diseretakkan kembali ke string supaya
      response.json() di kode web berperilaku sama seperti di browser. */
@@ -38,6 +70,23 @@ public class MainActivity extends BridgeActivity {
       "if(Object.prototype.toString.call(h)==='[object Array]'){h.forEach(function(p){out[p[0]]=p[1];});return out;}" +
       "for(var k in h){if(Object.prototype.hasOwnProperty.call(h,k)){out[k]=h[k];}}" +
       "return out;}" +
+      "function hop(url){" +
+      "try{" +
+      "var abs=new URL(url,window.location.origin);" +
+      "if(abs.origin===window.location.origin&&abs.pathname.indexOf('/auth/google')===0&&window.BoosteryukBridge){" +
+      "var loc=window.BoosteryukBridge.resolveFirstHop(abs.href);" +
+      "if(loc&&loc!==abs.href){return loc;}" +
+      "}" +
+      "}catch(e){}" +
+      "return null;}" +
+      "var L=window.Location.prototype;" +
+      "var oa=L.assign,or=L.replace;" +
+      "L.assign=function(u){var t=hop(u);if(t){return oa.call(this,t);}return oa.call(this,u);};" +
+      "L.replace=function(u){var t=hop(u);if(t){return or.call(this,t);}return or.call(this,u);};" +
+      "var hd=Object.getOwnPropertyDescriptor(L,'href');" +
+      "if(hd&&hd.set&&hd.get){" +
+      "Object.defineProperty(L,'href',{configurable:true,enumerable:hd.enumerable,get:hd.get," +
+      "set:function(v){var t=hop(v);hd.set.call(this,t||v);}});}" +
       "window.fetch=function(input,init){" +
       "try{" +
       "var url=typeof input==='string'?input:((input&&input.url)||'');" +
@@ -85,6 +134,12 @@ public class MainActivity extends BridgeActivity {
     cookieManager.setAcceptThirdPartyCookies(webView, true);
 
     webView.getSettings().setUserAgentString(CHROME_UA);
+
+    /* Jembatan native untuk shim: resolver hop pertama rantai OAuth tanpa
+       mengikuti redirect, supaya URL konsent Google bisa dinavigasikan
+       langsung (lintas origin) alih-alih mengandalkan passthrough navigasi
+       same-origin yang terbukti tidak konsisten di perangkat. */
+    webView.addJavascriptInterface(new RedirectResolver(), "BoosteryukBridge");
 
 
     getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {

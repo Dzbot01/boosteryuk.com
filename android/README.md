@@ -46,7 +46,13 @@ sisi native (kontraknya dikunci `scripts/test-android-shell.mjs`):
    (endpoint server, bukan rute SPA) dilayani bundle -> `MainActivity`
    meneruskan path `/auth/google*` ke jaringan lewat
    `shouldInterceptRequest` yang mengembalikan null.
-3. Layar konsent `accounts.google.com` di WebView ditolak Google
+3. Navigasi same-origin `/auth/google` (hop pertama OAuth) tidak lagi
+   mengandalkan passthrough `shouldInterceptRequest`: shim mencegat
+   `location.assign/replace/href`, resolver native (`BoosteryukBridge
+   .resolveFirstHop`, tanpa mengikuti redirect) membaca `Location` 302 dari
+   PHP, lalu WebView dinavigasikan langsung ke URL konsent Google (lintas
+   origin, sesuai `allowNavigation`).
+4. Layar konsent `accounts.google.com` di WebView ditolak Google
    (disallowed_useragent) dan cookie pihak ketiga mati -> `MainActivity`
    membuang token `"; wv"` dari User-Agent dan mengaktifkan cookie pihak
    ketiga; `server.allowNavigation` menjaga rantai OAuth tetap di dalam
