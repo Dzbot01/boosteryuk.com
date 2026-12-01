@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "201460734565",
+    "project_id": "boosteryuk",
+    "storage_bucket": "boosteryuk.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:201460734565:android:539ed1fcc095aca0c8448c",
+        "android_client_info": {
+          "package_name": "com.boosteryuk.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "201460734565-phrh63ds7i7va0hlhh4571cj4itg3oau.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDtvRjg0pzkSICRDMN14gog0coQbh1E5kI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "201460734565-phrh63ds7i7va0hlhh4571cj4itg3oau.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

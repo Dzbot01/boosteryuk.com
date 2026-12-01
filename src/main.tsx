@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
+import AppSplash from './components/AppSplash';
+import PushRegistration from './components/PushRegistration';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import { SiteSettingsProvider } from './context/SiteSettingsContext';
@@ -25,6 +27,8 @@ function Root() {
           <SiteSettingsProvider>
             <BrandRewriter />
             <AuthProvider>
+              <AppSplash />
+              <PushRegistration />
               <OrderHistoryProvider>
                 <DepositProvider>
                   <BrowserRouter>

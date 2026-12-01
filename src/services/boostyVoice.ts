@@ -1,9 +1,8 @@
 // Controller suara "Guri Booster" (singleton pub/sub).
 // Dimulai setelah sesi login siap, termasuk redirect Google. Bila autoplay
 // diblokir, interaksi biasa berikutnya melanjutkan audio yang sama.
-// Audio & teks ucapan berasal dari file ElevenLabs di folder public
-// (/guri-sapaan.mp3 + /guri-sapaan.srt) — lihat data/boostyVoices.ts.
-import { BOOSTY_SEQUENCE, GURI_SAPAAN, muatCue, type BoostyVoice, type VoiceCue } from '../data/boostyVoices';
+// Audio dan transkrip web/aplikasi dipilih dari folder public — lihat data/boostyVoices.ts.
+import { BOOSTY_SEQUENCE, getGuriSapaan, muatCue, type BoostyVoice, type VoiceCue } from '../data/boostyVoices';
 
 /** full = sapaan + info reseller, welcome = sapaan saja, off = tanpa suara (diatur per child panel). */
 export type BoostyVoiceMode = 'full' | 'welcome' | 'off';
@@ -180,7 +179,7 @@ export const boostyVoice = {
    * start() bisa memutar suara walau request login memakan waktu lama.
    */
   prime() {
-    const first = GURI_SAPAAN;
+    const first = getGuriSapaan();
     if (!first || playing) return;
     const a = getEl();
     const token = ++primeToken;
@@ -206,7 +205,7 @@ export const boostyVoice = {
       return;
     }
     /* Satu audio untuk semua mode: sapaan baru sudah memuat info reseller. */
-    sequence = BOOSTY_SEQUENCE;
+    sequence = [getGuriSapaan()];
     playAt(0);
   },
   /** Hentikan & kosongkan subtitle. */

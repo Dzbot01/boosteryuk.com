@@ -33,7 +33,7 @@ assert.match(data, /gabungCuePendek\(parseSrt\(await res\.text\(\)\)\)/, 'isi .s
 assert.match(read('public/.htaccess'), /AddType text\/plain \.srt/, '.srt disajikan sebagai teks oleh Apache');
 
 const svc = read('src/services/boostyVoice.ts');
-assert.match(svc, /import \{ BOOSTY_SEQUENCE, GURI_SAPAAN, muatCue/, 'controller memakai transkrip dari .srt');
+assert.match(svc, /import \{ BOOSTY_SEQUENCE, getGuriSapaan, muatCue/, 'controller memilih suara sesuai platform dan memakai transkrip dari .srt');
 assert.match(svc, /void muatCue\(voice\)\.then\(/, 'subtitle diisi dari file .srt saat pemutaran');
 assert.ok(!/BOOSTY_RESELLER/.test(svc) && !/BOOSTY_RESELLER/.test(data), 'urutan dua audio (reseller lama) dihapus');
 

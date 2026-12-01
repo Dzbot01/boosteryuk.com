@@ -15,7 +15,9 @@ const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
   // GUARD: pesan data-only tidak punya payload.notification -> ambil fallback agar SW tidak error.
-  const n = (payload && payload.notification) || (payload && payload.data) || {};
+  // Firebase displays notification payloads itself; only render data-only messages here.
+  if (payload && payload.notification) return;
+  const n = (payload && payload.data) || {};
   const title = n.title || 'Boosteryuk';
   self.registration.showNotification(title, {
     body: n.body || '',

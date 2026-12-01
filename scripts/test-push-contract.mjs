@@ -1,0 +1,23 @@
+// Lightweight integration contract checks; live FCM and Android device tests are still required.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (path) => readFileSync(path, 'utf8');
+const google = JSON.parse(read('android/app/google-services.json'));
+assert.equal(google.project_info.project_id, 'boosteryuk');
+assert(google.client.some((c) => c.client_info.android_client_info.package_name === 'com.boosteryuk.app'));
+const gradle = read('android/app/build.gradle');
+assert.match(gradle, /firebase-messaging/);
+assert.match(gradle, /firebase-bom/);
+assert.match(read('android/app/src/main/AndroidManifest.xml'), /android.permission.POST_NOTIFICATIONS/);
+const api = read('php-api/push.php');
+for (const action of ['register', 'remove', 'list', 'send']) assert(api.includes(`'${action}'`));
+assert.match(api, /cp_require_admin/);
+assert.match(api, /FIREBASE_SERVICE_ACCOUNT_FILE/);
+for (const path of ['src/firebase.ts', 'src/pages/admin/AdminBroadcastPage.tsx']) assert.match(read(path), /\/push\.php/);
+assert.doesNotMatch(read('src/pages/admin/AdminBroadcastPage.tsx'), /cekidku\.my\.id/);
+const splash = read('public/app-splash.html');
+assert.doesNotMatch(splash, /<button\b/i);
+assert.match(splash, /logo-selesai/);
+assert.match(read('src/components/AppSplash.tsx'), /Capacitor\.isNativePlatform/);
+console.log('Push and splash integration contracts OK');

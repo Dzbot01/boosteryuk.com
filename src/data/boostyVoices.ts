@@ -1,11 +1,11 @@
 /**
  * Suara AI "Guri" (ElevenLabs voice "Kak Ceria") + transkrip ucapannya.
  * -------------------------------------------------------------
- * Semua audio lama DIHAPUS dan diganti SATU file baru yang diunggah ke folder
- * public (disajikan statis, tidak lagi di-bundle dari src/assets):
+ * Web tetap memakai sapaan dari folder public, sedangkan aplikasi native
+ * menggunakan pasangan MP3 dan SRT ElevenLabs yang diunggah 1 Desember 2026.
  *
- *   public/guri-sapaan.mp3  → audio sapaan (ElevenLabs, 30 Nov 2026)
- *   public/guri-sapaan.srt  → transkrip ucapan, SUMBER teks subtitle
+ *   public/guri-sapaan.mp3  → audio sapaan website (30 Nov 2026)
+ *   public/guri-sapaan.srt  → transkrip website, sumber teks subtitle
  *
  * File lama yang dihapus: src/assets/boosty-welcome.mp3,
  * src/assets/boosty-reseller.mp3, dan src/assets/login-welcome.mp3 (tak terpakai).
@@ -16,6 +16,7 @@
  * (lihat muatCue). Daftar `cues` di bawah hanyalah salinan dari file .srt yang
  * sama, dipakai sebagai cadangan bila server gagal menyajikan .srt.
  */
+import { Capacitor } from '@capacitor/core';
 import { gabungCuePendek, parseSrt, type SrtCue } from '../lib/srt';
 
 /** Satu baris ucapan: rentang waktu (detik) + teksnya. */
@@ -49,6 +50,31 @@ export const GURI_SAPAAN: BoostyVoice = {
     { start: 20.3, end: 23.5, text: 'Kalau butuh bantuan, hubungi aku via WhatsApp atau email ya.' },
   ],
 };
+
+/** Sapaan aplikasi dari unggahan ElevenLabs 1 Desember 2026; web tidak berubah. */
+export const GURI_SAPAAN_APLIKASI: BoostyVoice = {
+  id: 'welcome-app',
+  // Nama file asli mengandung spasi: encode URI agar cocok dengan URL audio WebView.
+  src: encodeURI('/ElevenLabs_2026-12-01T08_51_29_Kak Ceria - Cute Kids Storyteller_pvc_s50_sim75_v4.mp3'),
+  srt: '/ElevenLabs_2026-12-01T08_51_29_Kak_Ceria_-_Cute_Kids_Storyteller_pvc_s50_sim75_v4_ind.srt',
+  label: 'Sapaan Guri',
+  // Cadangan sama persis dengan cue dalam file SRT aplikasi bila fetch gagal.
+  cues: [
+    { start: 0.16, end: 3.46, text: 'Halo, Kak! Selamat datang di aplikasi Booster Yuk!' },
+    { start: 3.46, end: 5.96, text: 'Lagi cari apa hari ini? Layanan sosial media' },
+    { start: 5.96, end: 9.24, text: 'marketing, top up game favorit, AI agent, atau' },
+    { start: 9.24, end: 12.78, text: 'layanan PPOB? Ada! Bergabung dengan reseller' },
+    { start: 12.78, end: 16.04, text: 'dan dapatkan child panel versimu sendiri. Semua' },
+    { start: 16.04, end: 18.24, text: 'sudah termasuk dengan layanan top up game dan' },
+    { start: 18.24, end: 21.36, text: 'PPOB. Kalau butuh bantuan, hubungi aku via WhatsApp' },
+    { start: 21.38, end: 22.16, text: 'atau email, ya.' },
+  ],
+};
+
+/** Pilih pada saat diputar, termasuk prime/replay; browser tetap memakai versi web. */
+export function getGuriSapaan(): BoostyVoice {
+  return Capacitor.isNativePlatform() ? GURI_SAPAAN_APLIKASI : GURI_SAPAAN;
+}
 
 /** Alias nama lama (masih dipakai controller suara & dokumentasi). */
 export const BOOSTY_WELCOME = GURI_SAPAAN;
