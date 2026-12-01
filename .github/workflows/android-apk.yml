@@ -61,7 +61,30 @@ jobs:
             exit 1
           fi
           cd android && chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --quiet
+          if ./gradlew assembleDebug --no-daemon --quiet > ../gradle-build.log 2>&1; then
+            rm -f ../gradle-build.log
+          else
+            python3 - <<'PYLOG'
+          import os
+          from pathlib import Path
+          raw = Path("../gradle-build.log").read_text(errors="replace")
+          for key in ("KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD"):
+              secret = os.environ.get(key, "")
+              if secret:
+                  raw = raw.replace(secret, "[REDACTED]")
+          Path("../gradle-build-redacted.log").write_text("\n".join(raw.splitlines()[-100:]) + "\n")
+          PYLOG
+            exit 1
+          fi
+
+      - name: Simpan diagnostik Gradle yang sudah disensor
+        if: failure()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f gradle-build-redacted.log
+          git commit -m "Diagnostik Gradle tersensor" || true
+          git push origin HEAD:${{ github.ref_name }} || true
 
       - name: Verifikasi sidik jari APK
         run: |
