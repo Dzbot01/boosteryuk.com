@@ -363,7 +363,7 @@ assert.ok(existsSync('public/images/payment/heleket.png'), 'file logo ada di rep
 assert.ok(existsSync('public/images/deposit-ilustrasi.webp'), 'ilustrasi deposit ada di repo');
 assert.match(page, /data-ikon-deposit="desktop"/, 'halaman deposit memuat ilustrasi versi desktop');
 assert.match(page, /data-ikon-deposit="mobile"/, 'halaman deposit memuat ilustrasi versi mobile');
-assert.match(page, /className="pointer-events-none absolute right-0 top-0 hidden w-40 select-none lg:block xl:w-52"/, 'versi desktop di pojok kanan atas dan hanya tampil di lg+');
+assert.match(page, /className="pointer-events-none absolute right-0 top-10 hidden w-56 select-none lg:block xl:w-72"/, 'versi desktop di sisi kanan atas, berjarak dari header, lebih besar, hanya tampil di lg+');
 assert.match(page, /className="pointer-events-none mx-auto mt-6 w-44 select-none sm:w-52 lg:hidden"/, 'versi mobile hanya tampil di bawah lg');
 const kartu = read('src/components/HeleketInvoiceCard.tsx');
 assert.match(kartu, /import IkonHeleket, \{ HeleketBadge \} from '\.\/IkonHeleket';/, 'kartu invoice memakai logo Heleket');
@@ -502,7 +502,8 @@ try {
   assert.equal(ikonDesktop.getAttribute('src'), '/images/deposit-ilustrasi.webp', 'illustrasi memakai berkas webp transparan');
   assert.match(ikonDesktop.className, /\blg:block\b/, 'versi desktop tampil mulai lg');
   assert.match(ikonDesktop.className, /\bhidden\b/, 'versi desktop tersembunyi di mobile');
-  assert.match(ikonDesktop.className, /absolute right-0 top-0/, 'versi desktop menempel pojok kanan atas halaman');
+  assert.match(ikonDesktop.className, /absolute right-0 top-10/, 'versi desktop di sisi kanan atas dengan jarak dari header (tidak menempel)');
+  assert.match(ikonDesktop.className, /\bw-56\b/, 'versi desktop diperbesar (w-56, xl:w-72)');
   assert.match(ikonMobile.className, /\blg:hidden\b/, 'versi mobile hilang di desktop');
   const modalCard = document.querySelector('[data-modal-deposit="true"]');
   assert.ok(modalCard, 'card channel pembayaran ada');
