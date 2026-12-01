@@ -9,7 +9,7 @@ cd android || exit 1
 status=$?
 cat "$LOG"
 if [ "$status" -ne 0 ]; then
-  adb logcat -d -v brief AndroidRuntime:E chromium:E '*:S' > "$LOGCAT" 2>/dev/null || true
+  adb logcat -d -v brief AndroidRuntime:E chromium:I '*:S' > "$LOGCAT" 2>/dev/null || true
   python3 - "$LOG" "$LOGCAT" <<'PY'
 import glob, os, re, sys, xml.etree.ElementTree as ET
 
@@ -40,7 +40,7 @@ meaningful = [line for line in lines if not line.startswith('> Task ') and line.
 annotation('Gradle output tail:\n' + '\n'.join(meaningful[-35:]))
 if os.path.exists(sys.argv[2]):
     with open(sys.argv[2], errors='replace') as f:
-        crash = [line for line in f if re.search(r'FATAL EXCEPTION|Caused by:|com\.boosteryuk\.app|chromium.*(SyntaxError|Uncaught)', line)]
+        crash = [line for line in f if re.search(r'FATAL EXCEPTION|Caused by:|com\.boosteryuk\.app|chromium.*(SyntaxError|Uncaught|JS ERROR)', line)]
     if crash:
         annotation('Emulator crash log:\n' + ''.join(crash[-15:]))
 PY
