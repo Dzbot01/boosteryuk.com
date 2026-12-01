@@ -56,14 +56,19 @@ export interface ExportSignal {
   aborted: boolean;
 }
 
-/** Gabungkan filter CSS jadi properti canvas (kecerahan/kontras/saturasi + filter preset). */
-function cssToCanvas(adjust: Record<string, number>, filterCss: string, strength: number) {
+/**
+ * Gabungkan filter CSS jadi properti canvas (kecerahan/kontras/saturasi + preset).
+ * String KOSONG bila tidak ada yang diubah: ctx.filter lalu tidak disentuh sama
+ * sekali. Ini penting — sebagian browser/GPU mengembalikan frame hitam bila
+ * drawImage(video) dijalankan dengan ctx.filter terpasang, walau nilainya netral.
+ */
+export function cssToCanvas(adjust: Record<string, number>, filterCss: string, strength: number) {
   const a = { Brightness: 0, Contrast: 0, Saturation: 0, ...adjust };
-  const parts = [
-    `brightness(${(100 + a.Brightness) / 100})`,
-    `contrast(${(100 + a.Contrast) / 100})`,
-    `saturate(${(100 + a.Saturation) / 100})`,
-  ];
+  const diubah = (v: number) => Math.abs(Number(v) || 0) > 0.5;
+  const parts: string[] = [];
+  if (diubah(a.Brightness)) parts.push(`brightness(${(100 + a.Brightness) / 100})`);
+  if (diubah(a.Contrast)) parts.push(`contrast(${(100 + a.Contrast) / 100})`);
+  if (diubah(a.Saturation)) parts.push(`saturate(${(100 + a.Saturation) / 100})`);
   if (strength > 0 && filterCss) parts.push(filterCss);
   return parts.join(' ');
 }
@@ -109,44 +114,89 @@ interface DrawArgs {
   stageH?: number;
 }
 
-/** Gambar satu frame timeline ke canvas (dipakai untuk PNG maupun rekaman video). */
-export function drawFrame({ ctx, w, h, time, assets, clips, videos, images, style, stageW, stageH }: DrawArgs) {
-  ctx.save();
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, w, h);
-  const filter = cssToCanvas(style.adjust, style.filterCss, style.filterStrength);
-  try {
-    ctx.filter = filter;
-  } catch {
-    /* browser tanpa ctx.filter: frame tetap digambar apa adanya */
-  }
-  ctx.globalAlpha = Math.max(0, Math.min(1, (style.opacity ?? 100) / 100));
+/** Hasil satu percobaan menggambar frame. */
+export type HasilFrame =
+  /** Media benar-benar digambar ke canvas. */
+  | 'media'
+  /** Tidak ada clip media pada waktu ini → canvas diisi hitam (jeda antar clip). */
+  | 'kosong'
+  /** Clip ADA tetapi medianya belum bisa didekode (sedang seek / buffering) →
+   *  canvas DIBIARKAN apa adanya. Frame terakhir tetap terekam, jadi hasilnya
+   *  video yang menahan gambar sebentar — BUKAN kedipan layar hitam. */
+  | 'tunggu';
+
+/**
+ * Gambar satu frame timeline ke canvas (dipakai untuk PNG maupun rekaman video).
+ *
+ * Aturan utamanya: canvas hanya dihapus/ditimpa bila memang ada yang mau
+ * digambar. Versi lama selalu mengisi hitam lebih dulu lalu menggambar "bila
+ * media siap"; akibatnya setiap kali elemen video sedang seek (koreksi drift)
+ * atau belum selesai buffering, frame yang terekam adalah layar hitam — itulah
+ * penyebab ekspor berisi video hitam/kosong walau preview normal.
+ */
+export function drawFrame({ ctx, w, h, time, assets, clips, videos, images, style, stageW, stageH }: DrawArgs): HasilFrame {
+  /** Jeda antar clip / media tanpa berkas: hitam memang isi frame yang benar. */
+  const frameHitam = (): HasilFrame => {
+    ctx.save();
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+    return 'kosong';
+  };
 
   // Clip media (gambar ATAU video) yang berada di bawah waktu ini; gambar hidup di
   // track 'video' sama seperti video, jadi keduanya ikut ter-render.
   const clip = clips.find((c) => c.track === 'video' && time >= c.start && time <= c.start + c.duration);
   const asset = clip?.assetId ? assets.find((a) => a.id === clip.assetId) : undefined;
+
+  let sumber: CanvasImageSource | null = null;
+  let sw = 0;
+  let sh = 0;
+  if (asset?.kind === 'video') {
+    const v = videos.get(asset.id);
+    if (!v) return frameHitam();
+    // Sedang seek / belum punya frame terdecode → tunggu, jangan hitamkan canvas.
+    if (v.seeking || v.readyState < 2 || !(v.videoWidth > 0)) return 'tunggu';
+    sumber = v;
+    sw = v.videoWidth || 16;
+    sh = v.videoHeight || 9;
+  } else if (asset?.kind === 'image') {
+    const im = images.get(asset.id);
+    if (!im) return frameHitam();
+    if (!im.complete || !(im.naturalWidth > 0)) return 'tunggu';
+    sumber = im;
+    sw = im.naturalWidth;
+    sh = im.naturalHeight;
+  } else {
+    return frameHitam();
+  }
+
+  ctx.save();
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, w, h);
+  const filter = cssToCanvas(style.adjust, style.filterCss, style.filterStrength);
+  if (filter) {
+    try {
+      ctx.filter = filter;
+    } catch {
+      /* browser tanpa ctx.filter: frame tetap digambar apa adanya */
+    }
+  }
+  ctx.globalAlpha = Math.max(0, Math.min(1, (style.opacity ?? 100) / 100));
+
   // Skala mengikuti preview Player: 100% = ukuran asli 1:1.
   const scale = Math.max(0.05, (style.zoomPct ?? 100) / 100);
   const kx = stageW && stageW > 0 ? w / stageW : 1;
   const ky = stageH && stageH > 0 ? h / stageH : 1;
 
-  const draw = (src: CanvasImageSource, sw: number, sh: number) => {
-    if (!(sw > 0) || !(sh > 0)) return;
+  if (sumber && sw > 0 && sh > 0) {
     const ratio = Math.min(w / sw, h / sh);
     const dw = sw * ratio * scale;
     const dh = sh * ratio * scale;
-    ctx.drawImage(src, (w - dw) / 2 + (style.posX || 0) * kx, (h - dh) / 2 + (style.posY || 0) * ky, dw, dh);
-  };
-
-  if (asset?.kind === 'video') {
-    const v = videos.get(asset.id);
-    if (v && v.readyState >= 2) draw(v, v.videoWidth || 16, v.videoHeight || 9);
-  } else if (asset?.kind === 'image') {
-    const im = images.get(asset.id);
-    if (im && im.naturalWidth > 0) draw(im, im.naturalWidth, im.naturalHeight);
+    ctx.drawImage(sumber, (w - dw) / 2 + (style.posX || 0) * kx, (h - dh) / 2 + (style.posY || 0) * ky, dw, dh);
   }
   ctx.restore();
+  return 'media';
 }
 
 /* ------------------------------------------------------------------ *
@@ -300,18 +350,90 @@ function download(blob: Blob, name: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 8000);
 }
 
-function putarAman(el: HTMLMediaElement, onBlokir: () => void) {
-  try {
-    const p = el.play() as unknown as Promise<void> | undefined;
-    if (p && typeof p.catch === 'function')
-      p.catch((e: unknown) => {
-        // AbortError = play() digantikan seek/pause (wajar). NotAllowedError = autoplay
-        // diblokir browser → ekspor tidak mungkin benar, laporkan ke user.
-        if ((e as { name?: string })?.name === 'NotAllowedError') onBlokir();
-      });
-  } catch {
-    /* abaikan */
+/** Tunggu sebentar (dipakai pra-gulung ekspor; tidak bergantung requestAnimationFrame). */
+const tidur = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+/**
+ * Tunggu sampai elemen video punya frame yang bisa digambar: tidak sedang seek dan
+ * readyState minimal HAVE_CURRENT_DATA. Tanpa ini, rekaman dimulai sebelum decoder
+ * siap dan awal file berisi layar hitam.
+ */
+async function tungguSiap(el: HTMLVideoElement, timeoutMs = 8000, signal?: ExportSignal): Promise<boolean> {
+  const batas = Date.now() + timeoutMs;
+  while (Date.now() < batas) {
+    if (signal?.aborted) return false;
+    if (!el.seeking && el.readyState >= 2 && el.videoWidth > 0) return true;
+    await tidur(50);
   }
+  return !el.seeking && el.readyState >= 2 && el.videoWidth > 0;
+}
+
+/**
+ * Durasi clip yang masih PLACEHOLDER diperbaiki dari durasi media yang benar-benar
+ * terbaca saat ekspor. Ketika metadata video belum sempat masuk store, clip dibuat
+ * dengan durasi 0.1 detik; bila itu ikut diekspor, hasilnya file super pendek yang
+ * tampak "kosong" (atau layar hitam sepanjang audio yang lebih panjang).
+ * Catatan: trim manual tidak bisa menghasilkan clip 0.1 detik (batas minimum trim 1
+ * detik), jadi nilai <= 0.1 selalu berarti placeholder.
+ */
+export function perbaikiClip(clips: Clip[], assets: MediaAsset[], media: MediaSiap): Clip[] {
+  return clips.map((c) => {
+    if (!c.assetId) return c;
+    const a = assets.find((x) => x.id === c.assetId);
+    if (!a) return c;
+    const elemen = c.track === 'audio' ? media.audios.get(c.id) : a.kind === 'video' ? media.videos.get(a.id) : undefined;
+    const asli = Number(elemen?.duration || a.duration || 0);
+    if (!isFinite(asli) || asli <= 0) return c;
+    const placeholder = c.pending === true || c.duration <= 0.1;
+    if (!placeholder) return c;
+    return { ...c, duration: Math.max(0.1, asli - Math.max(0, c.inPoint || 0)), pending: false };
+  });
+}
+
+/** Elemen yang janji play()-nya masih berjalan — jangan dipanggil ulang. */
+const janjiPlay = new WeakSet<HTMLMediaElement>();
+
+/**
+ * putar() defensif + anti-bentrok.
+ *  - Elemen yang janjinya belum selesai TIDAK dipanggil lagi: pemanggilan berulang
+ *    membuat play() saling membatalkan (AbortError) sehingga video tidak pernah
+ *    benar-benar berjalan, currentTime diam, koreksi drift lalu men-seek tiap frame
+ *    → seluruh hasil rekaman jadi layar hitam.
+ *  - NotAllowedError (autoplay ditolak) dicoba sekali lagi dalam keadaan bisu,
+ *    karena pemutaran tanpa suara selalu diizinkan browser. Lebih baik video
+ *    terbentuk tanpa suara daripada tidak terbentuk sama sekali.
+ */
+function putarAman(el: HTMLMediaElement, onBlokir: () => void) {
+  if (janjiPlay.has(el) || !el.paused) return;
+  janjiPlay.add(el);
+  const coba = (bisukan: boolean) => {
+    try {
+      if (bisukan) el.muted = true;
+      const p = el.play() as unknown as Promise<void> | undefined;
+      if (!p || typeof p.then !== 'function') {
+        janjiPlay.delete(el);
+        return;
+      }
+      p.then(
+        () => janjiPlay.delete(el),
+        (e: unknown) => {
+          // AbortError = play() digantikan seek/pause (wajar). NotAllowedError = autoplay
+          // diblokir browser → coba bisu; bila masih ditolak, laporkan ke user.
+          if ((e as { name?: string })?.name === 'NotAllowedError') {
+            if (!bisukan) {
+              coba(true);
+              return;
+            }
+            onBlokir();
+          }
+          janjiPlay.delete(el);
+        },
+      );
+    } catch {
+      janjiPlay.delete(el);
+    }
+  };
+  coba(false);
 }
 
 /* ------------------------------------------------------------------ *
@@ -340,6 +462,12 @@ export interface ExportVideoResult {
   h: number;
   /** True bila format yang diminta tidak didukung sehingga container diganti. */
   fallbackContainer: boolean;
+  /** True bila browser menahan AudioContext sehingga file tidak berisi suara. */
+  tanpaAudio: boolean;
+  /** Jumlah frame yang benar-benar berisi media (0 berarti hasil pasti hitam). */
+  frameMedia: number;
+  /** Jumlah frame yang ditahan karena media belum siap didekode. */
+  frameTunggu: number;
 }
 
 /**
@@ -355,45 +483,81 @@ export async function exportVideo(args: ExportVideoArgs): Promise<ExportVideoRes
     throw new Error('Browser ini tidak punya MediaRecorder, jadi video tidak bisa direkam. Pakai Chrome/Edge/Firefox terbaru atau pilih format PNG.');
   }
 
+  /* AudioContext dibuat SEBELUM await apa pun: di titik ini klik Export masih
+     dihitung browser sebagai gestur user, jadi context diizinkan berjalan. Kalau
+     baru dibuat setelah media selesai dimuat, context bisa tertahan (suspended);
+     elemen video yang suaranya dirutekan ke graph suspended ikut MACET sehingga
+     currentTime tidak maju, koreksi drift men-seek tanpa henti, dan hasil rekaman
+     berubah jadi layar hitam. */
+  const AudioCtor: typeof AudioContext | undefined =
+    window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  let audioCtx: AudioContext | null = null;
+  if (AudioCtor) {
+    try {
+      audioCtx = new AudioCtor();
+      if (audioCtx.state !== 'running') await Promise.race([audioCtx.resume(), tidur(3000)]);
+    } catch {
+      audioCtx = null;
+    }
+  }
+  if (audioCtx && audioCtx.state !== 'running') {
+    // Context tidak bisa dijalankan: tutup, dan ekspor lanjut tanpa audio (elemen
+    // akan dibisukan supaya pemutarannya tidak mungkin ditahan browser).
+    try {
+      await audioCtx.close();
+    } catch {
+      /* abaikan */
+    }
+    audioCtx = null;
+  }
+  const tutupAudio = () => {
+    if (audioCtx) audioCtx.close().catch(() => undefined);
+  };
+
   onProgress?.({ phase: 'menyiapkan', pct: 2, detik: 0, total: duration, pesan: 'Memuat media…' });
   const media = await siapkanMedia({ assets, clips });
   if (media.gagal.length) {
     media.lepas();
+    tutupAudio();
     throw new Error(`Media tidak dapat dibaca: ${media.gagal.join(', ')}. Muat ulang filenya lalu coba ekspor lagi.`);
   }
 
+  /* Durasi clip placeholder (0.1 detik / pending) diperbaiki dari media asli, lalu
+     SEMUA langkah berikut memakai daftar yang sudah rapi: rasio canvas, panjang
+     rekaman, sinkronisasi, dan penggambaran frame. */
+  const clipSiap = perbaikiClip(clips, assets, media);
+  const durasi = args.duration && args.duration > 0 ? args.duration : Math.max(duration, projectEnd(clipSiap));
+
   const canvas = document.createElement('canvas');
-  const { w, h } = ukuranCanvas(RES_HEIGHT[settings.resolution] || 1080, rasioDariMedia(clips, assets), media.videos, media.images);
+  const { w, h } = ukuranCanvas(RES_HEIGHT[settings.resolution] || 1080, rasioDariMedia(clipSiap, assets), media.videos, media.images);
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) {
     media.lepas();
+    tutupAudio();
     throw new Error('Canvas 2D tidak tersedia di browser ini.');
   }
   if (typeof canvas.captureStream !== 'function') {
     media.lepas();
+    tutupAudio();
     throw new Error('Browser ini tidak mendukung canvas.captureStream, jadi video tidak bisa direkam. Coba Chrome/Edge/Firefox terbaru atau ekspor PNG.');
   }
 
   const mime = pilihMime(settings.format);
   if (!mime) {
     media.lepas();
+    tutupAudio();
     throw new Error('Browser ini tidak mendukung perekaman video (tidak ada codec yang cocok). Coba format WEBM atau ekspor PNG.');
   }
   const ext = mime.includes('mp4') ? 'mp4' : 'webm';
   const fallbackContainer = settings.format !== 'WEBM' && ext !== 'mp4';
 
   /* ---- Audio: campur suara video asli + semua clip audio ke satu tujuan ---- */
-  const AudioCtor: typeof AudioContext | undefined =
-    window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   const stream = canvas.captureStream(settings.fps);
-  let audioCtx: AudioContext | null = null;
   const punyaAudio = media.videos.size > 0 || media.audios.size > 0;
-  if (AudioCtor && punyaAudio) {
+  if (audioCtx && punyaAudio) {
     try {
-      audioCtx = new AudioCtor();
-      if (audioCtx.state === 'suspended') await audioCtx.resume();
       const dest = audioCtx.createMediaStreamDestination();
       const master = audioCtx.createGain();
       master.gain.value = Math.max(0, Math.min(2, (style.volume ?? 100) / 100));
@@ -419,6 +583,28 @@ export async function exportVideo(args: ExportVideoArgs): Promise<ExportVideoRes
     } catch {
       audioCtx = null; // tanpa audio: video tetap diekspor (lebih baik daripada gagal total)
     }
+  }
+  /** True bila timeline punya suara tetapi tidak bisa ikut direkam. */
+  const tanpaAudio = punyaAudio && !audioCtx;
+  if (!audioCtx) {
+    // Tanpa graph audio, semua elemen off-DOM dibisukan: pemutaran bisu SELALU
+    // diizinkan browser, jadi frame video pasti berjalan walau tanpa suara.
+    for (const v of media.videos.values()) {
+      try {
+        v.muted = true;
+      } catch {
+        /* abaikan */
+      }
+    }
+    for (const el of media.audios.values()) {
+      try {
+        el.muted = true;
+      } catch {
+        /* abaikan */
+      }
+    }
+    if (tanpaAudio)
+      onProgress?.({ phase: 'menyiapkan', pct: 3, detik: 0, total: durasi, pesan: 'Browser menahan audio — video tetap diekspor tanpa suara.' });
   }
 
   let rec: MediaRecorder | null = null;
@@ -471,9 +657,12 @@ export async function exportVideo(args: ExportVideoArgs): Promise<ExportVideoRes
     rec!.addEventListener('error', () => resolve(null));
   });
 
-  const videoClips = clips.filter((c) => c.track === 'video').sort((a, b) => a.start - b.start);
-  const audioClips = clips.filter((c) => c.track === 'audio');
+  const videoClips = clipSiap.filter((c) => c.track === 'video').sort((a, b) => a.start - b.start);
+  const audioClips = clipSiap.filter((c) => c.track === 'audio');
   const rate = Math.max(0.1, style.speed || 1);
+  /** Frame yang benar-benar berisi media, dan yang ditahan karena media belum siap. */
+  let frameMedia = 0;
+  let frameTunggu = 0;
 
   /** Putar/jeda tiap media sesuai waktu rekaman + koreksi drift (sama seperti Player). */
   const sinkron = (t: number) => {
@@ -489,7 +678,9 @@ export async function exportVideo(args: ExportVideoArgs): Promise<ExportVideoRes
         /* abaikan */
       }
       if (aktif) {
-        if (Math.abs(v.currentTime - want) > 0.35) {
+        // Seek HANYA bila elemen tidak sedang seek: men-seek tiap frame membuat
+        // decoder terus membatalkan pekerjaannya dan frame tidak pernah tergambar.
+        if (!v.seeking && Math.abs(v.currentTime - want) > 0.35) {
           try {
             v.currentTime = want;
           } catch {
@@ -522,7 +713,42 @@ export async function exportVideo(args: ExportVideoArgs): Promise<ExportVideoRes
     }
   };
 
-  onProgress?.({ phase: 'merekam', pct: 4, detik: 0, total: duration, pesan: 'Merekam…' });
+  /* ---- Pra-gulung: frame pertama HARUS sudah berisi media sebelum recorder
+     dinyalakan. Tiap video di-seek ke titik masuk clipnya lalu ditunggu sampai
+     punya frame terdecode; tanpa langkah ini awal file selalu hitam (dan bila
+     media tidak pernah siap, seluruh file jadi hitam). ---- */
+  onProgress?.({ phase: 'menyiapkan', pct: 3, detik: 0, total: durasi, pesan: 'Menyiapkan frame pertama…' });
+  for (const c of videoClips) {
+    const a = c.assetId ? assets.find((x) => x.id === c.assetId) : null;
+    const v = a ? media.videos.get(a.id) : undefined;
+    if (!v) continue;
+    const titik = Math.max(0, c.inPoint || 0);
+    if (!v.seeking && Math.abs(v.currentTime - titik) > 0.05) {
+      try {
+        v.currentTime = titik;
+      } catch {
+        /* abaikan */
+      }
+    }
+    await tungguSiap(v, 8000, signal);
+  }
+  const gambarFrame = (time: number) =>
+    drawFrame({ ctx, w, h, time, assets, clips: clipSiap, videos: media.videos, images: media.images, style, stageW, stageH });
+  let hasilAwal = gambarFrame(0);
+  const batasAwal = Date.now() + 10000;
+  while (hasilAwal === 'tunggu' && Date.now() < batasAwal && !signal?.aborted) {
+    await tidur(80);
+    hasilAwal = gambarFrame(0);
+  }
+  if (signal?.aborted) {
+    bersih();
+    media.lepas();
+    tutupAudio();
+    throw new Error('Export dibatalkan.');
+  }
+  if (hasilAwal === 'media') frameMedia++;
+
+  onProgress?.({ phase: 'merekam', pct: 4, detik: 0, total: durasi, pesan: 'Merekam…' });
   let mulai = 0;
   try {
     rec.start(250); // timeslice: data mengalir bertahap, tidak menunggu stop saja
@@ -544,7 +770,7 @@ export async function exportVideo(args: ExportVideoArgs): Promise<ExportVideoRes
       // Watchdog: rekaman real-time tidak boleh menggantung tanpa batas.
       watchdog = window.setTimeout(
         () => akhiri(new Error('Perekaman melewati batas waktu (browser menahan tab ini). Tutup tab lain / jangan minimize layar lalu ulangi ekspor.')),
-        (duration + 25) * 1000,
+        (durasi + 25) * 1000,
       );
       const langkah = () => {
         if (kelar) return;
@@ -552,11 +778,16 @@ export async function exportVideo(args: ExportVideoArgs): Promise<ExportVideoRes
         if (blokirAutoplay) {
           return akhiri(new Error('Browser memblokir pemutaran media. Klik sekali di halaman ini, lalu jalankan Export lagi.'));
         }
-        const t = Math.min((performance.now() - mulai) / 1000, duration);
+        const t = Math.min((performance.now() - mulai) / 1000, durasi);
         sinkron(t);
-        drawFrame({ ctx, w, h, time: t, assets, clips, videos: media.videos, images: media.images, style, stageW, stageH });
-        onProgress?.({ phase: 'merekam', pct: Math.min(99, 4 + (t / duration) * 95), detik: t, total: duration });
-        if (t >= duration) akhiri(null);
+        // Canvas HANYA ditimpa bila memang ada yang bisa digambar. Saat media sedang
+        // seek/buffering, frame terakhir dibiarkan tertahan — hasilnya video yang
+        // menahan gambar sejenak, bukan kedipan layar hitam.
+        const hasil = gambarFrame(t);
+        if (hasil === 'media') frameMedia++;
+        else if (hasil === 'tunggu') frameTunggu++;
+        onProgress?.({ phase: 'merekam', pct: Math.min(99, 4 + (t / durasi) * 95), detik: t, total: durasi });
+        if (t >= durasi) akhiri(null);
       };
       const loop = () => {
         if (kelar) return;
@@ -596,9 +827,21 @@ export async function exportVideo(args: ExportVideoArgs): Promise<ExportVideoRes
   if (!blob || blob.size < 1024) {
     throw new Error('Hasil rekaman kosong. Browser kemungkinan memblokir perekaman di tab ini — coba lagi tanpa meminimize layar, atau turunkan resolusi.');
   }
-  onProgress?.({ phase: 'menyimpan', pct: 100, detik: duration, total: duration, pesan: 'Menyimpan file…' });
+  /* Penjaga terakhir: file hitam tidak boleh sampai ke tangan user. Bila timeline
+     punya clip media tetapi tidak satu frame pun berhasil digambar, ekspor dibalas
+     pesan yang bisa ditindaklanjuti (bukan file rusak yang membingungkan). */
+  const adaClipMedia = videoClips.some((c) => {
+    const a = c.assetId ? assets.find((x) => x.id === c.assetId) : null;
+    return !!a && !!a.url && (a.kind === 'video' || a.kind === 'image');
+  });
+  if (adaClipMedia && frameMedia === 0) {
+    throw new Error(
+      'Hasil rekaman tidak memuat gambar media sama sekali (browser menahan decode video di tab ini). Tutup tab lain, jangan minimize layar, atau turunkan resolusi lalu ulangi ekspor.',
+    );
+  }
+  onProgress?.({ phase: 'menyimpan', pct: 100, detik: durasi, total: durasi, pesan: 'Menyimpan file…' });
   download(blob, `${namaFileAman(settings.filename)}.${ext}`);
-  return { blob, ext, mime, duration, w, h, fallbackContainer };
+  return { blob, ext, mime, duration: durasi, w, h, fallbackContainer, tanpaAudio, frameMedia, frameTunggu };
 }
 
 /* ------------------------------------------------------------------ *
@@ -623,14 +866,17 @@ export async function exportPng({ assets, clips, style, time, filename, resoluti
   const media = await siapkanMedia({ assets, clips });
   try {
     if (media.gagal.length) throw new Error(`Media tidak dapat dibaca: ${media.gagal.join(', ')}.`);
+    // Durasi placeholder diperbaiki dulu: playhead yang berada di luar durasi 0.1
+    // detik (metadata belum masuk store) akan membuat PNG hitam.
+    const clipSiap = perbaikiClip(clips, assets, media);
     const canvas = document.createElement('canvas');
-    const { w, h } = ukuranCanvas(RES_HEIGHT[resolution] || 1080, rasioDariMedia(clips, assets), media.videos, media.images);
+    const { w, h } = ukuranCanvas(RES_HEIGHT[resolution] || 1080, rasioDariMedia(clipSiap, assets), media.videos, media.images);
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('Canvas 2D tidak tersedia di browser ini.');
     // Video perlu di-seek ke waktu frame supaya PNG-nya bukan frame pertama.
-    for (const c of clips.filter((x) => x.track === 'video')) {
+    for (const c of clipSiap.filter((x) => x.track === 'video')) {
       const a = c.assetId ? assets.find((x) => x.id === c.assetId) : null;
       const v = a ? media.videos.get(a.id) : undefined;
       if (!v || !(time >= c.start && time <= c.start + c.duration)) continue;
@@ -640,8 +886,12 @@ export async function exportPng({ assets, clips, style, time, filename, resoluti
         /* abaikan */
       }
       await tungguMuat(v, 'seeked', () => Math.abs(v.currentTime - ((c.inPoint || 0) + (time - c.start))) < 0.5, 5000);
+      // Tunggu sampai frame-nya benar-benar bisa digambar (seek selesai + terdecode).
+      await tungguSiap(v, 5000);
     }
-    drawFrame({ ctx, w, h, time, assets, clips, videos: media.videos, images: media.images, style, stageW, stageH });
+    const hasil = drawFrame({ ctx, w, h, time, assets, clips: clipSiap, videos: media.videos, images: media.images, style, stageW, stageH });
+    if (hasil === 'tunggu')
+      throw new Error('Frame video belum siap digambar (browser masih men-decode media ini). Tunggu sebentar lalu ulangi, atau geser playhead ke bagian yang sudah tampil di preview.');
     const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
     if (!blob) throw new Error('Gagal membuat PNG dari canvas.');
     download(blob, `${namaFileAman(filename)}.png`);

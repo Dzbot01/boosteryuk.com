@@ -289,6 +289,9 @@ export const useEditor = create<EditorState>((set, get) => ({
       thumb: asset.thumb,
       waveform: asset.kind === 'audio' ? Array.from({ length: 60 }, (_, i) => 0.25 + Math.abs(Math.sin(i / 3)) * 0.7) : undefined,
       chips: asset.kind === 'audio' ? ['Audio', asset.name] : ['Name', asset.name],
+      // Durasi masih tebakan (metadata media belum terbaca) → ditandai supaya
+      // diperbarui begitu durasi asli diketahui, termasuk saat ekspor.
+      pending: !(asset.duration > 0),
     };
     set({ clips: [...s.clips, clip], selected: clip.id });
   },
