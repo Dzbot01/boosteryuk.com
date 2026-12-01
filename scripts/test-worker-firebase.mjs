@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, verify } from 'node:crypto';
+import worker from '../worker/app-api-proxy.js';
+
+const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const account = { type: 'service_account', project_id: 'boosteryuk', client_email: 'test@boosteryuk.iam.gserviceaccount.com', private_key: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() };
+const env = { PUSH_GATEWAY_KEY: 'a'.repeat(64), FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify(account), ASSETS: { fetch: async () => new Response('assets') } };
+const ctx = { waitUntil() {} };
+const devices = [ { id: 1, token: 'a'.repeat(30) }, { id: 2, token: 'b'.repeat(30) }, { id: 3, token: 'c'.repeat(30) } ];
+const payload = { title: 'Halo', body: 'Pesan percobaan', image: 'https://example.com/img.png', devices };
+const req = (body = payload, key = env.PUSH_GATEWAY_KEY, method = 'POST') => new Request('https://app.boosteryuk.com/api/push-gateway', { method, headers: { 'X-Push-Gateway-Key': key, 'Content-Type': 'application/json' }, ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) });
+let calls = [];
+let oauthStatus = 200;
+globalThis.fetch = async (url, init) => {
+  calls.push({ url, init });
+  if (url === 'https://oauth2.googleapis.com/token') {
+    const p = new URLSearchParams(init.body);
+    assert.equal(p.get('grant_type'), 'urn:ietf:params:oauth:grant-type:jwt-bearer');
+    const parts = p.get('assertion').split('.');
+    assert.equal(parts.length, 3);
+    assert.equal(verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), pair.publicKey, Buffer.from(parts[2], 'base64url')), true, 'JWT signed by service-account key');
+    const claims = JSON.parse(Buffer.from(parts[1], 'base64url'));
+    assert.equal(claims.iss, account.client_email);
+    assert.equal(claims.scope, 'https://www.googleapis.com/auth/firebase.messaging');
+    assert.equal(claims.aud, url);
+    assert.equal(claims.exp - claims.iat, 3600);
+    return new Response(JSON.stringify(oauthStatus === 200 ? { access_token: 'test-oauth-token' } : { error: 'denied' }), { status: oauthStatus });
+  }
+  assert.equal(url, 'https://fcm.googleapis.com/v1/projects/boosteryuk/messages:send');
+  assert.equal(init.headers.Authorization, 'Bearer test-oauth-token');
+  const msg = JSON.parse(init.body).message;
+  assert.deepEqual(msg.notification, { title: payload.title, body: payload.body, image: payload.image });
+  if (msg.token === devices[0].token) return Response.json({ name: 'projects/boosteryuk/messages/1' });
+  if (msg.token === devices[1].token) return Response.json({ error: { details: [{ errorCode: 'UNREGISTERED' }] } }, { status: 404 });
+  return Response.json({ error: { details: [{ errorCode: 'INVALID_ARGUMENT' }] } }, { status: 400 });
+};
+const run = (r, e = env) => worker.fetch(r, e, ctx);
+let r = await run(req(payload, '', 'GET')); assert.equal(r.status, 405); assert.equal(calls.length, 0);
+r = await run(req(payload, 'wrong')); assert.equal(r.status, 403); assert.equal(calls.length, 0);
+r = await run(req(payload), { ...env, PUSH_GATEWAY_KEY: '' }); assert.equal(r.status, 503); assert.equal(calls.length, 0);
+r = await run(req({ ...payload, devices: [devices[0], devices[0]] })); assert.equal(r.status, 400); assert.equal(calls.length, 0);
+r = await run(req({ ...payload, image: 'http://example.com/a' })); assert.equal(r.status, 400); assert.equal(calls.length, 0);
+r = await run(req('x'.repeat(17000))); assert.equal(r.status, 400); assert.equal(calls.length, 0);
+r = await run(req(), { ...env, FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({ ...account, project_id: 'other' }) }); assert.equal(r.status, 503); assert.equal(calls.length, 0);
+r = await run(req(), { ...env, PUSH_GATEWAY_KEY: `${env.PUSH_GATEWAY_KEY}\n` }); assert.equal(r.status, 200, 'trailing newline from secret input is accepted');
+let result = await r.json();
+assert.deepEqual(result, { ok: true, results: [{ id: 1, status: 'sent' }, { id: 2, status: 'invalid' }, { id: 3, status: 'failed' }] });
+assert.equal(calls.length, 4);
+assert(!JSON.stringify(result).includes('test-oauth-token'));
+assert(!JSON.stringify(result).includes(account.private_key));
+assert(!JSON.stringify(result).includes(devices[0].token));
+assert(!JSON.stringify(result).includes(env.PUSH_GATEWAY_KEY));
+calls = []; oauthStatus = 403;
+r = await run(req()); assert.equal(r.status, 502); assert.equal(calls.length, 1, 'do not send FCM if OAuth fails');
+assert(!JSON.stringify(await r.json()).includes('denied'), 'do not leak upstream errors');
+console.log('PASS: Worker FCM auth, signature, input limits, partial delivery and secret handling.');

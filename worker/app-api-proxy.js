@@ -38,6 +38,8 @@
  * Diagnostik: buka https://app.boosteryuk.com/api/__health
  */
 
+import { handleFirebaseGateway } from './firebase-gateway.js';
+
 const ORIGIN = "https://boosteryuk.com";
 const COOKIE_NAME = "__test";
 
@@ -887,6 +889,8 @@ export default {
         catatan: "IP ini milik pemanggil. Untuk API allowlist Heleket yang dibutuhkan adalah IP keluar server: buka action=ping di php-api/heleket.php dan pakai kunci server_ip.",
       });
     }
+    // Gateway Firebase hanya untuk server PHP; autentikasi dilakukan sebelum membaca body.
+    if (url.pathname === "/api/push-gateway") return handleFirebaseGateway(request, env);
     if (url.pathname === WEBHOOK_PATH) return handleWebhook(request, ctx);
     if (url.pathname === PAYPAL_WEBHOOK_PATH) return handlePaypalWebhook(request, env, ctx);
     if (url.pathname === HELEKET_WEBHOOK_PATH) return handleHeleketWebhook(request, ctx);

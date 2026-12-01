@@ -7,8 +7,8 @@ aset lokal di perangkat, dengan origin WebView diset ke `boosteryuk.com`
 (lihat `capacitor.config.ts`) sehingga `src/lib/apiBase.ts` tetap memakai
 `/api` same-origin persis seperti web utama - cookie sesi, jalur pembayaran
 (Tripay/PayPal/Heleket), signature, dan seluruh logika sensitif di SKILL.md
-tidak diubah satu baris pun. UI juga tidak diubah: yang dirender adalah bundle
-`dist/` yang sama dengan yang dipakai situs.
+tidak diubah satu baris pun. UI berasal dari kode yang sama dengan situs,
+dengan target JavaScript khusus Android agar kompatibel dengan WebView lama.
 
 ## Isi folder
 
@@ -20,14 +20,20 @@ tidak diubah satu baris pun. UI juga tidak diubah: yang dirender adalah bundle
 
 ## Build APK (butuh JDK 17 + Android SDK 34)
 
-    npm ci && npm run build
+    npm ci && npm run build -- --target chrome69
     npx cap sync android
     cd android && ./gradlew assembleDebug
     # APK: android/app/build/outputs/apk/debug/app-debug.apk
 
 Workflow `.github/workflows/android-apk.yml` melakukan langkah yang sama di
-runner dan mengunggah APK sebagai artefak; salinan APK rilis disimpan di
-folder `apk/` di root repo.
+runner, menguji pembukaan Activity dan UI lokal pada emulator Android 7 dan 14,
+lalu mengunggah APK sebagai artefak. APK tidak disimpan ke folder `apk/` bila
+uji startup gagal. Android minimum adalah versi 7.0 (API 24).
+
+Uji emulator memastikan bridge dan UI lokal terbuka, tetapi tidak menggantikan
+uji di perangkat fisik. Jika aplikasi masih force close, ambil logcat saat
+membuka aplikasi dan periksa baris `FATAL EXCEPTION` dan `Caused by`, beserta
+versi Android dan versi Android System WebView di perangkat.
 
 ## Login Google di APK
 

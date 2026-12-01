@@ -37,8 +37,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Pasang dependensi web dan build aset
-        run: npm ci && npm run build
+      # Android 7 dapat memakai WebView Chrome 69; build web produksi tetap memakai target Vite bawaan.
+      - name: Pasang dependensi web dan build aset Android
+        run: npm ci && npm run build -- --target chrome69
 
       - name: Sinkron aset web ke proyek Android
         run: npx cap sync android
@@ -126,6 +127,44 @@ jobs:
           path: gradle-build-redacted.log
           if-no-files-found: error
           retention-days: 7
+
+      - name: Pastikan kelas Firebase DataStore ada di APK
+        run: python3 scripts/check-android-firebase-dex.py android/app/build/outputs/apk/debug/app-debug.apk
+
+      # APK tidak dibagikan bila Activity langsung crash saat dibuka di emulator.
+      - name: Aktifkan akses KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Uji startup Android 14
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash scripts/ci-android-startup.sh connectedDebugAndroidTest
+
+      - name: Uji startup Android 7
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        with:
+          api-level: 24
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash scripts/ci-android-startup.sh connectedDebugAndroidTest
 
       - name: Verifikasi sidik jari APK
         run: |

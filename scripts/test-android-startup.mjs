@@ -1,0 +1,25 @@
+// Kontrak startup; uji peluncuran nyata berada di Android instrumented test.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read = path => readFileSync(path, 'utf8');
+const activity = read('android/app/src/main/java/com/boosteryuk/app/MainActivity.java');
+const styles = read('android/app/src/main/res/values/styles.xml');
+const manifest = read('android/app/src/main/AndroidManifest.xml');
+const workflow = read('.github/workflows/android-apk.yml');
+const instrumented = read('android/app/src/androidTest/java/com/boosteryuk/app/StartupTest.java');
+const onCreate = activity.slice(activity.indexOf('public void onCreate('), activity.indexOf('protected void onNewIntent('));
+assert(onCreate.indexOf('SplashScreen.installSplashScreen(this)') >= 0);
+assert(onCreate.indexOf('SplashScreen.installSplashScreen(this)') < onCreate.indexOf('super.onCreate(savedInstanceState)'), 'tema splash dipasang sebelum AppCompat membuat Activity');
+assert.match(styles, /<item name="postSplashScreenTheme">@style\/AppTheme\.NoActionBar<\/item>/);
+assert.match(manifest, /android:theme="@style\/AppTheme\.NoActionBarLaunch"/);
+const onStart = activity.slice(activity.indexOf('public void onStart()'), activity.indexOf('getBridge().setWebViewClient'));
+assert(onStart.indexOf('if (getBridge() == null) return;') >= 0);
+assert(onStart.indexOf('if (getBridge() == null) return;') < onStart.indexOf('getBridge().getWebView()'));
+assert.match(instrumented, /ActivityScenario\.launch\(MainActivity\.class\)/);
+assert.match(instrumented, /window\.Capacitor\.getPlatform\(\) === 'android'/);
+assert.match(instrumented, /scenario\.moveToState\(Lifecycle\.State\.RESUMED\)/);
+assert.match(workflow, /npm run build -- --target chrome69/, 'bundle APK menargetkan WebView lama tanpa mengubah build web');
+assert.match(workflow, /api-level: 24/);
+assert.match(workflow, /api-level: 34/);
+assert(workflow.indexOf('connectedDebugAndroidTest') < workflow.indexOf('Simpan APK ke folder apk/'));
+console.log('PASS: kontrak tema, guard bridge, serta konfigurasi uji startup emulator.');

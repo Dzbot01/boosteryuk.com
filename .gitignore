@@ -47,3 +47,6 @@ android/app/boosteryuk.keystore
 android/capacitor-cordova-android-plugins/build/
 android/local.properties
 android/app/src/main/assets/public/
+
+# Kunci bersama gateway FCM (konfigurasi hosting lokal, bukan service account)
+php-api/push_config.php

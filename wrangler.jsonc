@@ -3,6 +3,7 @@
   "name": "boosteryuk-com",
   "main": "worker/app-api-proxy.js",
   "compatibility_date": "2025-09-01",
+  "previews": {},
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
