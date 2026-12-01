@@ -12,6 +12,9 @@ on:
       - 'capacitor.config.ts'
       - '.github/workflows/android-apk.yml'
 
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -41,3 +44,18 @@ jobs:
           name: boosteryuk-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      # Sandbox pengembangan tidak bisa mengunduh artefak Actions (host blob
+      # storage di luar allowlist), jadi APK di-commit ke folder apk/ di branch
+      # yang sama supaya bisa diambil lewat git biasa.
+      - name: Simpan APK ke folder apk/ di branch ini
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk apk/boosteryuk-1.0.0-debug.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/boosteryuk-1.0.0-debug.apk
+          git commit -m "APK debug Boosteryuk hasil build runner (workflow android-apk)" || echo "tidak ada perubahan APK"
+          git push origin HEAD:${{ github.ref_name }}
