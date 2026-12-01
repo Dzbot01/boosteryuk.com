@@ -68,25 +68,16 @@ assert.ok(iAside > iForm, 'panel kanan dirender setelah card form (desktop)');
 /* Wrapper baris 1 harus ditutup SEBELUM card form agar keduanya jadi item grid terpisah. */
 assert.ok(card.indexOf('</div>', iGuide) < card.indexOf('data-kartu-form="buat-pesanan"'), 'card form bukan lagi anak wrapper asisten AI');
 
-/* ---------- 6. Karakter 3D gabut di sebelah slider (desktop saja, tanpa card) ---------- */
-const stage = read('src/components/GabutModelStage.tsx');
-const panggung = read('src/components/EmptyStateModel.tsx');
-assert.match(stage, /export const GABUT_MODEL_URL = '\/models\/gabut\.glb';/, 'model 3D lokal /models/gabut.glb');
-assert.match(stage, /data-model-gabut="desktop"/, 'penanda slot karakter 3D');
-assert.match(stage, /className="hidden w-\[240px\] shrink-0 self-center lg:block xl:w-\[300px\]"/, 'slot 3D hanya tampil di lg+ (mobile tidak mengunduh model)');
-assert.ok(!/border|rounded|bg-/.test(stage.match(/className="hidden[^"]*"/)[0]), 'tanpa card pembungkus: panggung transparan menyatu dengan latar');
-assert.match(stage, /window\.matchMedia\('\(min-width: 1024px\)'\)/, 'panggung 3D hanya dimount saat viewport desktop');
-assert.match(stage, /\{desktop \? \(/, 'GLB tidak diunduh sama sekali di bawah 1024px');
-assert.match(stage, /fitBy="height"/, 'ukuran karakter disesuaikan tinggi panggung (sejajar slider)');
-assert.match(stage, /dense/, 'padding bawaan panggung dilepas supaya pas di slot sempit');
-assert.match(page, /import GabutModelStage from '..\/components\/GabutModelStage';/, 'halaman layanan memakai panggung karakter 3D');
-assert.match(page, /data-baris-slider-gabut="true"/, 'baris flex slider + karakter 3D punya penanda');
-assert.match(page, /lg:flex lg:items-center lg:gap-7/, 'desktop: slider dan karakter 3D berdampingan');
-assert.match(page, /className="relative mx-auto aspect-\[16\/9\] w-full max-w-2xl overflow-hidden rounded-\[22px\] border border-slate-200 shadow-\[0_18px_44px_-28px_rgba\(15,23,42,0\.5\)\] dark:border-slate-700\/60 sm:aspect-\[21\/8\] lg:!aspect-\[21\/7\]"/, 'markup card slider TIDAK berubah (3D bukan overlay di card, hanya saudara sebelah)');
-assert.match(page, /<GabutModelStage \/>/, 'karakter 3D dirender di sebelah slider (ruang kosong kanan slider)');
-assert.match(panggung, /loader\.setMeshoptDecoder\(MeshoptDecoder\)/, 'GLTFLoader dilengkapi decoder meshopt untuk gabut.glb');
-const ukuranGlb = fs.statSync('public/models/gabut.glb').size;
-assert.ok(ukuranGlb < 25 * 1024 * 1024, `gabut.glb harus di bawah batas 25 MiB per aset Cloudflare (nyata: ${(ukuranGlb / 1048576).toFixed(2)} MiB)`);
-assert.ok(ukuranGlb > 100000, 'gabut.glb bukan berkas kosong/rusak');
+/* ---------- 6. TIDAK ada model 3D di halaman Layanan/SMM (dihapus atas permintaan user) ---------- */
+assert.ok(!fs.existsSync('src/components/GabutModelStage.tsx'), 'komponen panggung karakter 3D gabut dihapus dari repo');
+assert.ok(!/GabutModelStage|data-model-gabut|data-baris-slider-gabut/.test(page), 'halaman layanan tidak lagi merender model 3D apa pun');
+assert.ok(!/EmptyStateModel/.test(page), 'halaman layanan tidak memakai panggung 3D (slider bersih tanpa overlay)');
+assert.match(page, /<Reveal delay=\{40\} className="lg:max-w-3xl">/, 'baris slider kembali ke lebar semula setelah stage dihapus');
+/* Aset GLB lokal boleh tetap ada untuk pemakaian lain, tetapi wajib di bawah
+   batas 25 MiB per aset Cloudflare supaya build Workers tidak gagal lagi. */
+if (fs.existsSync('public/models/gabut.glb')) {
+  const ukuranGlb = fs.statSync('public/models/gabut.glb').size;
+  assert.ok(ukuranGlb < 25 * 1024 * 1024, `gabut.glb harus di bawah batas 25 MiB per aset Cloudflare (nyata: ${(ukuranGlb / 1048576).toFixed(2)} MiB)`);
+}
 
-console.log('PASS /layanan desktop: konten rata kiri; card vertikal panduan pemesanan kini BESAR - kolom kanan dilebarkan 336px menjadi 460px (card form Buat Pesanan otomatis menyempit) dan panel merentang baris 1-2 dari sejajar card AI sampai dasar card form tanpa slot kosong (stretch + inset-0, isi digulir di dalam card); teks panduan satu sumber; karakter 3D gabut.glb (terkompresi meshopt+webp, di bawah batas 25 MiB Cloudflare) tampil di sebelah slider khusus desktop tanpa card pembungkus; mobile tidak berubah.');
+console.log('PASS /layanan desktop: konten rata kiri; card vertikal panduan pemesanan kini BESAR - kolom kanan dilebarkan 336px menjadi 460px (card form Buat Pesanan otomatis menyempit) dan panel merentang baris 1-2 dari sejajar card AI sampai dasar card form tanpa slot kosong (stretch + inset-0, isi digulir di dalam card); teks panduan satu sumber; TIDAK ada model 3D di halaman ini lagi (stage gabut + semua referensinya dihapus total, markup slider pulih seperti semula, aset glb lokal dijaga tetap di bawah 25 MiB); mobile tidak berubah.');
