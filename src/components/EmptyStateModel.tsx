@@ -100,8 +100,6 @@ type Props = {
   motion?: boolean;
   /** Kelas lebar panggung; default 'max-w-[280px]' (pakai 'max-w-none w-full' untuk layar penuh). */
   stageClassName?: string;
-  /** Hilangkan padding bawaan wadah (px-6 py-8) supaya panggung pas di slot sempit. */
-  dense?: boolean;
 };
 
 export default function EmptyStateModel({
@@ -120,7 +118,6 @@ export default function EmptyStateModel({
   fitAxes = 'both',
   motion = true,
   stageClassName = 'max-w-[280px]',
-  dense = false,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   /** 'idle' → 'ready' (WebGL jalan) | 'failed' (pakai ikon cadangan). */
@@ -198,16 +195,7 @@ export default function EmptyStateModel({
         rim.position.set(-2.4, 1.4, -2);
         scene.add(rim);
 
-        const loader = new GLTFLoader();
-        /* Model terkompresi meshopt (mis. /models/gabut.glb) mewajibkan decoder ini;
-           GLB tanpa ekstensi tersebut tidak terpengaruh sama sekali. */
-        try {
-          const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
-          loader.setMeshoptDecoder(MeshoptDecoder);
-        } catch {
-          /* decoder opsional: model polos tetap dimuat seperti sebelumnya */
-        }
-        const gltf = await loader.loadAsync(modelUrl || EMPTY_STATE_MODEL_URL);
+        const gltf = await new GLTFLoader().loadAsync(modelUrl || EMPTY_STATE_MODEL_URL);
         if (disposed || !host.isConnected) return;
 
         // Pusatkan model ke origin; skala + framing dihitung ulang setiap layout().
@@ -297,7 +285,7 @@ export default function EmptyStateModel({
     <div
       role="status"
       aria-label={ariaLabel ?? text}
-      className={`flex flex-col items-center justify-center text-center ${dense ? '' : 'px-6 py-8'} ${className}`}
+      className={`flex flex-col items-center justify-center px-6 py-8 text-center ${className}`}
     >
       {state !== 'failed' && (
         <div

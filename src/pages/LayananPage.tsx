@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import Reveal from '../components/Reveal';
 import BuatPesananCard from '../components/BuatPesananCard';
-import GabutModelStage from '../components/GabutModelStage';
 import { useSlides } from '../lib/useSlides';
 
 const SLIDE_INTERVAL = 4500;
@@ -50,11 +49,8 @@ export default function LayananPage() {
         </p>
       </header>
 
-      {/* ================= SLIDER (atas, ukuran lebih kecil) =================
-          Desktop: slider + karakter 3D gabut berdampingan dalam satu baris flex;
-          panggung 3D transparan (tanpa card) mengisi ruang kosong di kanan slider. */}
-      <Reveal delay={40} className="lg:max-w-5xl">
-        <div className="lg:flex lg:items-center lg:gap-7" data-baris-slider-gabut="true">
+      {/* ================= SLIDER (atas, ukuran lebih kecil) ================= */}
+      <Reveal delay={40} className="lg:max-w-3xl">
         <div
           className="relative mx-auto aspect-[16/9] w-full max-w-2xl overflow-hidden rounded-[22px] border border-slate-200 shadow-[0_18px_44px_-28px_rgba(15,23,42,0.5)] dark:border-slate-700/60 sm:aspect-[21/8] lg:!aspect-[21/7]"
           onMouseEnter={() => (paused.current = true)}
@@ -97,9 +93,6 @@ export default function LayananPage() {
               />
             ))}
           </div>
-        </div>
-        {/* Karakter 3D gabut: desktop saja, di sebelah slider, tanpa card pembungkus. */}
-        <GabutModelStage />
         </div>
       </Reveal>
 
