@@ -18,6 +18,18 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
     hostname: 'boosteryuk.com',
+    /* Layar konsent Google boleh dimuat di dalam WebView agar rantai OAuth
+       kembali ke origin aplikasi (bukan dilempar ke browser luar yang
+       sessionStorage-nya terpisah - proof PKCE login ada di sessionStorage). */
+    allowNavigation: ['accounts.google.com', 'www.google.com'],
+  },
+  /* fetch/XHR dijalankan lewat HTTP native (CookieManager perangkat), sehingga
+     /api/google_auth.php benar-benar mencapai server - bukan tertelan aset
+     bundle offline - lengkap dengan body POST dan cookie same-origin. */
+  plugins: {
+    CapacitorHttp: {
+      enabled: true,
+    },
   },
 };
 

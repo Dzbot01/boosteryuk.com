@@ -29,6 +29,26 @@ Workflow `.github/workflows/android-apk.yml` melakukan langkah yang sama di
 runner dan mengunggah APK sebagai artefak; salinan APK rilis disimpan di
 folder `apk/` di root repo.
 
+## Login Google di APK
+
+Alur login Google web (`src/services/googleRedirect.ts`) punya tiga titik yang
+pecah di dalam WebView bila shell tidak disesuaikan; semuanya dibereskan di
+sisi native (kontraknya dikunci `scripts/test-android-shell.mjs`):
+
+1. `fetch('/api/google_auth.php')` tertelan aset bundle offline -> diaktifkan
+   `plugins.CapacitorHttp.enabled` sehingga fetch/XHR berjalan lewat HTTP
+   native + CookieManager (body POST dan cookie ikut).
+2. Navigasi `location.assign('https://boosteryuk.com/auth/google?...')`
+   (endpoint server, bukan rute SPA) dilayani bundle -> `MainActivity`
+   meneruskan path `/auth/google*` ke jaringan lewat
+   `shouldInterceptRequest` yang mengembalikan null.
+3. Layar konsent `accounts.google.com` di WebView ditolak Google
+   (disallowed_useragent) dan cookie pihak ketiga mati -> `MainActivity`
+   membuang token `"; wv"` dari User-Agent dan mengaktifkan cookie pihak
+   ketiga; `server.allowNavigation` menjaga rantai OAuth tetap di dalam
+   WebView supaya proof PKCE di sessionStorage tidak hilang (bila dilempar ke
+   browser luar, finish login gagal "tab asal sudah ditutup").
+
 ## Batasan jujur (v1)
 
 - Halaman gateway pembayaran (PayPal/Heleket) dibuka di browser eksternal
