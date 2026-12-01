@@ -1,14 +1,42 @@
-# Push notification Android dan web
+# Push notification Android dan web melalui Cloudflare Worker
+
+## Alur dan keamanan
+
+Browser atau aplikasi mendaftarkan perangkat ke `/api/push.php` di server PHP. PHP tetap menyimpan token perangkat di MySQL dan memeriksa sesi serta role admin sebelum mengirim broadcast. PHP kemudian memanggil endpoint internal `https://app.boosteryuk.com/api/push-gateway` menggunakan kunci bersama. Worker memegang service account Firebase, menandatangani OAuth JWT dan mengirim ke Firebase Cloud Messaging HTTP v1. Service account **tidak** dikirim ke PHP, browser, atau aplikasi.
+
+Endpoint gateway dapat diakses melalui internet tetapi menolak permintaan tanpa kunci bersama yang benar. Gunakan kunci acak 32 byte (64 karakter hex kecil), berbeda dari semua kunci lain. Jangan letakkan kunci bersama, service account JSON, OAuth token, atau FCM token di Git, frontend, log, atau chat. Lindungi juga backup database dan konfigurasi PHP, karena database menyimpan token FCM.
 
 ## Deployment
 
-1. Deploy `php-api/push.php` ke `/api/push.php` pada server utama. Endpoint memakai `configdb.php`, `child_panel_lib.php`, dan database sesi yang sama dengan endpoint lain. Akun database perlu izin membuat tabel `push_devices` (atau buat tabel terlebih dahulu dengan SQL di bawah). PHP membutuhkan ekstensi mysqli, mbstring, OpenSSL dan cURL, serta koneksi HTTPS keluar ke `oauth2.googleapis.com` dan `fcm.googleapis.com`.
-2. Buat **service account** Firebase/Google Cloud yang memiliki izin mengirim Firebase Cloud Messaging. Simpan file kunci JSON-nya di luar web root, dengan izin baca hanya untuk pengguna PHP. Atur environment variable `FIREBASE_SERVICE_ACCOUNT_FILE` ke path absolut file itu. Restart/reload PHP bila diperlukan. **Jangan commit kunci ini atau kirim ke frontend.** `android/app/google-services.json` hanya konfigurasi klien Android dan tidak bisa dipakai sebagai kredensial untuk mengirim pesan.
-3. Deploy build web dan build APK baru (`npm ci && npm run build && npx cap sync android`, lalu `cd android && ./gradlew assembleDebug`). Aplikasi memerlukan Android 7.0 (API 24) atau lebih baru karena Firebase SDK yang digunakan. `google-services.json` yang disertakan berasal dari lampiran, untuk package `com.boosteryuk.app`. APK lama di `apk/` tidak berubah sampai APK baru dibangun dan didistribusikan.
-4. Login di web atau aplikasi, buka Profil → Notifikasi dan izinkan notifikasi bila diminta. Preferensi perangkat default aktif, tetapi izin sistem **tidak** dapat diberikan otomatis. Di browser gunakan HTTPS dan browser yang mendukung service worker/FCM. Android 13+ perlu izin sistem. Token lama pada layanan broadcast pihak ketiga tidak otomatis dipindahkan; perangkat harus mendaftar ulang.
-5. Di Admin → Broadcast, muat perangkat dan kirim uji ke satu browser dan satu Android; uji ketika aplikasi foreground, background dan tertutup. Angka sukses berarti FCM menerima permintaan, bukan bukti perangkat menampilkan pesan. URL gambar opsional harus HTTPS publik. Token tidak ditampilkan kepada admin; pengiriman diperiksa oleh backend menggunakan sesi dan role admin database.
+1. Pada Firebase/Google Cloud proyek **boosteryuk**, aktifkan Firebase Cloud Messaging API dan buat service account yang diizinkan mengirim pesan. Gunakan **service account key JSON**, bukan `android/app/google-services.json`: yang terakhir hanyalah konfigurasi klien dan tidak memiliki private key pengirim. Hindari membuat key tambahan jika sudah ada key yang aman.
+2. Simpan dua **secret Worker** pada Worker `boosteryuk-com`, bukan sebagai plaintext variable atau di repository:
+   - `FIREBASE_SERVICE_ACCOUNT_JSON`: isi lengkap JSON service account untuk proyek `boosteryuk`.
+   - `PUSH_GATEWAY_KEY`: kunci acak 64 karakter hex kecil; nilainya harus sama dengan konfigurasi PHP.
 
-Jika konfigurasi sender belum ada, endpoint mengembalikan kesalahan 503, bukan sukses palsu. Halaman broadcast mengirim dalam batch kecil agar tidak membebani batas waktu PHP. Gagal dan perangkat yang belum diproses dilaporkan terpisah. Mencabut preferensi pada perangkat menghapus pendaftaran dari server; ketika logout penghapusan dilakukan secara best-effort sehingga koneksi jaringan tetap diperlukan. Child panel tidak menggunakan daftar broadcast root.
+   Contoh di mesin tepercaya yang sudah memiliki akses Cloudflare/Wrangler (jangan kirim file atau output perintah ke orang lain):
+
+   ```sh
+   umask 077
+   KEY_FILE="$(mktemp "${TMPDIR:-/tmp}/push-gateway.XXXXXX")"
+   openssl rand -hex 32 > "$KEY_FILE"
+   npx wrangler secret put PUSH_GATEWAY_KEY < "$KEY_FILE"
+   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_JSON < /path/private/service-account.json
+   # Setelah kunci yang sama tersimpan di PHP, hapus file sementara:
+   # rm -f "$KEY_FILE"
+   ```
+
+   Salin kunci yang sama dengan aman ke konfigurasi PHP pada langkah 5; hapus file sementara setelahnya. Jangan menaruh file sementara di folder proyek, folder publik, atau backup tak terlindungi. Secret dapat juga diisi lewat Cloudflare Dashboard → Worker `boosteryuk-com` → Settings → Variables and Secrets, dengan tipe **Secret**. Jika pembuatan service-account key dinonaktifkan oleh kebijakan organisasi, administrator Google Cloud perlu membantu menyediakan kredensial yang diizinkan.
+3. Build dan deploy Worker terbaru dari `worker/app-api-proxy.js` beserta `worker/firebase-gateway.js` (konfigurasi `wrangler.jsonc`). Pastikan domain `app.boosteryuk.com` menjalankan Worker tersebut dan route `/api/push-gateway` masuk ke Worker. Pasang secret pada environment yang sama dengan deployment. Jangan mengganti atau menghapus secret Worker lain.
+4. Upload `php-api/push.php` terbaru ke `/api/push.php` di server PHP, di folder yang sama dengan `configdb.php` dan `child_panel_lib.php`. PHP perlu `mysqli`, `mbstring`, `curl` dan koneksi HTTPS keluar ke `app.boosteryuk.com`. Akun database perlu izin membuat tabel `push_devices` atau jalankan SQL di bawah secara manual.
+5. Konfigurasikan **hanya kunci bersama**, bukan JSON Firebase, di PHP:
+   - Pilihan utama: environment variable `PUSH_WORKER_KEY` berisi nilai yang sama dengan Worker secret `PUSH_GATEWAY_KEY`.
+   - Atau salin `php-api/push_config.example.php` ke lokasi privat di luar web root, isi `worker_key`, dan atur environment variable `PUSH_CONFIG_FILE` ke path absolut file tersebut. Batasi izin file agar hanya proses PHP dapat membacanya.
+   - Jika hosting tidak mendukung environment variable, ubah nilai fallback `$configPath` di `push.php` menjadi path absolut file konfigurasi privat. Sebagai alternatif terakhir, PHP mencari `push_config.php` di folder `/api`; jika digunakan, pastikan server selalu mengeksekusi PHP dan file tidak bisa diunduh sebagai source. Guard di contoh mengembalikan 404 saat dibuka langsung, tetapi tidak melindungi jika server salah dikonfigurasi untuk menyajikan source PHP. File `php-api/push_config.php` diabaikan Git; jangan commit konfigurasi riil meskipun disimpan di lokasi lain.
+6. Deploy web terbaru dan distribusikan APK baru bila perangkat masih menggunakan versi lama. APK terbaru membutuhkan Android 7.0 (API 24) atau lebih baru. Jika APK disebarkan lewat MediaFire, unggah APK terbaru ke sana secara terpisah.
+7. Login di browser dan Android, buka **Profil → Notifikasi**, dan berikan izin sistem bila diminta. Preferensi aktif secara bawaan tidak berarti izin sistem otomatis diberikan. Web membutuhkan HTTPS dan browser yang mendukung service worker/FCM. Token di sistem broadcast lama tidak dimigrasikan otomatis; perangkat harus mendaftar ulang.
+8. Login sebagai admin, buka **Admin → Broadcast**, muat perangkat, dan kirim tes ke satu browser dan satu Android. Uji saat aplikasi foreground, background, dan tertutup. Pilihan gambar harus URL HTTPS publik. Angka sukses berarti Firebase menerima permintaan, **bukan** bukti notifikasi tampil di perangkat.
+
+Jika Worker atau kunci belum terpasang, broadcast gagal dengan pesan konfigurasi; PHP tidak lagi mencoba menggunakan `FIREBASE_SERVICE_ACCOUNT_FILE`. Gagal/timeout dapat terjadi setelah sebagian pesan diterima Firebase; periksa sebelum mengirim ulang agar tidak duplikat. PHP menghapus token hanya untuk jawaban FCM `UNREGISTERED`, dan hanya jika token tidak berubah saat pengiriman. Mencabut preferensi menghapus pendaftaran di server; saat logout penghapusan best-effort dan memerlukan jaringan. Child panel tidak menggunakan daftar broadcast root.
 
 ## Tabel opsional
 
@@ -26,6 +54,10 @@ CREATE TABLE IF NOT EXISTS push_devices (
   KEY user_id (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ```
+
+## Validasi
+
+`node scripts/test-worker-firebase.mjs` menguji autentikasi gateway, validasi payload, tanda tangan JWT, hasil parsial dan penanganan secret dengan Google/FCM tiruan. `node scripts/test-push-contract.mjs` memeriksa kontrak integrasi. Pengiriman nyata, permission, deployment Worker dan koneksi dari hosting PHP tetap perlu diuji pada infrastruktur produksi.
 
 ## Gambar dan splash Android
 

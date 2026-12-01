@@ -47,31 +47,46 @@ if ($image !== '' && (strlen($image)>2048 || !filter_var($image, FILTER_VALIDATE
 if ($title==='' || $body==='' || mb_strlen($title)>100 || mb_strlen($body)>500 || !is_array($ids) || count($ids)<1 || count($ids)>5) push_out(['ok'=>false,'message'=>'Judul, pesan, atau jumlah perangkat tidak valid (maks. 5 per kirim).'],400);
 $ids=array_values(array_unique(array_filter(array_map('intval',$ids), function($v){return $v>0;})));
 if (!$ids) push_out(['ok'=>false,'message'=>'Pilih perangkat.'],400);
-// A service-account private key is server-side only. google-services.json is NOT a sender credential.
-$credentialsPath=getenv('FIREBASE_SERVICE_ACCOUNT_FILE');
-$credentials=$credentialsPath && is_file($credentialsPath) ? json_decode(file_get_contents($credentialsPath),true) : null;
-if (!is_array($credentials) || empty($credentials['client_email']) || empty($credentials['private_key']) || ($credentials['project_id']??'')!=='boosteryuk') push_out(['ok'=>false,'message'=>'Kredensial Firebase server belum dikonfigurasi.'],503);
-function push_b64($s) { return rtrim(strtr(base64_encode($s),'+/','-_'),'='); }
-function push_http($url,$body,$headers) {
-    $ch=curl_init($url); curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$body,CURLOPT_HTTPHEADER=>$headers,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>3,CURLOPT_TIMEOUT=>5]);
-    $response=curl_exec($ch); $code=curl_getinfo($ch,CURLINFO_HTTP_CODE); curl_close($ch);
-    return [$code, is_string($response) ? json_decode($response,true) : null];
+// Only an independent gateway key is stored by PHP; the Firebase private key
+// stays in the Worker. Keep the shared key outside Git and never expose it.
+$key = trim((string)(getenv('PUSH_WORKER_KEY') ?: ''));
+if ($key === '') {
+    $configPath = getenv('PUSH_CONFIG_FILE') ?: (__DIR__.'/push_config.php');
+    if (is_file($configPath)) {
+        define('PUSH_CONFIG_ACCESS', true);
+        $config = include $configPath;
+        if (is_array($config)) $key = trim((string)($config['worker_key'] ?? ''));
+    }
 }
-$now=time(); $jwt=push_b64(json_encode(['alg'=>'RS256','typ'=>'JWT'])).'.'.push_b64(json_encode(['iss'=>$credentials['client_email'],'scope'=>'https://www.googleapis.com/auth/firebase.messaging','aud'=>'https://oauth2.googleapis.com/token','iat'=>$now,'exp'=>$now+3600]));
-if (!openssl_sign($jwt,$signature,$credentials['private_key'],OPENSSL_ALGO_SHA256)) push_out(['ok'=>false,'message'=>'Kredensial Firebase server tidak valid.'],503);
-[$oauthCode,$oauth]=push_http('https://oauth2.googleapis.com/token',http_build_query(['grant_type'=>'urn:ietf:params:oauth:grant-type:jwt-bearer','assertion'=>$jwt.'.'.push_b64($signature)]),['Content-Type: application/x-www-form-urlencoded']);
-if ($oauthCode!==200 || empty($oauth['access_token'])) push_out(['ok'=>false,'message'=>'Firebase menolak autentikasi server.'],503);
+if (!preg_match('/^[a-f0-9]{64}$/', $key)) push_out(['ok'=>false,'message'=>'Kunci gateway push pada server belum dikonfigurasi.'],503);
 $placeholders=implode(',',array_fill(0,count($ids),'?'));
-$st=cp_q($conn,"SELECT id,fcm_token FROM push_devices WHERE id IN ($placeholders)",str_repeat('i',count($ids)),...$ids); $res=$st->get_result();
-$sent=0; $failed=0;
+$st=cp_q($conn,"SELECT id,fcm_token,token_hash FROM push_devices WHERE id IN ($placeholders)",str_repeat('i',count($ids)),...$ids);
+$res=$st->get_result(); $devices=[]; $hashes=[];
 while ($row=$res->fetch_assoc()) {
-    $notification=['title'=>$title,'body'=>$body]; if ($image !== '') $notification['image']=$image;
-    $payload=['message'=>['token'=>$row['fcm_token'],'notification'=>$notification]];
-    [$code,$answer]=push_http('https://fcm.googleapis.com/v1/projects/boosteryuk/messages:send',json_encode($payload),['Content-Type: application/json','Authorization: Bearer '.$oauth['access_token']]);
-    if ($code===200 && !empty($answer['name'])) { $sent++; continue; }
-    $failed++;
-    foreach (($answer['error']['details']??[]) as $detail) if (($detail['errorCode']??'')==='UNREGISTERED') { cp_q($conn,'DELETE FROM push_devices WHERE id=?','i',(int)$row['id'])->close(); break; }
+    $id=(int)$row['id']; $devices[]=['id'=>$id,'token'=>$row['fcm_token']]; $hashes[$id]=$row['token_hash'];
 }
 $st->close();
-$failed += max(0, count($ids) - $sent - $failed);
+if (!$devices) push_out(['ok'=>true,'sent'=>0,'failed'=>count($ids),'requested'=>count($ids)]);
+$gatewayUrl='https://app.boosteryuk.com/api/push-gateway';
+$ch=curl_init($gatewayUrl);
+curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>json_encode(['title'=>$title,'body'=>$body,'image'=>$image,'devices'=>$devices],JSON_UNESCAPED_UNICODE),CURLOPT_HTTPHEADER=>['Content-Type: application/json','X-Push-Gateway-Key: '.$key],CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>25,CURLOPT_FOLLOWLOCATION=>false]);
+$response=curl_exec($ch); $code=curl_getinfo($ch,CURLINFO_HTTP_CODE); curl_close($ch);
+$answer=is_string($response) ? json_decode($response,true) : null;
+if ($code===403) push_out(['ok'=>false,'message'=>'Kunci gateway push tidak cocok.'],503);
+if ($code===503) push_out(['ok'=>false,'message'=>'Gateway atau service account Firebase di Worker belum dikonfigurasi.'],503);
+if ($code!==200 || !is_array($answer) || empty($answer['ok']) || !isset($answer['results']) || !is_array($answer['results'])) {
+    // A timeout after some requests reached FCM cannot prove whether they arrived.
+    push_out(['ok'=>false,'message'=>'Gateway push gagal atau respons tidak valid; sebagian pesan mungkin sudah diterima Firebase. Periksa sebelum mengirim ulang.'],502);
+}
+$sent=0; $failed=count($ids)-count($devices); $seen=[];
+foreach ($answer['results'] as $result) {
+    $id=(int)($result['id']??0); $status=$result['status']??'';
+    if (!isset($hashes[$id]) || isset($seen[$id]) || !in_array($status,['sent','invalid','failed'],true)) continue;
+    $seen[$id]=true;
+    if ($status==='sent') { $sent++; continue; }
+    $failed++;
+    // Avoid deleting a newer token if the device re-registered while the request ran.
+    if ($status==='invalid') cp_q($conn,'DELETE FROM push_devices WHERE id=? AND token_hash=?','is',$id,$hashes[$id])->close();
+}
+$failed += count($devices)-count($seen);
 push_out(['ok'=>true,'sent'=>$sent,'failed'=>$failed,'requested'=>count($ids)]);

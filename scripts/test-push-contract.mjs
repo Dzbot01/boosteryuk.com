@@ -13,7 +13,10 @@ assert.match(read('android/app/src/main/AndroidManifest.xml'), /android.permissi
 const api = read('php-api/push.php');
 for (const action of ['register', 'remove', 'list', 'send']) assert(api.includes(`'${action}'`));
 assert.match(api, /cp_require_admin/);
-assert.match(api, /FIREBASE_SERVICE_ACCOUNT_FILE/);
+assert.match(api, /PUSH_WORKER_KEY/);
+assert.match(api, /https:\/\/app\.boosteryuk\.com\/api\/push-gateway/);
+assert.doesNotMatch(api, /FIREBASE_SERVICE_ACCOUNT_FILE|private_key|oauth2\.googleapis\.com/);
+assert.match(read('worker/firebase-gateway.js'), /FIREBASE_SERVICE_ACCOUNT_JSON/);
 for (const path of ['src/firebase.ts', 'src/pages/admin/AdminBroadcastPage.tsx']) assert.match(read(path), /\/push\.php/);
 assert.doesNotMatch(read('src/pages/admin/AdminBroadcastPage.tsx'), /cekidku\.my\.id/);
 const splash = read('public/app-splash.html');
