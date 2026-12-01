@@ -23,6 +23,7 @@ const config: CapacitorConfig = {
      /api/google_auth.php benar-benar mencapai server - bukan tertelan aset
      bundle offline - lengkap dengan body POST dan cookie same-origin. */
   plugins: {
+    PushNotifications: { presentationOptions: ['badge', 'sound', 'alert'] },
     CapacitorHttp: {
       enabled: true,
     },

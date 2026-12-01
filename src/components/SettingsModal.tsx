@@ -3,7 +3,8 @@ import { useRef, useState } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useLang, type Lang } from '../i18n'; // UI: bahasa global + toggle geser/klik
-import { mintaIzinNotif } from '../firebase'; // FIX: toggle notif kini benar-benar minta izin FCM
+import NotificationSettings from './NotificationSettings';
+import { IS_CHILD_PANEL } from '../lib/apiBase';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 
 interface SettingsModalProps {
@@ -98,7 +99,6 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const logoUrl = useSiteSettings().settings.logoUrl;
   const { theme, setTheme, isDark } = useTheme();
   const { user } = useAuth();
-  const [notif, setNotif] = useState(false);
   const [email, setEmail] = useState(false);
   const [whatsapp, setWhatsapp] = useState(false);
   const { lang, setLang } = useLang(); // UI: bahasa global (LanguageProvider)
@@ -165,23 +165,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
             {/* ---- Notifikasi ---- */}
             <SectionTitle icon={Bell} title="Notifikasi" />
             <div className="space-y-0 divide-y divide-slate-100 dark:divide-slate-800">
-              <ToggleRow
-                label="Push notification"
-                desc={user ? 'Update status booster' : 'Autentikasi diperlukan'}
-                descIcon={user ? undefined : Lock}
-                on={notif && !!user}
-                onChange={async (v) => {
-                  // FIX: sebelumnya hanya set state lokal (toggle hiasan). Kini benar-benar
-                  // minta izin + daftarkan token FCM; nyala hanya jika token berhasil didapat.
-                  if (v) {
-                    const token = await mintaIzinNotif();
-                    setNotif(!!token);
-                  } else {
-                    setNotif(false);
-                  }
-                }}
-                disabled={!user}
-              />
+              {user && !IS_CHILD_PANEL && <NotificationSettings />}
               <ToggleRow
                 label="Email"
                 desc={user ? 'Ringkasan harian' : 'Autentikasi diperlukan'}
@@ -216,7 +200,6 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
             {/* ---- Reset ---- */}
             <button
               onClick={() => {
-                setNotif(false);
                 setEmail(false);
                 setWhatsapp(false);
                 setLang('id');

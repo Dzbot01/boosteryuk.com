@@ -10,6 +10,12 @@ import androidx.browser.customtabs.CustomTabsIntent;
 import org.json.JSONTokener;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
+import java.io.InputStream;
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Locale;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
@@ -212,6 +218,36 @@ public class MainActivity extends BridgeActivity {
 
       @Override
       public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+        // The app uses boosteryuk.com as its local origin. Capacitor otherwise
+        // serves missing server-hosted images as the bundled SPA instead of
+        // fetching them. Keep bundled assets offline; fetch only missing image
+        // files from the real first-party HTTPS host, never arbitrary URLs.
+        Uri uri = request.getUrl();
+        String path = uri == null ? null : uri.getPath();
+        if (uri != null && "GET".equals(request.getMethod()) && "https".equals(uri.getScheme())
+            && "boosteryuk.com".equals(uri.getHost()) && (uri.getPort() == -1 || uri.getPort() == 443) && path != null && !path.contains("..")
+            && path.toLowerCase(Locale.ROOT).matches(".*\\.(png|jpe?g|webp|gif|svg|avif|ico)$")) {
+          try (InputStream local = getAssets().open("public/" + path.substring(1))) {
+            return super.shouldInterceptRequest(view, request);
+          } catch (IOException missing) {
+            HttpURLConnection connection = null;
+            try {
+              connection = (HttpURLConnection) new URL(uri.toString()).openConnection();
+              connection.setInstanceFollowRedirects(false);
+              connection.setConnectTimeout(5000);
+              connection.setReadTimeout(10000);
+              String mime = connection.getContentType();
+              if (connection.getResponseCode() == 200 && mime != null && mime.toLowerCase(Locale.ROOT).startsWith("image/")) {
+                final HttpURLConnection active = connection;
+                InputStream stream = new FilterInputStream(connection.getInputStream()) {
+                  @Override public void close() throws IOException { try { super.close(); } finally { active.disconnect(); } }
+                };
+                return new WebResourceResponse(mime.split(";")[0], null, stream);
+              }
+            } catch (IOException ignored) { /* offline or unavailable */ }
+            if (connection != null) connection.disconnect();
+          }
+        }
         return super.shouldInterceptRequest(view, request);
       }
     });

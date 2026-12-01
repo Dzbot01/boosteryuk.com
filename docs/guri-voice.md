@@ -2,12 +2,19 @@
 
 ## Sumber audio & teks
 
-Semua audio AI lama dihapus (`src/assets/boosty-welcome.mp3`, `boosty-reseller.mp3`, `login-welcome.mp3`) dan diganti SATU file ElevenLabs "Kak Ceria" yang diunggah ke folder public:
+Audio AI lama di `src/assets` dihapus (`boosty-welcome.mp3`, `boosty-reseller.mp3`, `login-welcome.mp3`). Untuk website, suara ElevenLabs "Kak Ceria" berada di folder public:
 
 - `public/guri-sapaan.mp3` - audio sapaan (diputar untuk mode `full` maupun `welcome`; sapaan ini sudah memuat info reseller/child panel).
 - `public/guri-sapaan.srt` - transkrip ucapan, SUMBER teks subtitle.
 
-Subtitle tidak lagi diketik ulang di kode: `muatCue()` di `src/data/boostyVoices.ts` mengambil file `.srt` saat runtime, mem-parsenya lewat `src/lib/srt.ts` (`parseSrt` + `gabungCuePendek` untuk cue <0,45 detik agar tidak berkedip), lalu `boostyVoice` memperbarui subtitle mengikuti `currentTime`. Bila `.srt` gagal diambil (404/diblokir server/offline), dipakai salinan cadangan `GURI_SAPAAN.cues` yang isinya sama dengan file `.srt` tersebut. Mengganti audio = ganti kedua file itu (nama tetap), tidak perlu build ulang kode.
+Untuk aplikasi native Capacitor, `getGuriSapaan()` memilih pasangan unggahan commit `nambahin sound ai untuk apk` (1 Desember 2026):
+
+- `public/ElevenLabs_2026-12-01T08_51_29_Kak Ceria - Cute Kids Storyteller_pvc_s50_sim75_v4.mp3`
+- `public/ElevenLabs_2026-12-01T08_51_29_Kak_Ceria_-_Cute_Kids_Storyteller_pvc_s50_sim75_v4_ind.srt`
+
+Browser tetap memakai `guri-sapaan.mp3` dan `guri-sapaan.srt`. Pemilihan yang sama berlaku untuk prime, sapaan login dan replay. Mode `off` tetap senyap. Nama MP3 aplikasi dienkode dalam URL karena mengandung spasi.
+
+Subtitle dibaca oleh `muatCue()` dari file `.srt` saat runtime, diparsing lewat `src/lib/srt.ts` (`parseSrt` + `gabungCuePendek` untuk cue <0,45 detik), lalu diperbarui mengikuti `currentTime`. Bila `.srt` gagal diambil, dipakai salinan cadangan yang sesuai dengan masing-masing file, bukan transkrip platform lain. Aset aplikasi dibundel ke APK, sehingga menggantinya memerlukan build dan distribusi APK baru.
 
 `.htaccess` menambahkan `AddType text/plain .srt` dan `Cache-Control: no-cache, must-revalidate` untuk `guri-sapaan.(mp3|srt)` agar penggantian file langsung terlihat.
 

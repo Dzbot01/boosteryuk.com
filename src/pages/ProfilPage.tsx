@@ -4,8 +4,12 @@ import TikTokAnalytics from '../components/TikTokAnalytics';
 import PengaturanAkunPage from './PengaturanAkunPage';
 import Seo from '../components/Seo';
 import UserAvatar from '../components/UserAvatar';
+import NotificationSettings from '../components/NotificationSettings';
+import { IS_CHILD_PANEL } from '../lib/apiBase';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
+  X,
   ArrowDown,
   ArrowUp,
   Check,
@@ -89,6 +93,7 @@ export default function ProfilPage() {
   const { orders } = useOrderHistory();
   const { hash } = useLocation();
   const [copied, setCopied] = useState(false);
+  const [notificationOpen, setNotificationOpen] = useState(false);
 
   // Gulir ke blok Pengaturan Akun bila dibuka lewat /pengaturan-akun (redirect ke /profil#pengaturan-akun).
   useEffect(() => {
@@ -212,6 +217,7 @@ export default function ProfilPage() {
         {/* ============ CARD 3: PENGATURAN ============ */}
         <section className="mt-4 overflow-hidden rounded-2xl bg-white shadow-[0_8px_24px_-16px_rgba(15,23,42,0.35)] dark:bg-slate-900 md:mt-6 md:rounded-none md:bg-transparent md:shadow-none md:dark:bg-transparent md:border-t md:border-slate-100 md:pt-6 md:dark:border-slate-800 md:overflow-visible">
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {!IS_CHILD_PANEL && <BarisMenu ikon={Bell} warnaIkon="text-blue-600" latarIkon="bg-blue-50 dark:bg-blue-900/25" label="Notifikasi" onClick={() => setNotificationOpen(true)} />}
             <BarisMenu ikon={Hash} warnaIkon="text-slate-500" latarIkon="bg-slate-100 dark:bg-slate-800" label="Versi App" nilai={VERSI_APP} chevron={false} />
           </div>
         </section>
@@ -280,6 +286,12 @@ export default function ProfilPage() {
         <OwnedTitles />
       </div>
 
+      {notificationOpen && <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-4 sm:items-center" onClick={() => setNotificationOpen(false)}>
+        <div role="dialog" aria-modal="true" aria-labelledby="notification-title" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900" onClick={e => e.stopPropagation()}>
+          <div className="mb-4 flex items-center justify-between"><h2 id="notification-title" className="text-lg font-bold">Notifikasi</h2><button type="button" aria-label="Tutup" onClick={() => setNotificationOpen(false)}><X className="h-5 w-5" /></button></div>
+          <NotificationSettings />
+        </div>
+      </div>}
       {/* Pengaturan Akun (ubah profil, verifikasi email OTP, ubah/reset password) — tetap ter-embed. */}
       <div className="mx-auto w-full max-w-md px-4 md:max-w-3xl">
         <PengaturanAkunPage embedded />

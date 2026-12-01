@@ -1,3 +1,4 @@
+import { unregisterOnLogout } from '../firebase';
 import { avatarPreference, type AvatarVariant } from '../services/avatarApi';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { boostyVoice } from '../services/boostyVoice';
@@ -310,6 +311,8 @@ const refresh = async () => {
 
   const logout = () => {
     boostyVoice.stop(); // hentikan suara Guri Booster saat keluar
+    const sessionToken = localStorage.getItem('token');
+    if (sessionToken && !IS_CHILD_PANEL) unregisterOnLogout(sessionToken);
     localStorage.removeItem('token');
     setUser(null);
   }

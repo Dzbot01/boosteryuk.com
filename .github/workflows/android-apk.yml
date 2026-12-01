@@ -10,6 +10,13 @@ on:
     paths:
       - 'android/**'
       - 'capacitor.config.ts'
+      - 'src/**'
+      - 'public/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'index.html'
+      - 'vite.config.ts'
       - '.github/workflows/android-apk.yml'
 
 permissions:
