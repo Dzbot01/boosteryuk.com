@@ -118,7 +118,10 @@ public class MainActivity extends BridgeActivity {
       "init=init||{};" +
       "var body=init.body;" +
       "if(body!=null&&typeof body!=='string'){body=String(body);}" +
-      "return plugin.request({url:abs.href,method:String(init.method||'GET').toUpperCase(),headers:headersOf(init),data:body==null?undefined:body}).then(function(r){" +
+      "var method=String(init.method||'GET').toUpperCase();" +
+      "var headers=headersOf(init);" +
+      "if(method==='POST'&&!Object.keys(headers).some(function(k){return k.toLowerCase()==='origin';})){headers.Origin=window.location.origin;}" +
+      "return plugin.request({url:abs.href,method:method,headers:headers,data:body==null?undefined:body}).then(function(r){" +
       "var hs=r.headers||{};" +
       "var data=r.data;" +
       "if(r.status===204){data=null;}" +

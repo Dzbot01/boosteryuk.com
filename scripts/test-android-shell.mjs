@@ -20,6 +20,7 @@ assert.match(main, /setUserAgentString\(CHROME_UA\)/, 'WebView memakai UA browse
 assert.match(main, /view\.evaluateJavascript\(API_SHIM_JS, null\)/, 'shim fetch dieksekusi saat navigasi halaman aplikasi (sebelum skrip halaman)');
 assert.match(main, /window\.__boosteryukApiShim/, 'penanda shim fetch same-origin /api ada');
 assert.match(main, /CapacitorHttp/, 'shim memakai plugin HTTP native Capacitor (body POST ikut)');
+assert.match(main, /headers\.Origin=window\.location\.origin/, 'POST API native mengirim Origin same-origin yang dibutuhkan validasi exchange');
 assert.match(main, /androidx\.browser\.customtabs\.CustomTabsIntent/, 'konsent Google dibuka di Chrome Custom Tabs');
 assert.match(main, /openGoogleLogin\(String returnHost, String challenge, String verifier\)/, 'login mempertahankan proof PKCE saat pindah browser');
 assert.match(main, /loadPendingCallback\(view\)/, 'proof dipulihkan sebelum route finish memproses callback');
