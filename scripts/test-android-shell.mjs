@@ -16,7 +16,8 @@ assert.match(cfg, /CapacitorHttp: \{\s*enabled: true,?\s*\}/, 'fetch/XHR lewat H
 
 const main = read('android/app/src/main/java/com/boosteryuk/app/MainActivity.java');
 assert.match(main, /setAcceptThirdPartyCookies\(webView, true\)/, 'cookie pihak ketiga aktif untuk rantai OAuth');
-assert.match(main, /replace\("; wv", ""\)/, 'token embedded WebView dibuang dari User-Agent (Google menolak disallowed_useragent)');
+assert.match(main, /System\.setProperty\("http\.agent", CHROME_UA\)/, 'HTTP native memakai UA browser supaya tidak ditolak anti-bot hosting');
+assert.match(main, /setUserAgentString\(CHROME_UA\)/, 'WebView memakai UA browser tanpa tanda embedded WebView (Google menolak disallowed_useragent)');
 assert.match(main, /path\.startsWith\("\/auth\/google"\)/, 'endpoint /auth/google diteruskan ke jaringan, bukan aset bundle');
 assert.match(main, /return null;/, 'permintaan /auth/google tidak di-intercept local server');
 
