@@ -4,12 +4,12 @@ import android.graphics.Bitmap;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
-
-import java.net.HttpURLConnection;
-import java.net.URL;
+import android.content.Intent;
+import android.net.Uri;
+import androidx.browser.customtabs.CustomTabsIntent;
+import org.json.JSONTokener;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
-import android.webkit.WebSettings;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
@@ -23,38 +23,77 @@ import com.getcapacitor.BridgeWebViewClient;
  *    dan cookie boosteryuk.com bertahan selama rantai OAuth di WebView.
  * 2. Token "; wv" dibuang dari User-Agent: Google menolak OAuth dari embedded
  *    WebView (error disallowed_useragent) berdasarkan tanda itu.
- * 3. Navigasi ke /auth/google* (endpoint server yang memulai OAuth) diteruskan
- *    ke jaringan, bukan dilayani aset bundle offline; rute lain (/auth/finish
- *    dst.) tetap dilayani bundle seperti semula.
+ * 3. Login Google dibuka di Chrome Custom Tabs, lalu App Link /auth/finish
+ *    mengembalikan pengguna ke WebView dengan proof PKCE dipulihkan.
  */
 public class MainActivity extends BridgeActivity {
 
-  /** Resolver hop pertama: balas Location 3xx tanpa mengikuti redirect. */
-  public static class RedirectResolver {
-    @JavascriptInterface
-    public String resolveFirstHop(String url) {
-      HttpURLConnection conn = null;
+  private static final String AUTH_PREFS = "boosteryuk_google_auth";
+  private static final String AUTH_VERIFIER = "pkce_verifier";
+  private String pendingCallbackUrl;
+  private String pendingCallbackVerifier;
+
+  private void openGoogleLogin(String returnHost, String challenge, String verifier) {
+    if (returnHost == null || !returnHost.matches("[a-z0-9.-]{1,190}") ||
+        challenge == null || !challenge.matches("[A-Za-z0-9_-]{43}") ||
+        verifier == null || !verifier.matches("[a-f0-9]{64}")) return;
+    Uri startUrl = new Uri.Builder()
+        .scheme("https").authority("boosteryuk.com")
+        .appendPath("api").appendPath("google_auth.php")
+        .appendQueryParameter("action", "start")
+        .appendQueryParameter("return", returnHost)
+        .appendQueryParameter("challenge", challenge)
+        .build();
+    getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit()
+        .putString(AUTH_VERIFIER, verifier).commit();
+    runOnUiThread(() -> new CustomTabsIntent.Builder().build().launchUrl(this, startUrl));
+  }
+
+  private boolean handleGoogleEntry(WebView view, String url) {
+    Uri entry = Uri.parse(url);
+    if (!"https".equals(entry.getScheme()) || !"boosteryuk.com".equals(entry.getHost()) ||
+        !"/auth/google".equals(entry.getPath())) return false;
+    String returnHost = entry.getQueryParameter("return");
+    String challenge = entry.getQueryParameter("challenge");
+    view.evaluateJavascript("sessionStorage.getItem('by_google_login_proof')", value -> {
       try {
-        conn = (HttpURLConnection) new URL(url).openConnection();
-        conn.setInstanceFollowRedirects(false);
-        conn.setRequestMethod("GET");
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(15000);
-        conn.setRequestProperty("User-Agent", CHROME_UA);
-        String cookie = CookieManager.getInstance().getCookie(url);
-        if (cookie != null && !cookie.isEmpty()) conn.setRequestProperty("Cookie", cookie);
-        int code = conn.getResponseCode();
-        if (code >= 300 && code < 400) {
-          String location = conn.getHeaderField("Location");
-          if (location != null && !location.isEmpty()) return location;
-        }
-        return url;
-      } catch (Exception e) {
-        return url;
-      } finally {
-        if (conn != null) conn.disconnect();
+        Object decoded = new JSONTokener(value).nextValue();
+        String verifier = decoded instanceof String ? (String) decoded : "";
+        openGoogleLogin(returnHost, challenge, verifier);
+      } catch (Exception ignored) {
+        // Jika proof tidak tersedia, jangan mulai alur yang tidak bisa ditukar.
       }
-    }
+    });
+    return true;
+  }
+
+  private void handleAppLink(Intent intent) {
+    if (intent == null || intent.getData() == null) return;
+    Uri uri = intent.getData();
+    if (!"https".equals(uri.getScheme()) || !"boosteryuk.com".equals(uri.getHost()) ||
+        !"/auth/finish".equals(uri.getPath())) return;
+    String token = uri.getQueryParameter("token");
+    boolean cancelled = "cancelled".equals(uri.getQueryParameter("error"));
+    if (!cancelled && (token == null || !token.matches("[a-f0-9]{64}"))) return;
+    String verifier = getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).getString(AUTH_VERIFIER, "");
+    if (verifier == null || !verifier.matches("[a-f0-9]{64}")) verifier = "";
+    pendingCallbackVerifier = verifier;
+    pendingCallbackUrl = "https://boosteryuk.com/auth/finish" +
+        (cancelled ? "?error=cancelled" : "?token=" + Uri.encode(token));
+    WebView webView = getBridge() == null ? null : getBridge().getWebView();
+    if (webView != null && webView.getProgress() >= 100) loadPendingCallback(webView);
+  }
+
+  private void loadPendingCallback(WebView view) {
+    if (pendingCallbackUrl == null) return;
+    String verifier = pendingCallbackVerifier == null ? "" : pendingCallbackVerifier;
+    String callbackUrl = pendingCallbackUrl;
+    pendingCallbackUrl = null;
+    pendingCallbackVerifier = null;
+    getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit().remove(AUTH_VERIFIER).apply();
+    String script = "sessionStorage.setItem('by_google_login_proof','" + verifier + "');" +
+        "window.location.replace('" + callbackUrl + "');";
+    view.evaluateJavascript(script, null);
   }
 
   /* Shim fetch same-origin /api -> CapacitorHttp.request (native, body POST ikut).
@@ -70,23 +109,6 @@ public class MainActivity extends BridgeActivity {
       "if(Object.prototype.toString.call(h)==='[object Array]'){h.forEach(function(p){out[p[0]]=p[1];});return out;}" +
       "for(var k in h){if(Object.prototype.hasOwnProperty.call(h,k)){out[k]=h[k];}}" +
       "return out;}" +
-      "function hop(url){" +
-      "try{" +
-      "var abs=new URL(url,window.location.origin);" +
-      "if(abs.origin===window.location.origin&&abs.pathname.indexOf('/auth/google')===0&&window.BoosteryukBridge){" +
-      "var loc=window.BoosteryukBridge.resolveFirstHop(abs.href);" +
-      "if(loc&&loc!==abs.href){return loc;}" +
-      "}" +
-      "}catch(e){}" +
-      "return null;}" +
-      "var L=window.Location.prototype;" +
-      "var oa=L.assign,or=L.replace;" +
-      "L.assign=function(u){var t=hop(u);if(t){return oa.call(this,t);}return oa.call(this,u);};" +
-      "L.replace=function(u){var t=hop(u);if(t){return or.call(this,t);}return or.call(this,u);};" +
-      "var hd=Object.getOwnPropertyDescriptor(L,'href');" +
-      "if(hd&&hd.set&&hd.get){" +
-      "Object.defineProperty(L,'href',{configurable:true,enumerable:hd.enumerable,get:hd.get," +
-      "set:function(v){var t=hop(v);hd.set.call(this,t||v);}});}" +
       "window.fetch=function(input,init){" +
       "try{" +
       "var url=typeof input==='string'?input:((input&&input.url)||'');" +
@@ -124,6 +146,12 @@ public class MainActivity extends BridgeActivity {
   }
 
   @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    handleAppLink(intent);
+  }
+
+  @Override
   public void onStart() {
     super.onStart();
     final WebView webView = getBridge().getWebView();
@@ -135,11 +163,15 @@ public class MainActivity extends BridgeActivity {
 
     webView.getSettings().setUserAgentString(CHROME_UA);
 
-    /* Jembatan native untuk shim: resolver hop pertama rantai OAuth tanpa
-       mengikuti redirect, supaya URL konsent Google bisa dinavigasikan
-       langsung (lintas origin) alih-alih mengandalkan passthrough navigasi
-       same-origin yang terbukti tidak konsisten di perangkat. */
-    webView.addJavascriptInterface(new RedirectResolver(), "BoosteryukBridge");
+    /* Jembatan native dipakai shouldOverrideUrlLoading untuk membaca proof
+       PKCE sebelum membuka Custom Tab; proof disimpan sementara agar dapat
+       dipulihkan ketika App Link callback kembali ke aplikasi. */
+    webView.addJavascriptInterface(new Object() {
+      @JavascriptInterface
+      public void openGoogleLogin(String returnHost, String challenge, String verifier) {
+        MainActivity.this.openGoogleLogin(returnHost, challenge, verifier);
+      }
+    }, "BoosteryukBridge");
 
 
     getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
@@ -158,12 +190,25 @@ public class MainActivity extends BridgeActivity {
       }
 
       @Override
+      public void onPageCommitVisible(WebView view, String url) {
+        super.onPageCommitVisible(view, url);
+        loadPendingCallback(view);
+      }
+
+      @Override
+      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+        String url = request.getUrl() == null ? "" : request.getUrl().toString();
+        return handleGoogleEntry(view, url) || super.shouldOverrideUrlLoading(view, request);
+      }
+
+      @Override
+      @SuppressWarnings("deprecation")
+      public boolean shouldOverrideUrlLoading(WebView view, String url) {
+        return handleGoogleEntry(view, url) || super.shouldOverrideUrlLoading(view, url);
+      }
+
+      @Override
       public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-        String path = request.getUrl() == null ? null : request.getUrl().getPath();
-        if (path != null && path.startsWith("/auth/google")) {
-          // Biarkan WebView memuat endpoint OAuth dari server hidup.
-          return null;
-        }
         return super.shouldInterceptRequest(view, request);
       }
     });

@@ -36,28 +36,119 @@ jobs:
       - name: Sinkron aset web ke proyek Android
         run: npx cap sync android
 
-      - name: Build APK debug
-        run: |
-          cd android && chmod +x gradlew
-          set +e
-          ./gradlew assembleDebug --no-daemon > ../gradle-build.log 2>&1
-          CODE=$?
-          set -e
-          if [ $CODE -eq 0 ]; then rm -f ../gradle-build.log; else echo "GRADLE GAGAL - log akan di-commit untuk diagnostik"; fi
-          exit $CODE
-
-      # Sandbox tidak bisa mengunduh log Actions (host blob di luar allowlist),
-      # jadi log gradle kegagalan di-commit agar bisa dibaca lewat git.
-      - name: Commit log kegagalan
-        if: failure()
+      - name: Siapkan keystore signing dari GitHub Secrets
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "Secret KEYSTORE_BASE64 belum disetel." >&2
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/boosteryuk.keystore
+          test -s android/app/boosteryuk.keystore
+
+      - name: Validasi akses keystore dan private key
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if keytool -importkeystore \
+            -srckeystore android/app/boosteryuk.keystore \
+            -srcstorepass "$KEYSTORE_PASSWORD" \
+            -srcalias "$KEY_ALIAS" \
+            -srckeypass "$KEY_PASSWORD" \
+            -destkeystore "$RUNNER_TEMP/boosteryuk-validate.p12" \
+            -deststoretype PKCS12 \
+            -deststorepass "$KEYSTORE_PASSWORD" \
+            -destkeypass "$KEY_PASSWORD" \
+            -destalias "$KEY_ALIAS" \
+            -noprompt > "$RUNNER_TEMP/keytool-preflight.log" 2>&1; then
+            rm -f "$RUNNER_TEMP/boosteryuk-validate.p12" "$RUNNER_TEMP/keytool-preflight.log"
+          else
+            python3 - <<'PYLOG'
+          import os
+          from pathlib import Path
+          raw = Path(os.environ["RUNNER_TEMP"] + "/keytool-preflight.log").read_text(errors="replace")
+          for key in ("KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD"):
+              secret = os.environ.get(key, "")
+              if secret:
+                  raw = raw.replace(secret, "[REDACTED]")
+          Path("gradle-build-redacted.log").write_text(raw)
+          PYLOG
+            echo "Validasi keystore gagal: diagnostik yang telah disensor disimpan untuk pemeriksaan." >&2
+            exit 1
+          fi
+
+      - name: Build APK debug dengan signer tetap
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+            echo "Secret KEYSTORE_PASSWORD, KEY_ALIAS, dan KEY_PASSWORD wajib disetel." >&2
+            exit 1
+          fi
+          cd android && chmod +x gradlew
+          if ./gradlew assembleDebug --no-daemon --quiet > ../gradle-build.log 2>&1; then
+            rm -f ../gradle-build.log
+          else
+            python3 - <<'PYLOG'
+          import os
+          from pathlib import Path
+          raw = Path("../gradle-build.log").read_text(errors="replace")
+          for key in ("KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD"):
+              secret = os.environ.get(key, "")
+              if secret:
+                  raw = raw.replace(secret, "[REDACTED]")
+          Path("../gradle-build-redacted.log").write_text("\n".join(raw.splitlines()[-100:]) + "\n")
+          PYLOG
+            exit 1
+          fi
+
+      - name: Simpan diagnostik Gradle yang sudah disensor
+        if: failure()
+        run: |
+          if [ ! -f gradle-build-redacted.log ]; then
+            echo "Tidak ada diagnostik tersensor untuk disimpan."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add gradle-build.log || true
-          git commit -m "Log kegagalan build APK (diagnostik)" || true
+          git add -f gradle-build-redacted.log
+          git commit -m "Diagnostik signing tersensor" || true
           git push origin HEAD:${{ github.ref_name }} || true
+
+      - name: Verifikasi sidik jari APK
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          CERTS=$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk)
+          ACTUAL_SHA1=$(printf '%s\n' "$CERTS" | awk -F': ' '/certificate SHA-1 digest/ { print $NF; exit }' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          EXPECTED_SHA1=$(printf '%s' '82:F9:BC:B0:64:16:CE:4D:A6:91:30:E5:BD:8E:87:DD:E0:68:05:BD' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          ACTUAL_SHA256=$(printf '%s\n' "$CERTS" | awk -F': ' '/certificate SHA-256 digest/ { print $NF; exit }' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          EXPECTED_SHA256=$(printf '%s' '78:20:82:16:73:76:30:53:D0:0E:E8:B5:5A:ED:2E:97:D3:95:02:2D:E4:DA:C6:00:9F:F6:44:BF:C6:B0:5A:A9' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          if [ -z "$ACTUAL_SHA1" ] || [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
+            echo "Sidik jari SHA-1 APK tidak cocok dengan keystore yang ditentukan." >&2
+            echo "SHA-1 signer APK: ${ACTUAL_SHA1:-tidak terbaca}" >&2
+            exit 1
+          fi
+          if [ -z "$ACTUAL_SHA256" ] || [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+            echo "Sidik jari SHA-256 APK tidak cocok dengan assetlinks.json." >&2
+            echo "SHA-256 signer APK: ${ACTUAL_SHA256:-tidak terbaca}" >&2
+            exit 1
+          fi
+          echo "Signer APK terverifikasi: SHA-1 $ACTUAL_SHA1; SHA-256 $ACTUAL_SHA256"
+
+      - name: Hapus file keystore sementara
+        if: always()
+        run: rm -f android/app/boosteryuk.keystore
 
       - uses: actions/upload-artifact@v4
         with:
