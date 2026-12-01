@@ -303,8 +303,10 @@ export default function DepositPage() {
 
   return (
     <div className="page-align-left relative mx-auto max-w-2xl px-4 pb-32 pt-8 sm:px-6 lg:max-w-5xl">
-      {/* Ilustrasi dekoratif deposit. Desktop: pojok kanan atas, tepat di bawah
-          header situs (di luar aliran konten supaya tidak menggeser apa pun). */}
+      {/* Ilustrasi dekoratif deposit. Desktop: sisi kanan atas dengan jarak lega
+          dari header situs (top-10, bukan menempel di tepi atas) dan ukuran lebih
+          besar. Posisinya absolute di luar aliran konten, jadi Card/modal lain
+          tidak berubah ukuran maupun bergeser. */}
       <img
         src="/images/deposit-ilustrasi.webp"
         alt=""
@@ -312,7 +314,7 @@ export default function DepositPage() {
         data-ikon-deposit="desktop"
         loading="eager"
         decoding="async"
-        className="pointer-events-none absolute right-0 top-0 hidden w-40 select-none lg:block xl:w-52"
+        className="pointer-events-none absolute right-0 top-10 hidden w-56 select-none lg:block xl:w-72"
       />
       {/* Judul */}
       <Reveal delay={30}>
