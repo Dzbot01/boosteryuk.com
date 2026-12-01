@@ -2,7 +2,9 @@
 // Halaman Buat Pesanan (/layanan) khusus DESKTOP:
 //  • semua modal/card rata KIRI (tidak di tengah layar),
 //  • card VERTIKAL di sisi kanan layar berisi teks panduan pemesanan yang
-//    DIPINDAH dari card horizontal di atas form (bukan diduplikasi),
+//    DIPINDAH dari card horizontal di atas form (bukan diduplikasi), kini LEBAR
+//    (kolom 460px) dan MERENTANG baris 1-2 (sejajar card AI sampai dasar form),
+//  • lebar card form Buat Pesanan otomatis berkurang karena kolom kanan melebar,
 //  • mobile/tablet tetap seperti semula (panduan collapsible di atas form).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,21 +19,22 @@ assert.match(page, /lg:mx-0 lg:max-w-\[1680px\]/, 'desktop: kontainer menempel k
 assert.match(page, /className="mx-auto max-w-6xl px-4 pb-32 pt-8 sm:px-6 lg:mx-0/, 'mobile tetap seperti semula, desktop rata kiri');
 assert.match(page, /<header className="mx-auto mb-6 max-w-2xl text-center lg:mx-0 lg:max-w-3xl lg:text-left">/, 'judul halaman ikut rata kiri di desktop');
 
-/* ---------- 2. Layout dua kolom: form kiri + card panduan kanan SEUKURAN ---------- */
+/* ---------- 2. Layout dua kolom: form kiri (menyempit) + card panduan kanan LEBAR ---------- */
 assert.match(card, /data-buat-pesanan-layout="kiri-kanan"/, 'penanda layout dua kolom');
-assert.match(card, /xl:grid xl:grid-cols-\[minmax\(0,1fr\)_336px\] xl:gap-5/, 'kolom kanan 336px untuk card vertikal panduan');
+assert.match(card, /xl:grid xl:grid-cols-\[minmax\(0,1fr\)_460px\] xl:gap-5/, 'kolom kanan DILEBARKAN jadi 460px untuk card panduan');
+assert.ok(!/xl:grid-cols-\[minmax\(0,1fr\)_336px\]/.test(card), 'lebar kolom kanan lama (336px) tidak dipakai lagi');
 assert.ok(!/xl:items-start/.test(card), 'grid memakai align default (stretch) supaya tinggi kedua card sama');
 assert.match(card, /className="min-w-0 xl:col-start-1 xl:row-start-1"/, 'asisten AI + panduan mobile di baris 1 kolom kiri');
 assert.match(card, /data-kartu-form="buat-pesanan"/, 'penanda card form Buat Pesanan');
 assert.match(card, /className="w-full min-w-0 rounded-\[18px\] px-4 py-5 sm:px-6 lg:px-7 xl:col-start-1 xl:row-start-2"/, 'card form di baris 2 kolom kiri');
 assert.match(card, /data-panduan-samping="true"/, 'kolom kanan = panel panduan');
-assert.match(card, /className="min-w-0 xl:relative xl:col-start-2 xl:row-start-2"/, 'panel panduan di baris 2 kolom kanan (baris yang sama dengan card form)');
+assert.match(card, /className="min-w-0 xl:relative xl:col-start-2 xl:row-start-1 xl:row-span-2"/, 'panel panduan MERENTANG baris 1-2 kolom kanan (sejajar card AI sampai dasar form)');
 assert.ok(!/xl:sticky xl:top-20/.test(card), 'panel tidak lagi sticky/dibatasi viewport: tingginya mengikuti card form');
 
 /* ---------- 3. Card vertikal kanan memuat teks panduan (dipindah, bukan duplikat) ---------- */
 assert.match(card, /export function OrderGuidePanel\(\) \{/, 'komponen card vertikal panduan ada');
 assert.match(card, /data-panduan-vertikal="true"/, 'penanda card vertikal panduan');
-assert.match(card, /xl:absolute xl:inset-0 xl:flex xl:flex-col/, 'card vertikal mengisi penuh aside sehingga tingginya = tinggi card form');
+assert.match(card, /xl:absolute xl:inset-0 xl:flex xl:flex-col/, 'card vertikal mengisi penuh aside sehingga tingginya = baris AI + baris form (kolom kanan penuh)');
 assert.ok(!/xl:max-h-\[calc\(100vh-7rem\)\]/.test(card), 'batas tinggi viewport dihapus (sumber ukuran "lebih kecil" dari card form)');
 assert.match(card, /<OrderGuideContent narrow \/>/, 'card vertikal memuat isi panduan yang sama');
 assert.match(card, /className="min-h-0 flex-1 overflow-y-auto px-4 py-4"/, 'isi panel dapat digulir sendiri (header tetap terlihat)');
@@ -65,4 +68,4 @@ assert.ok(iAside > iForm, 'panel kanan dirender setelah card form (desktop)');
 /* Wrapper baris 1 harus ditutup SEBELUM card form agar keduanya jadi item grid terpisah. */
 assert.ok(card.indexOf('</div>', iGuide) < card.indexOf('data-kartu-form="buat-pesanan"'), 'card form bukan lagi anak wrapper asisten AI');
 
-console.log('PASS /layanan desktop: konten rata kiri; card vertikal panduan pemesanan di kolom kanan UKURANNYA SAMA dengan card form Buat Pesanan (baris grid yang sama, stretch + inset-0, isi digulir di dalam card); teks panduan satu sumber; mobile tidak berubah.');
+console.log('PASS /layanan desktop: konten rata kiri; card vertikal panduan pemesanan kini BESAR - kolom kanan dilebarkan 336px menjadi 460px (card form Buat Pesanan otomatis menyempit) dan panel merentang baris 1-2 dari sejajar card AI sampai dasar card form tanpa slot kosong (stretch + inset-0, isi digulir di dalam card); teks panduan satu sumber; mobile tidak berubah.');

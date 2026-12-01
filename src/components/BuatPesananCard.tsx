@@ -163,9 +163,12 @@ function OrderGuideCard() {
 /**
  * Card VERTIKAL di sisi kanan layar (KHUSUS DESKTOP) yang memuat teks panduan
  * pemesanan. Konten teks panduan yang tadinya berada di card horizontal atas
- * form DIPINDAH ke sini — selalu terbuka dan UKURANNYA SAMA dengan card form di
- * kolom kiri (mengisi penuh aside lewat inset-0): tidak lebih kecil, tidak lebih
- * besar. Header tetap terlihat, isinya digulir di dalam card bila lebih panjang.
+ * form DIPINDAH ke sini — selalu terbuka dan memenuhi SELURUH kolom kanan:
+ * dari sejajar card AI (baris 1) sampai dasar card form (baris 2), lewat
+ * aside yang merentang dua baris + inset-0 di dalam card ini. Kolom kanan
+ * dibuat LEBAR (460px) sehingga card form di kiri otomatis menyempit dan
+ * panduan punya ruang yang layak. Header tetap terlihat, isinya digulir di
+ * dalam card bila lebih panjang.
  */
 export function OrderGuidePanel() {
   return (
@@ -800,12 +803,14 @@ const handleOrder = async () => {
     const firstName = user?.username?.split(' ')[0] || user?.email?.split('@')[0] || 'Bos';
 
   return (
-  /* DESKTOP (xl+): dua kolom dua baris — baris 1 asisten AI, baris 2 card form
-     Buat Pesanan (kiri) dan card vertikal panduan pemesanan (kanan) dengan TINGGI
-     YANG SAMA PERSIS (stretch + inset-0), bukan lebih kecil/lebih besar.
+  /* DESKTOP (xl+): dua kolom — kolom kiri baris 1 asisten AI dan baris 2 card
+     form Buat Pesanan; kolom kanan (LEBAR, 460px) ditempati card vertikal panduan
+     pemesanan yang MERENTANG baris 1-2 (sejajar card AI sampai dasar card form)
+     sehingga tidak ada slot kosong dan panduan benar-benar besar. Lebar kolom
+     kanan yang bertambah otomatis mengurangi lebar card form di kiri.
      Mobile/tablet: satu kolom seperti sebelumnya (panduan collapsible di atas form). */
   <div
-    className="xl:grid xl:grid-cols-[minmax(0,1fr)_336px] xl:gap-5"
+    className="xl:grid xl:grid-cols-[minmax(0,1fr)_460px] xl:gap-5"
     data-buat-pesanan-layout="kiri-kanan"
   >
     {/* Baris 1 (desktop): asisten AI. Card panduan collapsible tetap di sini untuk
@@ -1131,12 +1136,12 @@ const handleOrder = async () => {
     </div>
 
     {/* Kolom kanan DESKTOP: card vertikal berisi teks panduan pemesanan (dipindah
-        dari card horizontal di atas form). UKURANNYA DISAMAKAN dengan card form:
-        aside menempati baris grid yang sama (stretch mengikuti tinggi card form)
-        dan card panduan mengisi seluruh kotaknya (inset-0) — jadi tidak lebih
-        kecil dan tidak lebih besar. Isi yang lebih panjang digulir di dalam card. */}
+        dari card horizontal di atas form). Aside MERENTANG baris 1-2 (mulai sejajar
+        card AI sampai dasar card form) dan card panduan mengisi seluruh kotaknya
+        (inset-0) → panduan tampil besar dari atas sampai bawah tanpa slot kosong.
+        Isi yang lebih panjang digulir di dalam card. */}
     <aside
-      className="min-w-0 xl:relative xl:col-start-2 xl:row-start-2"
+      className="min-w-0 xl:relative xl:col-start-2 xl:row-start-1 xl:row-span-2"
       data-panduan-samping="true"
       aria-label="Panel panduan pemesanan desktop"
     >
