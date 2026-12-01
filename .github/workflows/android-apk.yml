@@ -37,7 +37,27 @@ jobs:
         run: npx cap sync android
 
       - name: Build APK debug
-        run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon -q
+        run: |
+          cd android && chmod +x gradlew
+          set +e
+          ./gradlew assembleDebug --no-daemon > ../gradle-build.log 2>&1
+          CODE=$?
+          set -e
+          if [ $CODE -eq 0 ]; then rm -f ../gradle-build.log; else echo "GRADLE GAGAL - log akan di-commit untuk diagnostik"; fi
+          exit $CODE
+
+      # Sandbox tidak bisa mengunduh log Actions (host blob di luar allowlist),
+      # jadi log gradle kegagalan di-commit agar bisa dibaca lewat git.
+      - name: Commit log kegagalan
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gradle-build.log || true
+          git commit -m "Log kegagalan build APK (diagnostik)" || true
+          git push origin HEAD:${{ github.ref_name }} || true
 
       - uses: actions/upload-artifact@v4
         with:

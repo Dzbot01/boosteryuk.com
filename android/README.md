@@ -35,9 +35,13 @@ Alur login Google web (`src/services/googleRedirect.ts`) punya tiga titik yang
 pecah di dalam WebView bila shell tidak disesuaikan; semuanya dibereskan di
 sisi native (kontraknya dikunci `scripts/test-android-shell.mjs`):
 
-1. `fetch('/api/google_auth.php')` tertelan aset bundle offline -> diaktifkan
-   `plugins.CapacitorHttp.enabled` sehingga fetch/XHR berjalan lewat HTTP
-   native + CookieManager (body POST dan cookie ikut).
+1. `fetch('/api/google_auth.php')` tertelan aset bundle offline. Ternyata patch
+   fetch CapacitorHttp MENGECUALIKAN request same-origin (server URL) dari
+   routing native, jadi `plugins.CapacitorHttp.enabled` saja tidak cukup:
+   `MainActivity` memasang shim document-start (`WebViewCompat
+   .addDocumentStartJavaScript`) yang membelokkan fetch same-origin `/api/*`
+   ke `CapacitorHttp.request` (HTTP native sungguhan, body POST ikut, auth
+   tetap lewat header token dari localStorage seperti di web).
 2. Navigasi `location.assign('https://boosteryuk.com/auth/google?...')`
    (endpoint server, bukan rute SPA) dilayani bundle -> `MainActivity`
    meneruskan path `/auth/google*` ke jaringan lewat

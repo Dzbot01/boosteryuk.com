@@ -19,6 +19,9 @@ assert.match(main, /setAcceptThirdPartyCookies\(webView, true\)/, 'cookie pihak 
 assert.match(main, /System\.setProperty\("http\.agent", CHROME_UA\)/, 'HTTP native memakai UA browser supaya tidak ditolak anti-bot hosting');
 assert.match(main, /setUserAgentString\(CHROME_UA\)/, 'WebView memakai UA browser tanpa tanda embedded WebView (Google menolak disallowed_useragent)');
 assert.match(main, /path\.startsWith\("\/auth\/google"\)/, 'endpoint /auth/google diteruskan ke jaringan, bukan aset bundle');
+assert.match(main, /view\.evaluateJavascript\(API_SHIM_JS, null\)/, 'shim fetch dieksekusi saat navigasi halaman aplikasi (sebelum skrip halaman)');
+assert.match(main, /window\.__boosteryukApiShim/, 'penanda shim fetch same-origin /api ada');
+assert.match(main, /CapacitorHttp/, 'shim memakai plugin HTTP native Capacitor (body POST ikut)');
 assert.match(main, /return null;/, 'permintaan /auth/google tidak di-intercept local server');
 
 /* Logika sensitif tetap tidak boleh disentuh oleh pekerjaan Android. */
