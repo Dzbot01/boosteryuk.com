@@ -5,6 +5,18 @@ import { MAIN_API } from '../../lib/apiBase';
 
 type Device = { id: number; platform: 'web' | 'android'; updated_at: string };
 type SendErrorDetail = { heading: string; explanation: string; response: string };
+const BROADCAST_API = 'https://app.boosteryuk.com/api/push-broadcast';
+const SEND_REASONS: Record<string, string> = {
+  DEVICE_MISSING: 'Perangkat tidak ditemukan; muat ulang daftar sebelum memilih kembali.',
+  UNREGISTERED: 'Token perangkat tidak lagi terdaftar di Firebase; aktifkan ulang notifikasi pada perangkat.',
+  SENDER_ID_MISMATCH: 'Token perangkat tidak cocok dengan proyek Firebase pengirim.',
+  FCM_403: 'Firebase menolak akses; periksa izin service account dan status API Cloud Messaging.',
+  FCM_400: 'Firebase menolak data pesan atau token perangkat; periksa gambar dan pendaftaran perangkat.',
+  FCM_429: 'Firebase membatasi pengiriman sementara.',
+  FCM_5XX: 'Firebase sementara tidak tersedia.',
+  FCM_NETWORK: 'Koneksi ke Firebase gagal atau terputus; pesan mungkin sudah diterima. Periksa perangkat sebelum mengirim ulang.',
+  FCM_OTHER: 'Firebase menolak atau tidak mengonfirmasi pengiriman.',
+};
 
 // Respons bisa berupa halaman error proxy, bukan JSON dari PHP. Jangan render HTML
 // atau tampilkan token, kunci, alamat IP, URL, dan path server yang dikenali.
@@ -47,7 +59,7 @@ class SendError extends Error {
 async function request(action: string, data: Record<string, unknown> = {}) {
   let res: Response;
   try {
-    res = await fetch(`${MAIN_API}/push.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: localStorage.getItem('token') || '', action, ...data }) });
+    res = await fetch(action === 'send' ? BROADCAST_API : `${MAIN_API}/push.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: localStorage.getItem('token') || '', action, ...data }) });
   } catch (error) {
     if (action !== 'send') throw error;
     throw new SendError({ heading: 'Tidak dapat menghubungi server broadcast.', explanation: 'Periksa koneksi dan akses ke server. Browser tidak menerima respons HTTP; penyebab pastinya belum diketahui.', response: 'Tidak ada respons server.' });
@@ -62,7 +74,8 @@ async function request(action: string, data: Record<string, unknown> = {}) {
   catch { throw new SendError({ heading: `Respons HTTP ${res.status} tidak dapat dibaca.`, explanation: 'Koneksi mungkin terputus saat membaca respons; hasil pengiriman belum diketahui.', response: 'Isi respons tidak tersedia.' }); }
   let result;
   try { result = JSON.parse(raw); } catch { result = null; }
-  const validCounts = result && Number.isSafeInteger(result.sent) && result.sent >= 0 && Number.isSafeInteger(result.failed) && result.failed >= 0 && Number.isSafeInteger(result.requested) && result.requested >= 0 && result.requested <= (Array.isArray(data.ids) ? data.ids.length : 0) && result.sent + result.failed === result.requested;
+  const unknown = result?.unknown ?? 0;
+  const validCounts = result && Number.isSafeInteger(result.sent) && result.sent >= 0 && Number.isSafeInteger(result.failed) && result.failed >= 0 && Number.isSafeInteger(unknown) && unknown >= 0 && Number.isSafeInteger(result.requested) && result.requested >= 0 && result.requested <= (Array.isArray(data.ids) ? data.ids.length : 0) && result.sent + result.failed + unknown === result.requested;
   if (!res.ok || !result?.ok || !validCounts) {
     let explanation = 'Server tidak memberikan hasil pengiriman yang dapat dipastikan. Periksa respons dan log server.';
     if (res.status === 502 || res.status === 504) explanation = 'Gateway atau server tidak memberikan respons yang diharapkan. Periksa hosting, proxy, dan log PHP; kode ini saja tidak memastikan sumber kegagalan.';
@@ -119,19 +132,23 @@ export default function AdminBroadcastPage() {
     setSendError(null);
     if (image && !/^https:\/\//i.test(image)) { setStatus('URL gambar harus menggunakan HTTPS.'); return; }
     setSending(true); setStatus('');
-    let sent = 0, failed = 0, processed = 0, currentBatch = 0, failedResponse = '';
+    let sent = 0, failed = 0, unknown = 0, processed = 0, currentBatch = 0, failedResponse = '';
+    const reasons = new Set<string>();
+    let warning = '';
     try {
       // Hitung kelompok yang responsnya tidak diketahui terpisah dari yang belum dicoba.
       for (let i = 0; i < selected.length; i += 5) {
         const ids = selected.slice(i, i + 5); currentBatch = ids.length;
         const r = await request('send', { title: title.trim(), body: body.trim(), image: image.trim(), ids });
-        if (!failedResponse && (r.failed > 0 || r.requested < ids.length)) failedResponse = r.responseSnippet;
-        sent += r.sent; failed += r.failed + (ids.length - r.requested); processed += ids.length; currentBatch = 0;
+        if (!failedResponse && (r.failed > 0 || (r.unknown ?? 0) > 0 || r.requested < ids.length)) failedResponse = r.responseSnippet;
+        if (r.reasons && typeof r.reasons === 'object') Object.keys(r.reasons).forEach(key => { if (SEND_REASONS[key]) reasons.add(SEND_REASONS[key]); });
+        if (r.warning) warning = 'Beberapa token yang tidak valid belum dapat dibersihkan di server.';
+        sent += r.sent; failed += r.failed + (ids.length - r.requested); unknown += r.unknown ?? 0; processed += ids.length; currentBatch = 0;
       }
-      setStatus(`Diterima Firebase: ${sent}. Gagal: ${failed}. Penerimaan oleh Firebase bukan jaminan pesan tampil di perangkat.`);
-      if (failed) setSendError({ heading: 'Sebagian atau seluruh pengiriman gagal (HTTP 200).', explanation: 'Server belum memberikan alasan per perangkat. Periksa pendaftaran perangkat dan konfigurasi Firebase; cuplikan berikut berasal dari kelompok pertama yang gagal.', response: failedResponse });
+      setStatus(`Diterima Firebase: ${sent}. Gagal: ${failed}.${unknown ? ` Hasil belum diketahui: ${unknown}; periksa perangkat sebelum mengirim ulang.` : ''} Penerimaan oleh Firebase bukan jaminan pesan tampil di perangkat.${warning ? ` ${warning}` : ''}`);
+      if (failed || unknown) setSendError({ heading: 'Sebagian atau seluruh pengiriman gagal atau belum diketahui (HTTP 200).', explanation: reasons.size ? [...reasons].join(' ') : 'Server belum memberikan alasan per perangkat. Periksa pendaftaran perangkat dan konfigurasi Firebase.', response: failedResponse });
     } catch (error) {
-      setStatus(`Diterima Firebase: ${sent}; gagal: ${failed}; hasil belum diketahui: ${currentBatch}; belum dicoba: ${selected.length - processed - currentBatch}. Periksa perangkat sebelum mengirim ulang karena pesan mungkin sudah diterima Firebase.`);
+      setStatus(`Diterima Firebase: ${sent}; gagal: ${failed}; hasil belum diketahui: ${unknown + currentBatch}; belum dicoba: ${selected.length - processed - currentBatch}. Periksa perangkat sebelum mengirim ulang karena pesan mungkin sudah diterima Firebase.`);
       setSendError(error instanceof SendError ? error.detail : { heading: 'Gagal mengirim broadcast.', explanation: 'Terjadi kesalahan yang tidak dapat dipastikan.', response: 'Respons server tidak tersedia.' });
     } finally { setSending(false); }
   };

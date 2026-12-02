@@ -38,7 +38,7 @@
  * Diagnostik: buka https://app.boosteryuk.com/api/__health
  */
 
-import { handleFirebaseGateway } from './firebase-gateway.js';
+import { handleFirebaseGateway, handleFirebaseBroadcast } from './firebase-gateway.js';
 
 const ORIGIN = "https://boosteryuk.com";
 const COOKIE_NAME = "__test";
@@ -371,6 +371,20 @@ async function callOrigin(request, target, body, ctx) {
     return { error: "AeonFree masih menantang request setelah tantangan diselesaikan", challenged: true };
   }
   return { res, solved: true, challenged: true };
+}
+
+// Worker memanggil PHP dengan kunci server dan sesi admin; data perangkat
+// tidak melewati proxy publik dan tidak pernah masuk respons ke browser.
+async function callPushPhp(payload, key, ctx) {
+  if (Date.now() < blockedUntil) return { status: 503, body: null };
+  const request = new Request('https://app.boosteryuk.com/api/push.php', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Push-Gateway-Key': key },
+  });
+  const body = new TextEncoder().encode(JSON.stringify(payload));
+  const result = await callOrigin(request, ORIGIN + '/api/push.php', body, ctx);
+  if (result.error || !result.res) return { status: 502, body: null };
+  const parsed = await result.res.json().catch(() => null);
+  return { status: result.res.status, body: parsed };
 }
 
 async function proxyApi(request, ctx) {
@@ -889,7 +903,9 @@ export default {
         catatan: "IP ini milik pemanggil. Untuk API allowlist Heleket yang dibutuhkan adalah IP keluar server: buka action=ping di php-api/heleket.php dan pakai kunci server_ip.",
       });
     }
-    // Gateway Firebase hanya untuk server PHP; autentikasi dilakukan sebelum membaca body.
+    // Jalur baru: Worker memeriksa sesi admin dan mengambil perangkat dari PHP.
+    if (url.pathname === "/api/push-broadcast") return handleFirebaseBroadcast(request, env, (payload, key) => callPushPhp(payload, key, ctx));
+    // Gateway lama tetap tersedia untuk aplikasi yang belum diperbarui.
     if (url.pathname === "/api/push-gateway") return handleFirebaseGateway(request, env);
     if (url.pathname === WEBHOOK_PATH) return handleWebhook(request, ctx);
     if (url.pathname === PAYPAL_WEBHOOK_PATH) return handlePaypalWebhook(request, env, ctx);

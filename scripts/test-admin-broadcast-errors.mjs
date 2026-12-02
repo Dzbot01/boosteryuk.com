@@ -23,8 +23,9 @@ try {
   const filename = path.join(dir, 'test.cjs'); fs.writeFileSync(filename, outputFiles[0].text);
   const m = require(filename); act = m.act;
   let responses = []; const sends = [];
-  globalThis.fetch = async (_url, options) => {
+  globalThis.fetch = async (url, options) => {
     const data = JSON.parse(options.body);
+    assert.equal(url, data.action === 'send' ? 'https://app.boosteryuk.com/api/push-broadcast' : 'https://boosteryuk.com/api/push.php');
     if (data.action === 'list') return Response.json({ ok: true, devices: Array.from({ length: 12 }, (_, i) => ({ id: i + 1, platform: 'android', updated_at: '2026-12-01' })) });
     if (data.action === 'send') { sends.push(data); const next = responses.shift(); if (next instanceof Error) throw next; assert(next, 'respons tiruan tidak tersedia'); return next; }
     throw new Error('Aksi tidak diharapkan');
@@ -62,5 +63,9 @@ try {
   responses = [Response.json({ ok: true, sent: 0, failed: 5, requested: 5 }), Response.json({ ok: true, sent: 5, failed: 0, requested: 5 }), Response.json({ ok: true, sent: 2, failed: 0, requested: 2 })];
   await send(); assert.match(alert(), /HTTP 200/); assert.match(status(), /Diterima Firebase: 7\. Gagal: 5/);
   assert.match(alert(), /belum memberikan alasan/); assert.match(response(), /"failed": 5/);
+  responses = [Response.json({ ok: true, sent: 0, failed: 5, requested: 5, reasons: { FCM_403: 5 } }), Response.json({ ok: true, sent: 5, failed: 0, requested: 5 }), Response.json({ ok: true, sent: 2, failed: 0, requested: 2 })];
+  await send(); assert.match(alert(), /Firebase menolak akses/);
+  responses = [Response.json({ ok: true, sent: 4, failed: 0, unknown: 1, requested: 5, reasons: { FCM_NETWORK: 1 } }), Response.json({ ok: true, sent: 5, failed: 0, requested: 5 }), Response.json({ ok: true, sent: 2, failed: 0, requested: 2 })];
+  await send(); assert.match(status(), /Hasil belum diketahui: 1/); assert.match(alert(), /mungkin sudah diterima/);
   console.log('PASS: respons 502 HTML, JSON, jaringan, respons kosong, 200 tidak valid dan hasil parsial.');
 } finally { if (root) await act(async () => root.unmount()); dom.window.close(); fs.rmSync(dir, { recursive: true, force: true }); }

@@ -24,8 +24,8 @@ try {
   const m = require(filename); act = m.act;
   const calls = []; let completeUpload;
   globalThis.fetch = async (url, options) => {
-    assert.equal(url, 'https://boosteryuk.com/api/push.php');
     const body = JSON.parse(options.body); calls.push(body);
+    assert.equal(url, body.action === 'send' ? 'https://app.boosteryuk.com/api/push-broadcast' : 'https://boosteryuk.com/api/push.php');
     if (body.action === 'list') return Response.json({ ok: true, devices: [{ id: 7, platform: 'android', updated_at: '2026-12-01' }] });
     if (body.action === 'upload_image') return await new Promise(resolve => { completeUpload = resolve; });
     if (body.action === 'send') return Response.json({ ok: true, sent: 1, failed: 0, requested: 1 });

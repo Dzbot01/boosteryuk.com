@@ -14,6 +14,18 @@ function push_image_data($imageData) {
     return ['mime'=>$match[1], 'base64'=>$match[2]];
 }
 function push_out($data, $status = 200) { http_response_code($status); echo json_encode($data, JSON_UNESCAPED_UNICODE); exit; }
+function push_worker_key() {
+    $key = trim((string)(getenv('PUSH_WORKER_KEY') ?: ''));
+    if ($key === '') {
+        $configPath = getenv('PUSH_CONFIG_FILE') ?: (__DIR__.'/push_config.php');
+        if (is_file($configPath)) {
+            if (!defined('PUSH_CONFIG_ACCESS')) define('PUSH_CONFIG_ACCESS', true);
+            $config = include $configPath;
+            if (is_array($config)) $key = trim((string)($config['worker_key'] ?? ''));
+        }
+    }
+    return preg_match('/^[a-f0-9]{64}$/', $key) ? $key : '';
+}
 set_exception_handler(function ($e) { error_log('push: '.$e->getMessage()); push_out(['ok'=>false,'message'=>'Layanan notifikasi belum tersedia.'], 500); });
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['image']))) push_out(['ok'=>false,'message'=>'Gunakan POST.'],405);
 require __DIR__.'/configdb.php';
@@ -81,6 +93,33 @@ if ($action === 'list') {
     $devices=[]; while ($row=$res->fetch_assoc()) $devices[]=['id'=>(int)$row['id'],'platform'=>$row['platform'],'updated_at'=>$row['updated_at']];
     push_out(['ok'=>true,'devices'=>$devices]);
 }
+// Aksi internal hanya untuk Worker: wajib kunci bersama DAN sesi admin valid.
+// Token FCM tidak boleh dikirim ke browser, dan respons tidak boleh di-cache.
+if ($action === 'worker_prepare' || $action === 'worker_cleanup') {
+    $key = push_worker_key();
+    if ($key === '') push_out(['ok'=>false,'message'=>'Kunci gateway push pada server belum valid.'],503);
+    $supplied = (string)($_SERVER['HTTP_X_PUSH_GATEWAY_KEY'] ?? '');
+    if (!preg_match('/^[a-f0-9]{64}$/', $supplied) || !hash_equals($key, $supplied)) push_out(['ok'=>false,'message'=>'Kunci gateway push tidak cocok.'],403);
+    if ($action === 'worker_prepare') {
+        $ids = $in['ids'] ?? [];
+        if (!is_array($ids) || count($ids) < 1 || count($ids) > 5) push_out(['ok'=>false,'message'=>'Jumlah perangkat tidak valid.'],400);
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids), function($v){return $v > 0;})));
+        if (!$ids) push_out(['ok'=>false,'message'=>'Pilih perangkat.'],400);
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $st = cp_q($conn, "SELECT id,fcm_token,token_hash FROM push_devices WHERE id IN ($marks)", str_repeat('i', count($ids)), ...$ids);
+        $res = $st->get_result(); $devices = [];
+        while ($row = $res->fetch_assoc()) $devices[] = ['id'=>(int)$row['id'], 'token'=>$row['fcm_token'], 'hash'=>$row['token_hash']];
+        $st->close();
+        push_out(['ok'=>true,'devices'=>$devices]);
+    }
+    $invalid = $in['invalid'] ?? [];
+    if (!is_array($invalid) || count($invalid) > 5) push_out(['ok'=>false,'message'=>'Data perangkat tidak valid.'],400);
+    foreach ($invalid as $item) {
+        if (!is_array($item) || (int)($item['id'] ?? 0) <= 0 || !preg_match('/^[a-f0-9]{64}$/', (string)($item['hash'] ?? ''))) push_out(['ok'=>false,'message'=>'Data perangkat tidak valid.'],400);
+    }
+    foreach ($invalid as $item) cp_q($conn, 'DELETE FROM push_devices WHERE id=? AND token_hash=?', 'is', (int)$item['id'], $item['hash'])->close();
+    push_out(['ok'=>true]);
+}
 if ($action !== 'send') push_out(['ok'=>false,'message'=>'Aksi tidak valid.'],400);
 $title=trim((string)($in['title']??'')); $body=trim((string)($in['body']??'')); $image=trim((string)($in['image']??'')); $ids=$in['ids']??[];
 if ($image !== '' && (strlen($image)>2048 || !filter_var($image, FILTER_VALIDATE_URL) || strtolower((string)parse_url($image, PHP_URL_SCHEME)) !== 'https')) push_out(['ok'=>false,'message'=>'URL gambar harus HTTPS.'],400);
@@ -89,16 +128,8 @@ $ids=array_values(array_unique(array_filter(array_map('intval',$ids), function($
 if (!$ids) push_out(['ok'=>false,'message'=>'Pilih perangkat.'],400);
 // Only an independent gateway key is stored by PHP; the Firebase private key
 // stays in the Worker. Keep the shared key outside Git and never expose it.
-$key = trim((string)(getenv('PUSH_WORKER_KEY') ?: ''));
-if ($key === '') {
-    $configPath = getenv('PUSH_CONFIG_FILE') ?: (__DIR__.'/push_config.php');
-    if (is_file($configPath)) {
-        define('PUSH_CONFIG_ACCESS', true);
-        $config = include $configPath;
-        if (is_array($config)) $key = trim((string)($config['worker_key'] ?? ''));
-    }
-}
-if (!preg_match('/^[a-f0-9]{64}$/', $key)) push_out(['ok'=>false,'message'=>'Kunci gateway push belum valid. Isi worker_key di push_config.php dengan 64 karakter hasil openssl rand -hex 32, atau periksa PUSH_WORKER_KEY.'],503);
+$key = push_worker_key();
+if ($key === '') push_out(['ok'=>false,'message'=>'Kunci gateway push belum valid. Isi worker_key di push_config.php dengan 64 karakter hasil openssl rand -hex 32, atau periksa PUSH_WORKER_KEY.'],503);
 $placeholders=implode(',',array_fill(0,count($ids),'?'));
 $st=cp_q($conn,"SELECT id,fcm_token,token_hash FROM push_devices WHERE id IN ($placeholders)",str_repeat('i',count($ids)),...$ids);
 $res=$st->get_result(); $devices=[]; $hashes=[];

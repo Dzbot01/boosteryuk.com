@@ -75,7 +75,7 @@ async function accessToken(account) {
   if (!res.ok || typeof json?.access_token !== 'string' || !json.access_token) throw new Error('oauth failed');
   return json.access_token;
 }
-async function sendOne(device, payload, token) {
+async function sendOne(device, payload, token, withReason = false) {
   const notification = { title: payload.title, body: payload.body };
   if (payload.image) notification.image = payload.image;
   try {
@@ -85,9 +85,18 @@ async function sendOne(device, payload, token) {
     });
     const data = await res.json().catch(() => null);
     if (res.ok && typeof data?.name === 'string' && data.name) return { id: device.id, status: 'sent' };
-    const invalid = res.status === 404 && Array.isArray(data?.error?.details) && data.error.details.some(d => d?.errorCode === 'UNREGISTERED');
-    return { id: device.id, status: invalid ? 'invalid' : 'failed' };
-  } catch { return { id: device.id, status: 'failed' }; }
+    const details = Array.isArray(data?.error?.details) ? data.error.details : [];
+    const invalid = res.status === 404 && details.some(d => d?.errorCode === 'UNREGISTERED');
+    const reason = invalid ? 'UNREGISTERED' : details.some(d => d?.errorCode === 'SENDER_ID_MISMATCH') ? 'SENDER_ID_MISMATCH' : res.status === 403 ? 'FCM_403' : res.status === 400 ? 'FCM_400' : res.status === 429 ? 'FCM_429' : res.status >= 500 ? 'FCM_5XX' : 'FCM_OTHER';
+    return { id: device.id, status: invalid ? 'invalid' : 'failed', ...(withReason ? { reason } : {}) };
+  } catch { return withReason ? { id: device.id, status: 'unknown', reason: 'FCM_NETWORK' } : { id: device.id, status: 'failed' }; }
+}
+
+function serviceAccount(env) {
+  let account;
+  try { account = JSON.parse(String(env.FIREBASE_SERVICE_ACCOUNT_JSON || '')); } catch { return null; }
+  if (!account || account.type !== 'service_account' || account.project_id !== PROJECT || typeof account.client_email !== 'string' || !account.client_email || typeof account.private_key !== 'string' || !account.private_key) return null;
+  return account;
 }
 
 export async function handleFirebaseGateway(request, env) {
@@ -99,13 +108,72 @@ export async function handleFirebaseGateway(request, env) {
   let payload;
   try { payload = await readLimited(request); } catch { return reply({ ok: false, message: 'Data gateway tidak valid.' }, 400); }
   if (!validPayload(payload)) return reply({ ok: false, message: 'Data gateway tidak valid.' }, 400);
-  let account;
-  try { account = JSON.parse(String(env.FIREBASE_SERVICE_ACCOUNT_JSON || '')); } catch { account = null; }
-  if (!account || account.type !== 'service_account' || account.project_id !== PROJECT || typeof account.client_email !== 'string' || !account.client_email || typeof account.private_key !== 'string' || !account.private_key) {
-    return reply({ ok: false, message: 'Service account Firebase belum dikonfigurasi.' }, 503);
-  }
+  const account = serviceAccount(env);
+  if (!account) return reply({ ok: false, message: 'Service account Firebase belum dikonfigurasi.' }, 503);
   let token;
   try { token = await accessToken(account); } catch { return reply({ ok: false, message: 'Autentikasi Firebase gagal.' }, 502); }
   const results = await Promise.all(payload.devices.map(device => sendOne(device, payload, token)));
   return reply({ ok: true, results });
+}
+
+// Browser hanya mengirim sesi admin dan ID perangkat; token FCM dan shared key
+// tetap berada di komunikasi Worker ke PHP, tidak pernah dikirim ke browser.
+export async function handleFirebaseBroadcast(request, env, callPhp) {
+  const origin = request.headers.get('Origin') || '';
+  const allowed = new Set(['https://boosteryuk.com', 'https://www.boosteryuk.com', 'https://app.boosteryuk.com']);
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Vary': 'Origin' };
+  if (origin && allowed.has(origin)) headers['Access-Control-Allow-Origin'] = origin;
+  const out = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  if (origin && !allowed.has(origin)) return out({ ok: false, message: 'Asal permintaan tidak diizinkan.' }, 403);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' } });
+  if (request.method !== 'POST') return out({ ok: false, message: 'Gunakan POST.' }, 405);
+  const key = String(env.PUSH_GATEWAY_KEY || '').trim();
+  if (!/^[a-f0-9]{64}$/.test(key)) return out({ ok: false, message: 'Kunci gateway push di Worker belum valid.' }, 503);
+  let payload;
+  try { payload = await readLimited(request); } catch { return out({ ok: false, message: 'Data broadcast tidak valid.' }, 400); }
+  if (!payload || typeof payload.token !== 'string' || !payload.token.trim() || payload.token.length > 2048 ||
+      !Array.isArray(payload.ids) || payload.ids.length < 1 || payload.ids.length > 5 ||
+      payload.ids.some(id => !Number.isSafeInteger(id) || id <= 0) || new Set(payload.ids).size !== payload.ids.length ||
+      !validPayload({ ...payload, devices: [{ id: 1, token: 'x'.repeat(20) }] })) {
+    return out({ ok: false, message: 'Judul, pesan, gambar, sesi, atau perangkat tidak valid.' }, 400);
+  }
+  let prepared;
+  try { prepared = await callPhp({ action: 'worker_prepare', token: payload.token, ids: payload.ids }, key); }
+  catch { return out({ ok: false, message: 'Worker tidak dapat menghubungi server PHP untuk memeriksa admin dan perangkat. Firebase belum dihubungi.' }, 502); }
+  if (prepared.status !== 200 || !prepared.body || prepared.body.ok !== true || !Array.isArray(prepared.body.devices)) {
+    if (prepared.status === 401) return out({ ok: false, message: 'Sesi admin tidak valid. Silakan login ulang.' }, 401);
+    if (prepared.status === 403) return out({ ok: false, message: 'Akses ditolak. Periksa role admin dan kesesuaian kunci Worker dengan PHP.' }, 403);
+    if (prepared.status === 503) return out({ ok: false, message: 'Server PHP belum siap atau kunci gateway belum valid.' }, 503);
+    return out({ ok: false, message: 'Server PHP tidak memberikan data perangkat yang valid. Firebase belum dihubungi.' }, 502);
+  }
+  const devices = prepared.body.devices;
+  const ids = new Set(payload.ids), seen = new Set();
+  if (devices.length > payload.ids.length) return out({ ok: false, message: 'Data perangkat dari server PHP tidak valid. Firebase belum dihubungi.' }, 502);
+  for (const d of devices) {
+    if (!d || !Number.isSafeInteger(d.id) || !ids.has(d.id) || seen.has(d.id) || typeof d.token !== 'string' || d.token.length < 20 || d.token.length > 1024 || !/^[a-f0-9]{64}$/.test(d.hash || '')) {
+      return out({ ok: false, message: 'Data perangkat dari server PHP tidak valid. Firebase belum dihubungi.' }, 502);
+    }
+    seen.add(d.id);
+  }
+  if (!devices.length) return out({ ok: true, sent: 0, failed: payload.ids.length, unknown: 0, requested: payload.ids.length, reasons: { DEVICE_MISSING: payload.ids.length } });
+  const account = serviceAccount(env);
+  if (!account) return out({ ok: false, message: 'Service account Firebase di Worker belum valid.' }, 503);
+  let token;
+  try { token = await accessToken(account); } catch { return out({ ok: false, message: 'Autentikasi Firebase gagal. Periksa service account di Worker; Firebase belum menerima broadcast.' }, 502); }
+  const results = await Promise.all(devices.map(device => sendOne(device, payload, token, true)));
+  const sent = results.filter(r => r.status === 'sent').length;
+  const reasons = {};
+  const missing = payload.ids.length - devices.length;
+  if (missing) reasons.DEVICE_MISSING = missing;
+  for (const result of results) if (result.reason) reasons[result.reason] = (reasons[result.reason] || 0) + 1;
+  const invalid = results.filter(r => r.status === 'invalid').map(r => ({ id: r.id, hash: devices.find(d => d.id === r.id).hash }));
+  let warning = '';
+  if (invalid.length) {
+    try {
+      const cleaned = await callPhp({ action: 'worker_cleanup', token: payload.token, invalid }, key);
+      if (cleaned.status !== 200 || cleaned.body?.ok !== true) warning = 'Token yang tidak terdaftar belum dapat dibersihkan; muat ulang perangkat.';
+    } catch { warning = 'Token yang tidak terdaftar belum dapat dibersihkan; muat ulang perangkat.'; }
+  }
+  const unknown = results.filter(r => r.status === 'unknown').length;
+  return out({ ok: true, sent, failed: payload.ids.length - sent - unknown, unknown, requested: payload.ids.length, reasons, ...(warning ? { warning } : {}) });
 }
