@@ -25,7 +25,11 @@ function enqueue<T>(operation: () => Promise<T>): Promise<T> {
   return next;
 }
 
-export function pushEnabled() { return localStorage.getItem(PREF) !== '0'; }
+export function pushEnabled() {
+  const saved = localStorage.getItem(PREF);
+  // Aplikasi baru default mati; pilihan yang sudah tersimpan tetap dihormati.
+  return Capacitor.getPlatform() === 'android' ? saved === '1' : saved !== '0';
+}
 function setPreference(enabled: boolean) { localStorage.setItem(PREF, enabled ? '1' : '0'); window.dispatchEvent(new Event(PUSH_CHANGE)); }
 function deviceId() {
   let id = localStorage.getItem(DEVICE);
@@ -130,7 +134,21 @@ export function refreshPushRegistration(): Promise<void> {
   return refreshPromise;
 }
 async function refreshPushRegistrationOnce() {
-  if (!pushEnabled() || !localStorage.getItem('token')) return;
+  if (!localStorage.getItem('token')) return;
+  if (!pushEnabled()) {
+    // Hapus pendaftaran lama yang dibuat oleh default aktif sebelumnya, tanpa
+    // menyentuh pilihan eksplisit atau membuat identitas perangkat baru.
+    if (Capacitor.getPlatform() === 'android' && localStorage.getItem(PREF) === null) {
+      const id = localStorage.getItem(DEVICE);
+      const session = localStorage.getItem('token');
+      if (id && /^[a-f0-9]{64}$/.test(id)) {
+        try { await enqueue(async () => {
+          if (localStorage.getItem(PREF) === null && localStorage.getItem('token') === session) await api('remove', { device_id: id });
+        }); } catch { /* coba kembali saat aplikasi aktif */ }
+      }
+    }
+    return;
+  }
   try {
     if (Capacitor.getPlatform() === 'android') {
       if ((await PushNotifications.checkPermissions()).receive !== 'granted') return;

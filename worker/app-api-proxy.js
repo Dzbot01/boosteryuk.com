@@ -885,9 +885,25 @@ async function handleHeleketWebhook(request, ctx) {
   return jsonOut({ success: phpStatus === 200, diterima: true, php }, phpStatus);
 }
 
+// Hanya dua file publik rilis yang boleh dibaca; tidak ada daftar atau unggah.
+async function appRelease(request, env, path) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Gunakan GET atau HEAD.', { status: 405, headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' } });
+  if (!env.APP_RELEASES) return new Response('Rilis aplikasi belum tersedia.', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  try {
+    const key = path === '/app/version.json' ? 'version.json' : 'app-release.apk';
+    const object = request.method === 'HEAD' ? await env.APP_RELEASES.head(key) : await env.APP_RELEASES.get(key);
+    if (!object) return new Response('Rilis aplikasi belum tersedia.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    const isJson = path === '/app/version.json';
+    const headers = new Headers({ 'Content-Type': isJson ? 'application/json; charset=utf-8' : 'application/vnd.android.package-archive', 'Content-Length': String(object.size), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    if (!isJson) headers.set('Content-Disposition', 'attachment; filename="app-release.apk"');
+    return new Response(request.method === 'HEAD' ? null : object.body, { status: 200, headers });
+  } catch { return new Response('Rilis aplikasi belum tersedia.', { status: 503, headers: { 'Cache-Control': 'no-store' } }); }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === '/app/version.json' || url.pathname === '/app/app-release.apk') return appRelease(request, env, url.pathname);
     if (url.pathname === "/api/__health") return health(ctx);
     // Diagnostik IP keluar: membalas IP publik pemanggil (cf-connecting-ip) dan
     // tidak menyimpan/meneruskannya ke mana pun. Dipakai php-api/heleket_lib.php

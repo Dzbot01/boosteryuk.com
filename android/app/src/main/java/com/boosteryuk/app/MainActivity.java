@@ -121,7 +121,7 @@ public class MainActivity extends BridgeActivity {
       "var url=typeof input==='string'?input:((input&&input.url)||'');" +
       "var abs=new URL(url,window.location.origin);" +
       "var plugin=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.CapacitorHttp;" +
-      "if(plugin&&abs.origin===window.location.origin&&abs.pathname.indexOf('/api/')===0){" +
+      "if(plugin&&abs.origin===window.location.origin&&(abs.pathname.indexOf('/api/')===0||abs.pathname==='/app/version.json')){" +
       "init=init||{};" +
       "var body=init.body;" +
       "if(body!=null&&typeof body!=='string'){body=String(body);}" +
@@ -220,8 +220,8 @@ public class MainActivity extends BridgeActivity {
            dari routing native - fetch('/api/...') justru jatuh ke bundle offline
            dan membalas index.html. Shim ini (dieksekusi saat navigasi commit,
            sebelum skrip halaman berjalan) membelokkan fetch same-origin /api/*
-           ke plugin CapacitorHttp (HTTP native sungguhan, body POST ikut);
-           selebihnya tetap fetch asli. */
+           dan /app/version.json ke CapacitorHttp (HTTP native sungguhan, body
+           POST ikut); selebihnya tetap fetch asli. */
         if (url != null && url.startsWith("https://boosteryuk.com")) {
           view.evaluateJavascript(API_SHIM_JS, null);
         }

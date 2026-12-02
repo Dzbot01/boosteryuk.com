@@ -4,6 +4,8 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import AppSplash from './components/AppSplash';
 import PushRegistration from './components/PushRegistration';
+import { UpdateProvider } from './UpdateProvider';
+import AppUpdateModal from './components/AppUpdateModal';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import { SiteSettingsProvider } from './context/SiteSettingsContext';
@@ -22,6 +24,7 @@ const root = createRoot(rootElement);
 
 function Root() {
   return (
+      <UpdateProvider>
       <LanguageProvider>
         <ThemeProvider>
           <SiteSettingsProvider>
@@ -40,6 +43,8 @@ function Root() {
           </SiteSettingsProvider>
         </ThemeProvider>
       </LanguageProvider>
+      <AppUpdateModal />
+      </UpdateProvider>
   );
 }
 
