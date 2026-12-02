@@ -1,4 +1,5 @@
 import TransactionButton from '../components/TransactionButton';
+import OtpNotificationCard from '../components/OtpNotificationCard';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -217,6 +218,8 @@ export default function OrderOtpPage() {
           </p>
         </div>
       </Reveal>
+
+      <OtpNotificationCard />
 
       {/* Penjelasan shadow ban: paling atas (sebelum card order), tertutup default,
           dibuka lewat tombol di sisi kanan card. Bullet promo/tautan qpanel dan judul dobel

@@ -900,7 +900,60 @@ async function appRelease(request, env, path) {
   } catch { return new Response('Rilis aplikasi belum tersedia.', { status: 503, headers: { 'Cache-Control': 'no-store' } }); }
 }
 
+// Cron memanggil PHP memakai pengaman 429 dan penyelesai tantangan yang sama
+// dengan proxy. Token perangkat hanya berpindah server-ke-server.
+export async function runOtpNotifications(env, ctx) {
+  const key = String(env.PUSH_GATEWAY_KEY || '').trim();
+  if (!/^[a-f0-9]{64}$/.test(key) || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    console.error('Notifikasi OTP: konfigurasi gateway Firebase belum lengkap.');
+    return;
+  }
+  const call = async (payload) => {
+    const request = new Request('https://app.boosteryuk.com/api/otp_notifications.php', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Push-Gateway-Key': key }, body: JSON.stringify(payload),
+    });
+    const res = await proxyApi(request, ctx);
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body?.ok) throw new Error('Server PHP belum dapat memproses notifikasi OTP.');
+    return body;
+  };
+  try {
+    // Maksimum empat batch per menit, agar beban pada hosting dan provider terbatas.
+    for (let round = 0; round < 4; round++) {
+      const batch = await call({ action: 'worker_tick' });
+      if (!Array.isArray(batch.devices) || batch.devices.length > 5) throw new Error('Antrean OTP tidak valid.');
+      if (batch.devices.length) {
+        if (!/^[a-f0-9]{32}$/.test(batch.lease || '')) throw new Error('Lease OTP tidak valid.');
+        const seen = new Set();
+        for (const d of batch.devices) {
+          if (!Number.isSafeInteger(d.id) || d.id <= 0 || seen.has(d.id) || typeof d.token !== 'string' || d.token.length < 20 || d.token.length > 1024 || !/^[a-f0-9]{64}$/.test(d.hash || '')) throw new Error('Perangkat OTP tidak valid.');
+          seen.add(d.id);
+        }
+        const gateway = await handleFirebaseGateway(new Request('https://app.boosteryuk.com/api/push-gateway', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Push-Gateway-Key': key },
+          body: JSON.stringify({ title: 'Kode OTP sudah diterima', body: 'Buka halaman Order Nomor untuk melihat kode OTP kamu.', image: '', devices: batch.devices.map(({id, token}) => ({id, token})) }),
+        }), env);
+        const answer = await gateway.json().catch(() => null);
+        if (!gateway.ok || !answer?.ok || !Array.isArray(answer.results)) throw new Error('Gateway Firebase belum dapat mengirim notifikasi OTP.');
+        const results = batch.devices.map(d => {
+          const matching = answer.results.filter(r => r.id === d.id);
+          const status = matching.length === 1 && ['sent','invalid','failed'].includes(matching[0].status) ? matching[0].status : 'failed';
+          return { id: d.id, hash: d.hash, status };
+        });
+        await call({ action: 'worker_ack', lease: batch.lease, results });
+      }
+      if (!batch.more) break;
+    }
+  } catch (error) {
+    // Tidak mencatat token, kode OTP, kunci, atau respons provider.
+    console.error('Notifikasi OTP:', error instanceof Error ? error.message : 'Pemeriksaan gagal.');
+  }
+}
+
 export default {
+  async scheduled(_controller, env, ctx) {
+    await runOtpNotifications(env, ctx);
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/app/version.json' || url.pathname === '/app/app-release.apk') return appRelease(request, env, url.pathname);

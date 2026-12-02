@@ -26,6 +26,7 @@ error_reporting(0);
 
 require 'configdb.php';
 require_once __DIR__ . '/child_panel_lib.php';
+require_once __DIR__ . '/otp_notification_lib.php';
 if (isset($conn) && $conn instanceof mysqli) $conn->set_charset('utf8mb4');
 
 if (!function_exists('array_is_list')) {
@@ -54,7 +55,9 @@ function otp_call($action, $params = []) {
     $q = ['api_key' => $cfg['api_key'], 'action' => $action];
     foreach ($params as $k => $v) if ($v !== null && $v !== '') $q[$k] = $v;
     $ch = curl_init($cfg['base_url'] . '?' . http_build_query($q));
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => (int)$cfg['timeout']]);
+    // Pemeriksaan terjadwal dibatasi agar satu provider lambat tidak menahan seluruh antrean.
+    $timeout = defined('OTP_BACKGROUND_REQUEST') && OTP_BACKGROUND_REQUEST ? min(4, (int)$cfg['timeout']) : (int)$cfg['timeout'];
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => max(1, $timeout)]);
     $body = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
@@ -198,6 +201,33 @@ function otp_refund($conn, $o, $status, $note) {
     }
 }
 
+/** Transisi sukses atomik dengan event notifikasi, tanpa menghambat order jika tabel notifikasi gagal. */
+function otp_complete($conn, $o, $code, $notify = true) {
+    $done = false;
+    try {
+        $conn->begin_transaction();
+        $st = cp_q($conn, "UPDATE otp_orders SET status = 'selesai', code = ? WHERE id = ? AND status = 'menunggu'", 'si', $code, (int)$o['id']);
+        $done = $st->affected_rows === 1;
+        $st->close();
+        if ($done && $notify && $code !== '') otp_notification_event($conn, $o);
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback();
+        // Fitur notifikasi tidak boleh menggagalkan penyelesaian order yang sudah ada.
+        otp_log('event notifikasi OTP gagal disimpan');
+        $st = cp_q($conn, "UPDATE otp_orders SET status = 'selesai', code = ? WHERE id = ? AND status = 'menunggu'", 'si', $code, (int)$o['id']);
+        $done = $st->affected_rows === 1;
+        $st->close();
+    }
+    if ($done) {
+        cp_q($conn, "UPDATE riwayat_pesanan SET status = 'selesai' WHERE order_id = ? AND user_id = ?", 'si', $o['order_id'], (int)$o['user_id'])->close();
+        try { otp_call('setStatus', ['id' => $o['activation_id'], 'status' => 6]); } catch (Throwable $e) { /* abaikan */ }
+        if ($o['child_panel_id']) {
+            try { cp_record_order($conn, (int)$o['child_panel_id'], (int)$o['user_id'], $o['order_id'], 'otp', 'OTP ' . $o['service_name'] . ' • ' . $o['country_name'], 1, $o['price'], $o['base_price']); } catch (Throwable $e) { /* abaikan */ }
+        }
+    }
+}
+
 /** Cek kode / timeout satu order 'menunggu'. Mengembalikan baris terbaru. */
 function otp_sync($conn, $o) {
     if ($o['status'] !== 'menunggu' || !$o['activation_id']) return $o;
@@ -208,16 +238,7 @@ function otp_sync($conn, $o) {
     }
     if (preg_match('/^STATUS_OK:?(.*)$/is', $t, $m)) {
         $code = mb_substr(trim($m[1]), 0, 255);
-        $st = cp_q($conn, "UPDATE otp_orders SET status = 'selesai', code = ? WHERE id = ? AND status = 'menunggu'", 'si', $code, (int)$o['id']);
-        $done = $st->affected_rows === 1;
-        $st->close();
-        if ($done) {
-            cp_q($conn, "UPDATE riwayat_pesanan SET status = 'selesai' WHERE order_id = ? AND user_id = ?", 'si', $o['order_id'], (int)$o['user_id'])->close();
-            try { otp_call('setStatus', ['id' => $o['activation_id'], 'status' => 6]); } catch (Throwable $e) { /* abaikan */ }
-            if ($o['child_panel_id']) {
-                try { cp_record_order($conn, (int)$o['child_panel_id'], (int)$o['user_id'], $o['order_id'], 'otp', 'OTP ' . $o['service_name'] . ' • ' . $o['country_name'], 1, $o['price'], $o['base_price']); } catch (Throwable $e) { /* abaikan */ }
-            }
-        }
+        otp_complete($conn, $o, $code, (bool)preg_match('/^STATUS_OK:\\s*\\S/is', $t));
     } elseif (preg_match('/^STATUS_CANCEL/i', $t)) {
         otp_refund($conn, $o, 'batal', 'Dibatalkan oleh server OTP');
     } elseif ($o['left_s'] !== null && (int)$o['left_s'] <= 0) {
@@ -226,6 +247,9 @@ function otp_sync($conn, $o) {
     }
     return otp_get($conn, $o['order_id'], $o['user_id']);
 }
+
+// Endpoint pemeriksaan terjadwal memakai fungsi di atas tanpa menjalankan handler publik.
+if (defined('OTP_LIBRARY_ONLY') && OTP_LIBRARY_ONLY) return;
 
 /* ===================== GET publik: katalog ===================== */
 $action = (string)($_GET['action'] ?? '');

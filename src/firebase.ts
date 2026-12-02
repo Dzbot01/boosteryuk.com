@@ -19,6 +19,8 @@ let nativeSetup: Promise<void> | null = null;
 let nativeWaiters: Array<(token: string) => void> = [];
 let operationQueue: Promise<unknown> = Promise.resolve();
 let refreshPromise: Promise<void> | null = null;
+let otpRefreshPromise: Promise<void> | null = null;
+let otpEnabling = false;
 function enqueue<T>(operation: () => Promise<T>): Promise<T> {
   const next = operationQueue.then(operation, operation);
   operationQueue = next.catch(() => undefined);
@@ -118,13 +120,18 @@ export async function mintaIzinNotif(): Promise<string | null> {
   }
 }
 export async function matikanNotif() {
-  // Do not report success if the server still has an active device registration.
+  // Jangan hapus token sistem bila notifikasi OTP masih menggunakannya.
   setPreference(false);
   try { await enqueue(() => api('remove', { device_id: deviceId() })); }
   catch (err) { setPreference(true); throw err; }
   try {
-    if (Capacitor.getPlatform() === 'android') { await PushNotifications.unregister(); }
-    else { const m = await messaging(); if (m) await deleteToken(m); }
+    await enqueue(async () => {
+      let otpActive = true; // Bila status tidak diketahui, pertahankan token dengan aman.
+      try { otpActive = await otpNotificationStatus(); } catch { /* coba lagi saat online */ }
+      if (otpActive || otpEnabling) return;
+      if (Capacitor.getPlatform() === 'android') await PushNotifications.unregister();
+      else { const m = await messaging(); if (m) await deleteToken(m); }
+    });
   } catch (err) { console.warn('Token lokal belum dapat dihapus:', err); }
 }
 /** Refresh registration on login / app resume only when permission is already granted. */
@@ -161,6 +168,72 @@ async function refreshPushRegistrationOnce() {
       if (token && pushEnabled()) await registerToken(token);
     }
   } catch (err) { console.warn('Registrasi notifikasi gagal:', err); }
+}
+
+/** Preferensi OTP bersifat terpisah per akun, perangkat, dan panel. */
+async function otpApi(action: string, data: Record<string, unknown> = {}, session = localStorage.getItem('token')) {
+  if (!session) throw new Error('Silakan login untuk mengatur notifikasi OTP.');
+  const res = await fetch(`${MAIN_API}/otp_notifications.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: session, action, device_id: deviceId(), ...data }) });
+  const result = await res.json().catch(() => null);
+  if (!res.ok || !result?.ok) throw new Error(result?.message || 'Gagal menghubungi layanan notifikasi OTP.');
+  return result;
+}
+export async function otpNotificationStatus(): Promise<boolean> {
+  return (await otpApi('status')).enabled === true;
+}
+async function otpFcmToken(requestPermission: boolean): Promise<string> {
+  if (Capacitor.getPlatform() === 'android') {
+    const p = requestPermission ? await PushNotifications.requestPermissions() : await PushNotifications.checkPermissions();
+    if (p.receive !== 'granted') throw new Error('Izinkan notifikasi di pengaturan perangkat terlebih dahulu.');
+    return await getNativeToken();
+  }
+  if (typeof Notification === 'undefined') throw new Error('Browser ini tidak mendukung notifikasi.');
+  const permission = requestPermission ? await Notification.requestPermission() : Notification.permission;
+  if (permission !== 'granted') throw new Error('Izinkan notifikasi di pengaturan browser terlebih dahulu.');
+  const m = await messaging();
+  if (!m) throw new Error('Browser ini tidak mendukung notifikasi.');
+  const reg = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+  return await getToken(m, { vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
+}
+export async function setOtpNotifications(enabled: boolean): Promise<void> {
+  const session = localStorage.getItem('token');
+  if (!session) throw new Error('Silakan login untuk mengatur notifikasi OTP.');
+  if (!enabled) {
+    await enqueue(async () => {
+      if (localStorage.getItem('token') !== session) throw new Error('Sesi berubah. Silakan coba lagi.');
+      await otpApi('disable', {}, session);
+    });
+    return;
+  }
+  otpEnabling = true;
+  try {
+    const fcmToken = await otpFcmToken(true);
+    if (!fcmToken) throw new Error('Token notifikasi belum tersedia. Coba lagi.');
+    await enqueue(async () => {
+      if (localStorage.getItem('token') !== session) throw new Error('Sesi berubah. Silakan coba lagi.');
+      await otpApi('enable', { fcm_token: fcmToken, platform: Capacitor.getPlatform() === 'android' ? 'android' : 'web' }, session);
+    });
+  } finally { otpEnabling = false; }
+}
+/** Perbarui token saja bila perangkat ini memang telah diaktifkan pada akun dan panel sekarang. */
+export function refreshOtpNotifications(): Promise<void> {
+  if (otpRefreshPromise) return otpRefreshPromise;
+  const session = localStorage.getItem('token');
+  otpRefreshPromise = (async () => {
+    if (!session || !(await otpNotificationStatus())) return;
+    const fcmToken = await otpFcmToken(false);
+    if (!fcmToken) return;
+    await enqueue(async () => {
+      if (localStorage.getItem('token') !== session) return;
+      await otpApi('refresh', { fcm_token: fcmToken, platform: Capacitor.getPlatform() === 'android' ? 'android' : 'web' }, session);
+    });
+  })().catch(err => { console.warn('Pembaruan notifikasi OTP gagal:', err); }).finally(() => { otpRefreshPromise = null; });
+  return otpRefreshPromise;
+}
+export function unregisterOtpOnLogout(sessionToken: string) {
+  const id = localStorage.getItem(DEVICE);
+  if (!id || !/^[a-f0-9]{64}$/.test(id)) return;
+  void enqueue(() => fetch(`${MAIN_API}/otp_notifications.php`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: sessionToken, action: 'disable', device_id: id }) })).catch(console.warn);
 }
 
 /** Best-effort removal when signing out; leave the device preference unchanged. */
