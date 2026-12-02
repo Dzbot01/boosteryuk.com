@@ -117,8 +117,12 @@ jobs:
               secret = os.environ.get(key, "")
               if secret:
                   raw = raw.replace(secret, "[REDACTED]")
-          Path("../gradle-build-redacted.log").write_text("\n".join(raw.splitlines()[-100:]) + "\n")
+          redacted = "\n".join(raw.splitlines()[-100:])
+          Path("../gradle-build-redacted.log").write_text(redacted + "\n")
+          summary = redacted[-5000:].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print('::error title=Diagnostik build Android::' + summary)
           PYLOG
+            cat ../gradle-build-redacted.log
             exit 1
           fi
 
