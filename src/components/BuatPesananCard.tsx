@@ -148,10 +148,10 @@ function OrderGuideCard() {
       </div>
       {!open && (
         <img
-          src="/guides/ayo-membaca.gif"
+          src="/guides/ayo-membaca-loop.gif"
           alt="Ayo Membaca! Panduan Pemesanan"
-          width="400"
-          height="485"
+          width="663"
+          height="804"
           className="mx-auto -mb-4 mt-2 block w-[150px] max-w-full"
         />
       )}
@@ -1150,10 +1150,10 @@ const handleOrder = async () => {
       aria-label="Panel panduan pemesanan desktop"
     >
       <img
-        src="/guides/ayo-membaca.gif"
+        src="/guides/ayo-membaca-loop.gif"
         alt="Ayo Membaca! Panduan Pemesanan"
-        width="400"
-        height="485"
+        width="663"
+        height="804"
         className="pointer-events-none hidden xl:absolute xl:bottom-full xl:left-1/2 xl:block xl:w-[200px] xl:-translate-x-1/2"
       />
       <OrderGuidePanel />
