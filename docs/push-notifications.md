@@ -34,7 +34,7 @@ Endpoint gateway dapat diakses melalui internet tetapi menolak permintaan tanpa 
    - Jika hosting tidak mendukung environment variable, ubah nilai fallback `$configPath` di `push.php` menjadi path absolut file konfigurasi privat. Sebagai alternatif terakhir, PHP mencari `push_config.php` di folder `/api`; jika digunakan, pastikan server selalu mengeksekusi PHP dan file tidak bisa diunduh sebagai source. Guard di contoh mengembalikan 404 saat dibuka langsung, tetapi tidak melindungi jika server salah dikonfigurasi untuk menyajikan source PHP. File `php-api/push_config.php` diabaikan Git; jangan commit konfigurasi riil meskipun disimpan di lokasi lain.
 6. Deploy web terbaru dan distribusikan APK baru bila perangkat masih menggunakan versi lama. APK terbaru membutuhkan Android 7.0 (API 24) atau lebih baru. Jika APK disebarkan lewat MediaFire, unggah APK terbaru ke sana secara terpisah.
 7. Login di browser dan Android, buka **Profil → Notifikasi**, dan berikan izin sistem bila diminta. Preferensi aktif secara bawaan tidak berarti izin sistem otomatis diberikan. Web membutuhkan HTTPS dan browser yang mendukung service worker/FCM. Token di sistem broadcast lama tidak dimigrasikan otomatis; perangkat harus mendaftar ulang.
-8. Login sebagai admin, buka **Admin → Broadcast**, muat perangkat, dan kirim tes ke satu browser dan satu Android. Uji saat aplikasi foreground, background, dan tertutup. Pilihan gambar harus URL HTTPS publik. Angka sukses berarti Firebase menerima permintaan, **bukan** bukti notifikasi tampil di perangkat.
+8. Login sebagai admin, buka **Admin → Broadcast**, muat perangkat, dan kirim tes ke satu browser dan satu Android. Uji saat aplikasi foreground, background, dan tertutup. Gambar bisa dipilih dari perangkat (JPG/PNG/WebP maksimal 1 MB) atau memakai URL HTTPS publik. Unggahan disimpan dalam tabel `push_images`, dapat diakses publik melalui URL acak selama 31 hari, lalu dihapus saat unggahan berikutnya. Jangan gunakan gambar rahasia. Angka sukses berarti Firebase menerima permintaan, **bukan** bukti notifikasi tampil di perangkat.
 
 Jika Worker atau kunci belum terpasang, broadcast gagal dengan pesan konfigurasi; PHP tidak lagi mencoba menggunakan `FIREBASE_SERVICE_ACCOUNT_FILE`. Gagal/timeout dapat terjadi setelah sebagian pesan diterima Firebase; periksa sebelum mengirim ulang agar tidak duplikat. PHP menghapus token hanya untuk jawaban FCM `UNREGISTERED`, dan hanya jika token tidak berubah saat pengiriman. Mencabut preferensi menghapus pendaftaran di server; saat logout penghapusan best-effort dan memerlukan jaringan. Child panel tidak menggunakan daftar broadcast root.
 
@@ -53,7 +53,17 @@ CREATE TABLE IF NOT EXISTS push_devices (
   UNIQUE KEY token_hash (token_hash),
   KEY user_id (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS push_images (
+  image_id CHAR(32) NOT NULL PRIMARY KEY,
+  mime VARCHAR(32) NOT NULL,
+  image_data MEDIUMTEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY created_at (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ```
+
+Tabel gambar dibuat otomatis saat admin mengunggah gambar; jika akun database tidak memiliki izin `CREATE`, jalankan SQL di atas melalui pengelola database. Akses publik URL gambar melalui `app.boosteryuk.com` perlu diuji dari luar agar Firebase dapat mengambilnya. Penghapusan gambar kedaluwarsa dilakukan saat unggahan berikutnya.
 
 ## Validasi
 
@@ -61,4 +71,4 @@ CREATE TABLE IF NOT EXISTS push_devices (
 
 ## Gambar dan splash Android
 
-Aset yang disertakan di APK tetap dimuat secara lokal. Jika file gambar pada origin `boosteryuk.com` tidak ada dalam bundle, WebView mencoba mengambilnya melalui HTTPS dari host utama; gambar dari sumber lain tetap memerlukan koneksi dan harus diizinkan oleh sumbernya. Splash memakai `public/app-splash.html` dari lampiran, tanpa tombol putar ulang, hanya dalam aplikasi native.
+Aset yang disertakan di APK tetap dimuat secara lokal. Jika file gambar pada origin `boosteryuk.com` tidak ada dalam bundle, WebView mencoba mengambilnya melalui HTTPS dari host utama. Gambar publik slider, hero, dan child panel dari endpoint PHP dialihkan secara terbatas ke Worker `app.boosteryuk.com`; parameter lain tidak diteruskan. Gambar dari sumber lain tetap memerlukan koneksi dan harus diizinkan oleh sumbernya. Splash memakai `public/app-splash.html` dari lampiran, tanpa tombol putar ulang, hanya dalam aplikasi native.

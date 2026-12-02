@@ -163,6 +163,29 @@ public class MainActivity extends BridgeActivity {
     handleAppLink(intent);
   }
 
+  /** Hanya endpoint aset publik yang diketahui, tanpa meneruskan parameter lain. */
+  static Uri publicAssetProxy(Uri uri) {
+    if (uri == null || !"https".equals(uri.getScheme()) || !"boosteryuk.com".equals(uri.getHost()) ||
+        (uri.getPort() != -1 && uri.getPort() != 443) || uri.getQueryParameters("asset").size() != 1 || uri.getQueryParameters("v").size() > 1) return null;
+    String path = uri.getPath();
+    String asset = uri.getQueryParameter("asset");
+    String version = uri.getQueryParameter("v");
+    if (version != null && !version.matches("[A-Za-z0-9_-]{1,128}")) return null;
+    Uri.Builder proxy = new Uri.Builder().scheme("https").authority("app.boosteryuk.com").path(path);
+    if ("/api/site_settings.php".equals(path)) {
+      if ("slide".equals(asset)) {
+        if (uri.getQueryParameters("index").size() != 1 || !uri.getQueryParameter("index").matches("[0-2]")) return null;
+        proxy.appendQueryParameter("asset", "slide").appendQueryParameter("index", uri.getQueryParameter("index"));
+      } else if ("hero".equals(asset)) {
+        proxy.appendQueryParameter("asset", "hero");
+      } else return null;
+    } else if ("/api/child_panel.php".equals(path) && asset != null && asset.matches("[0-9]+-(logo|hero|poster|slide[0-5])")) {
+      proxy.appendQueryParameter("asset", asset);
+    } else return null;
+    if (version != null) proxy.appendQueryParameter("v", version);
+    return proxy.build();
+  }
+
   @Override
   public void onStart() {
     super.onStart();
@@ -224,36 +247,46 @@ public class MainActivity extends BridgeActivity {
 
       @Override
       public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-        // The app uses boosteryuk.com as its local origin. Capacitor otherwise
-        // serves missing server-hosted images as the bundled SPA instead of
-        // fetching them. Keep bundled assets offline; fetch only missing image
-        // files from the real first-party HTTPS host, never arbitrary URLs.
+        // Aset lokal selalu diutamakan. Gambar publik dinamis dari endpoint PHP
+        // memakai proxy Worker; request API lain dan host asing tidak diubah.
         Uri uri = request.getUrl();
         String path = uri == null ? null : uri.getPath();
-        if (uri != null && "GET".equals(request.getMethod()) && "https".equals(uri.getScheme())
-            && "boosteryuk.com".equals(uri.getHost()) && (uri.getPort() == -1 || uri.getPort() == 443) && path != null && !path.contains("..")
-            && path.toLowerCase(Locale.ROOT).matches(".*\\.(png|jpe?g|webp|gif|svg|avif|ico)$")) {
+        if (!"GET".equals(request.getMethod()) || uri == null || !"https".equals(uri.getScheme()) ||
+            !"boosteryuk.com".equals(uri.getHost()) || (uri.getPort() != -1 && uri.getPort() != 443) ||
+            path == null || path.contains("..")) return super.shouldInterceptRequest(view, request);
+
+        Uri target = publicAssetProxy(uri);
+        if (target == null) {
+          if (!path.toLowerCase(Locale.ROOT).matches(".*\\.(png|jpe?g|webp|gif|svg|avif|ico)$")) return super.shouldInterceptRequest(view, request);
           try (InputStream local = getAssets().open("public/" + path.substring(1))) {
             return super.shouldInterceptRequest(view, request);
           } catch (IOException missing) {
-            HttpURLConnection connection = null;
-            try {
-              connection = (HttpURLConnection) new URL(uri.toString()).openConnection();
-              connection.setInstanceFollowRedirects(false);
-              connection.setConnectTimeout(5000);
-              connection.setReadTimeout(10000);
-              String mime = connection.getContentType();
-              if (connection.getResponseCode() == 200 && mime != null && mime.toLowerCase(Locale.ROOT).startsWith("image/")) {
-                final HttpURLConnection active = connection;
-                InputStream stream = new FilterInputStream(connection.getInputStream()) {
-                  @Override public void close() throws IOException { try { super.close(); } finally { active.disconnect(); } }
-                };
-                return new WebResourceResponse(mime.split(";")[0], null, stream);
-              }
-            } catch (IOException ignored) { /* offline or unavailable */ }
-            if (connection != null) connection.disconnect();
+            target = uri;
           }
         }
+        HttpURLConnection connection = null;
+        try {
+          connection = (HttpURLConnection) new URL(target.toString()).openConnection();
+          connection.setInstanceFollowRedirects(false);
+          // Seperti browser, kirim cookie hanya saat mengambil file dari host
+          // utama yang sama; jangan teruskan cookie ke proxy atau redirect.
+          if (target == uri) {
+            String cookie = CookieManager.getInstance().getCookie(uri.toString());
+            if (cookie != null && !cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
+          }
+          connection.setConnectTimeout(5000);
+          connection.setReadTimeout(10000);
+          int status = connection.getResponseCode();
+          String mime = connection.getContentType();
+          if (status == 200 && mime != null && mime.toLowerCase(Locale.ROOT).startsWith("image/")) {
+            final HttpURLConnection active = connection;
+            InputStream stream = new FilterInputStream(connection.getInputStream()) {
+              @Override public void close() throws IOException { try { super.close(); } finally { active.disconnect(); } }
+            };
+            return new WebResourceResponse(mime.split(";")[0], null, stream);
+          }
+        } catch (IOException ignored) { /* offline atau gambar tidak tersedia */ }
+        if (connection != null) connection.disconnect();
         return super.shouldInterceptRequest(view, request);
       }
     });

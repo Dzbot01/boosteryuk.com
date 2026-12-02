@@ -1,17 +1,44 @@
 <?php
 /** FCM device registration and admin broadcast. See docs/push-notifications.md. */
 header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: POST, OPTIONS');
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type');
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+function push_image_data($imageData) {
+    if (strlen($imageData) > 1333400 || !preg_match('#^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$#', $imageData, $match)) return null;
+    $binary = base64_decode($match[2], true);
+    $info = $binary !== false ? @getimagesizefromstring($binary) : false;
+    if (!$info || strlen($binary) > 1000000 || ($info['mime'] ?? '') !== $match[1] || $info[0] > 8192 || $info[1] > 8192) return null;
+    return ['mime'=>$match[1], 'base64'=>$match[2]];
+}
 function push_out($data, $status = 200) { http_response_code($status); echo json_encode($data, JSON_UNESCAPED_UNICODE); exit; }
 set_exception_handler(function ($e) { error_log('push: '.$e->getMessage()); push_out(['ok'=>false,'message'=>'Layanan notifikasi belum tersedia.'], 500); });
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') push_out(['ok'=>false,'message'=>'Gunakan POST.'],405);
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['image']))) push_out(['ok'=>false,'message'=>'Gunakan POST.'],405);
 require __DIR__.'/configdb.php';
 require_once __DIR__.'/child_panel_lib.php';
-$in = json_decode(file_get_contents('php://input'), true);
+// Gambar notifikasi harus dapat diambil Firebase tanpa sesi. Hanya gambar yang
+// diunggah admin dapat disajikan, melalui ID acak, bukan path file arbitrer.
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['image'])) {
+    $id = (string)$_GET['image'];
+    if (!preg_match('/^[a-f0-9]{32}$/', $id)) push_out(['ok'=>false,'message'=>'Gambar tidak ditemukan.'],404);
+    $st = cp_q($conn, 'SELECT mime, image_data FROM push_images WHERE image_id=? AND created_at >= DATE_SUB(NOW(), INTERVAL 31 DAY)', 's', $id);
+    $row = $st->get_result()->fetch_assoc(); $st->close();
+    if (!$row || !in_array($row['mime'], ['image/jpeg','image/png','image/webp'], true)) push_out(['ok'=>false,'message'=>'Gambar tidak ditemukan.'],404);
+    $binary = base64_decode($row['image_data'], true);
+    if ($binary === false) push_out(['ok'=>false,'message'=>'Gambar tidak ditemukan.'],404);
+    header('Content-Type: '.$row['mime']);
+    header('Cache-Control: public, max-age=86400');
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Length: '.strlen($binary));
+    echo $binary; exit;
+}
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') push_out(['ok'=>false,'message'=>'Gunakan POST.'],405);
+// Cukup untuk gambar base64 1 MB; batasi seluruh body sebelum parsing JSON.
+$raw = file_get_contents('php://input', false, null, 0, 1500001);
+if ($raw === false || strlen($raw) > 1500000) push_out(['ok'=>false,'message'=>'Data terlalu besar.'],413);
+$in = json_decode($raw, true);
 if (!is_array($in)) push_out(['ok'=>false,'message'=>'Data tidak valid.'],400);
 if (!empty($_SERVER['HTTP_X_CHILD_PANEL'])) push_out(['ok'=>false,'message'=>'Notifikasi ini hanya untuk domain utama.'],403);
 $uid = cp_user_id($conn, $in['token'] ?? '');
@@ -36,6 +63,19 @@ if ($action === 'register' || $action === 'remove') {
     push_out(['ok'=>true]);
 }
 cp_require_admin($conn, $in['token'] ?? '', function($m,$c){push_out(['ok'=>false,'message'=>$m],$c);});
+if ($action === 'upload_image') {
+    // Batas 1 MB mengikuti ukuran gambar notifikasi Android FCM. Data hanya
+    // dipublikasikan setelah validasi dan otorisasi admin, bukan file eksekusi.
+    $parsedImage = push_image_data((string)($in['image_data'] ?? ''));
+    if ($parsedImage === null) push_out(['ok'=>false,'message'=>'Pilih gambar JPG, PNG, atau WebP yang valid, maksimal 1 MB dan 8192 piksel.'],400);
+    $created = $conn->query("CREATE TABLE IF NOT EXISTS push_images (image_id CHAR(32) NOT NULL PRIMARY KEY, mime VARCHAR(32) NOT NULL, image_data MEDIUMTEXT NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY created_at (created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    if (!$created) push_out(['ok'=>false,'message'=>'Tabel gambar broadcast belum tersedia.'],500);
+    // Retensi melebihi masa berlaku maksimum pesan FCM; batasi pertumbuhan DB.
+    $conn->query('DELETE FROM push_images WHERE created_at < DATE_SUB(NOW(), INTERVAL 31 DAY)');
+    $imageId = bin2hex(random_bytes(16));
+    cp_q($conn, 'INSERT INTO push_images (image_id,mime,image_data) VALUES (?,?,?)', 'sss', $imageId, $parsedImage['mime'], $parsedImage['base64'])->close();
+    push_out(['ok'=>true,'image_url'=>'https://app.boosteryuk.com/api/push.php?image='.$imageId]);
+}
 if ($action === 'list') {
     $res = $conn->query('SELECT id, platform, updated_at FROM push_devices ORDER BY id DESC LIMIT 5000');
     $devices=[]; while ($row=$res->fetch_assoc()) $devices[]=['id'=>(int)$row['id'],'platform'=>$row['platform'],'updated_at'=>$row['updated_at']];
@@ -58,7 +98,7 @@ if ($key === '') {
         if (is_array($config)) $key = trim((string)($config['worker_key'] ?? ''));
     }
 }
-if (!preg_match('/^[a-f0-9]{64}$/', $key)) push_out(['ok'=>false,'message'=>'Kunci gateway push pada server belum dikonfigurasi.'],503);
+if (!preg_match('/^[a-f0-9]{64}$/', $key)) push_out(['ok'=>false,'message'=>'Kunci gateway push belum valid. Isi worker_key di push_config.php dengan 64 karakter hasil openssl rand -hex 32, atau periksa PUSH_WORKER_KEY.'],503);
 $placeholders=implode(',',array_fill(0,count($ids),'?'));
 $st=cp_q($conn,"SELECT id,fcm_token,token_hash FROM push_devices WHERE id IN ($placeholders)",str_repeat('i',count($ids)),...$ids);
 $res=$st->get_result(); $devices=[]; $hashes=[];
