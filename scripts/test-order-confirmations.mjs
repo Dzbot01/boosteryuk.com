@@ -23,6 +23,24 @@ const {outputFiles}=await build({stdin:{contents:"export {createElement,act} fro
 }}]});
 writeFileSync(path.join(dir,'test.cjs'),outputFiles[0].text);const {createElement:h,act,createRoot,MemoryRouter,Card}=require(path.join(dir,'test.cjs'));
 globalThis.orders=0;root=createRoot(document.getElementById('root'));await act(async()=>root.render(h(MemoryRouter,{initialEntries:['/buat-pesanan?service=1']},h(Card))));
+// Panduan mobile memakai animasi hanya saat tertutup; panduan desktop tetap berisi teks yang sama.
+const mobileGuide=document.querySelector('[data-panduan-mobile="true"]');
+const desktopGuide=document.querySelector('[data-panduan-samping="true"]');
+const toggle=mobileGuide.querySelector('button[aria-controls="panduan-pemesanan-isi"]');
+assert.equal(toggle.getAttribute('aria-expanded'),'false');
+const mobileImage=mobileGuide.querySelector('img[src="/guides/ayo-membaca.gif"]');
+assert.equal(mobileImage.parentElement,mobileGuide);
+assert.ok(mobileImage.className.includes('-mb-4'),'animasi menempel bagian bawah kartu mobile');
+assert.ok(!mobileGuide.textContent.includes('Ketuk tombol di pojok kanan'));
+const desktopImage=desktopGuide.querySelector('img[src="/guides/ayo-membaca.gif"]');
+assert.ok(desktopImage.className.includes('xl:bottom-full'),'animasi tepat di atas panel desktop');
+assert.ok(desktopGuide.querySelector('[data-panduan-vertikal="true"]'));
+await act(async()=>toggle.click());
+assert.equal(toggle.getAttribute('aria-expanded'),'true');
+assert.equal(mobileGuide.querySelector('img[src="/guides/ayo-membaca.gif"]'),null);
+assert.ok(mobileGuide.textContent.includes('Pilih Server'));
+await act(async()=>toggle.click());
+assert.ok(mobileGuide.querySelector('img[src="/guides/ayo-membaca.gif"]'));
 const boxes=()=>[...document.querySelectorAll('input[type="checkbox"]')];
 assert.equal(boxes().length,2);assert.ok(document.body.textContent.includes('Sudah membaca deskripsi layanan'));assert.ok(document.body.textContent.includes('Target yang di masukan sudah benar.'));assert.ok(!document.body.textContent.includes('Tampilkan layanan favorit saja'));
 const button=()=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Pesan');

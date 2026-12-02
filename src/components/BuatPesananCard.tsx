@@ -147,9 +147,13 @@ function OrderGuideCard() {
         </button>
       </div>
       {!open && (
-        <p className="mt-1.5 text-[11.5px] leading-relaxed" style={{ color: COLOR.secondary }}>
-          Langkah pemesanan & catatan wajib (target public, followers Instagram). Ketuk tombol di pojok kanan untuk membuka.
-        </p>
+        <img
+          src="/guides/ayo-membaca.gif"
+          alt="Ayo Membaca! Panduan Pemesanan"
+          width="400"
+          height="485"
+          className="mx-auto -mb-4 mt-2 block w-[150px] max-w-full"
+        />
       )}
       {open && (
         <div id="panduan-pemesanan-isi" className="mt-3">
@@ -1145,6 +1149,13 @@ const handleOrder = async () => {
       data-panduan-samping="true"
       aria-label="Panel panduan pemesanan desktop"
     >
+      <img
+        src="/guides/ayo-membaca.gif"
+        alt="Ayo Membaca! Panduan Pemesanan"
+        width="400"
+        height="485"
+        className="pointer-events-none hidden xl:absolute xl:bottom-full xl:left-1/2 xl:block xl:w-[200px] xl:-translate-x-1/2"
+      />
       <OrderGuidePanel />
     </aside>
   </div>
