@@ -152,7 +152,7 @@ function OrderGuideCard() {
             alt="Ayo Membaca! Panduan Pemesanan"
             width="398"
             height="482"
-            className="mx-auto -mb-4 mt-2 block w-[150px] max-w-full"
+            className="mx-auto -mb-4 mt-2 block w-[150px] max-w-full sm:hidden"
           />
         )}
         {open && (
@@ -161,6 +161,15 @@ function OrderGuideCard() {
           </div>
         )}
       </section>
+      {!open && (
+        <img
+          src="/guides/ayo-membaca-transparan.webp"
+          alt="Ayo Membaca! Panduan Pemesanan"
+          width="398"
+          height="482"
+          className="mx-auto mt-2 hidden w-[150px] max-w-full sm:block"
+        />
+      )}
     </div>
   );
 }
