@@ -5,6 +5,8 @@ import PengaturanAkunPage from './PengaturanAkunPage';
 import Seo from '../components/Seo';
 import UserAvatar from '../components/UserAvatar';
 import NotificationSettings from '../components/NotificationSettings';
+import { Capacitor } from '@capacitor/core';
+import { pushEnabled } from '../firebase';
 import { IS_CHILD_PANEL } from '../lib/apiBase';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -94,6 +96,26 @@ export default function ProfilPage() {
   const { hash } = useLocation();
   const [copied, setCopied] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notificationPrompt, setNotificationPrompt] = useState(false);
+
+  // Tampilkan pilihan satu kali per akun di aplikasi, tanpa meminta izin otomatis.
+  useEffect(() => {
+    if (!user || IS_CHILD_PANEL || Capacitor.getPlatform() !== 'android') return;
+    try {
+      if (!localStorage.getItem(`by_push_prompt_${user.id}`) && !pushEnabled()) {
+        setNotificationPrompt(true);
+        setNotificationOpen(true);
+      }
+    } catch { /* penyimpanan tidak tersedia */ }
+  }, [user?.id]);
+
+  const closeNotification = () => {
+    if (notificationPrompt && user) {
+      try { localStorage.setItem(`by_push_prompt_${user.id}`, '1'); } catch { /* abaikan */ }
+    }
+    setNotificationPrompt(false);
+    setNotificationOpen(false);
+  };
 
   // Gulir ke blok Pengaturan Akun bila dibuka lewat /pengaturan-akun (redirect ke /profil#pengaturan-akun).
   useEffect(() => {
@@ -286,10 +308,11 @@ export default function ProfilPage() {
         <OwnedTitles />
       </div>
 
-      {notificationOpen && <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-4 sm:items-center" onClick={() => setNotificationOpen(false)}>
+      {notificationOpen && <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-4 sm:items-center" onClick={closeNotification}>
         <div role="dialog" aria-modal="true" aria-labelledby="notification-title" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900" onClick={e => e.stopPropagation()}>
-          <div className="mb-4 flex items-center justify-between"><h2 id="notification-title" className="text-lg font-bold">Notifikasi</h2><button type="button" aria-label="Tutup" onClick={() => setNotificationOpen(false)}><X className="h-5 w-5" /></button></div>
-          <NotificationSettings />
+          <div className="mb-4 flex items-center justify-between"><h2 id="notification-title" className="text-lg font-bold">Notifikasi</h2><button type="button" aria-label="Tutup" onClick={closeNotification}><X className="h-5 w-5" /></button></div>
+          <NotificationSettings onActivated={notificationPrompt ? closeNotification : undefined} />
+          {notificationPrompt && <button type="button" onClick={closeNotification} className="mt-3 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300">Lewati</button>}
         </div>
       </div>}
       {/* Pengaturan Akun (ubah profil, verifikasi email OTP, ubah/reset password) — tetap ter-embed. */}

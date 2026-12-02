@@ -25,6 +25,9 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -91,7 +94,7 @@ jobs:
             exit 1
           fi
 
-      - name: Build APK debug dengan signer tetap
+      - name: Build APK debug dan release dengan versi yang sama
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -103,7 +106,7 @@ jobs:
             exit 1
           fi
           cd android && chmod +x gradlew
-          if ./gradlew assembleDebug --no-daemon --quiet > ../gradle-build.log 2>&1; then
+          if ./gradlew assembleDebug assembleRelease --no-daemon --quiet > ../gradle-build.log 2>&1; then
             rm -f ../gradle-build.log
           else
             python3 - <<'PYLOG'
@@ -114,8 +117,12 @@ jobs:
               secret = os.environ.get(key, "")
               if secret:
                   raw = raw.replace(secret, "[REDACTED]")
-          Path("../gradle-build-redacted.log").write_text("\n".join(raw.splitlines()[-100:]) + "\n")
+          redacted = "\n".join(raw.splitlines()[-100:])
+          Path("../gradle-build-redacted.log").write_text(redacted + "\n")
+          summary = redacted[-5000:].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print('::error title=Diagnostik build Android::' + summary)
           PYLOG
+            cat ../gradle-build-redacted.log
             exit 1
           fi
 
@@ -127,6 +134,41 @@ jobs:
           path: gradle-build-redacted.log
           if-no-files-found: error
           retention-days: 7
+
+      - name: Tandatangani release dengan keystore yang sama
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          ZIPALIGN=$(find "$SDK_ROOT/build-tools" -type f -name zipalign | sort -V | tail -n 1)
+          AAPT=$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n 1)
+          "$ZIPALIGN" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/app-release-aligned.apk"
+          "$APKSIGNER" sign --ks android/app/boosteryuk.keystore --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out app-release.apk "$RUNNER_TEMP/app-release-aligned.apk"
+          "$APKSIGNER" verify app-release.apk
+          "$ZIPALIGN" -c -p 4 app-release.apk
+          BADGING=$("$AAPT" dump badging app-release.apk | awk 'NR == 1 {print}')
+          [[ "$BADGING" == *"versionCode='$VERSION_CODE'"* && "$BADGING" == *"versionName='$VERSION_NAME'"* ]]
+          DEBUG_SHA=$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | awk -F': ' '/certificate SHA-256 digest/ { print $NF; exit }')
+          RELEASE_SHA=$("$APKSIGNER" verify --print-certs app-release.apk | awk -F': ' '/certificate SHA-256 digest/ { print $NF; exit }')
+          test -n "$DEBUG_SHA" && test "$DEBUG_SHA" = "$RELEASE_SHA"
+
+      - name: Buat metadata versi rilis
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          Path('version.json').write_text(json.dumps({
+              'versionCode': int(os.environ['VERSION_CODE']),
+              'versionName': os.environ['VERSION_NAME'],
+              'minVersionCode': 1,
+              'apkUrl': 'https://boosteryuk.com/app/app-release.apk',
+              'notes': 'Perbaikan dan peningkatan performa.',
+          }, ensure_ascii=False, indent=2) + '\n')
+          PY
 
       - name: Pastikan kelas Firebase DataStore ada di APK
         run: python3 scripts/check-android-firebase-dex.py android/app/build/outputs/apk/debug/app-debug.apk
@@ -150,7 +192,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: bash scripts/ci-android-startup.sh connectedDebugAndroidTest
+          script: adb install -r apk/boosteryuk-1.0.0-debug.apk && adb install -r app-release.apk && bash scripts/ci-android-startup.sh connectedDebugAndroidTest
 
       - name: Uji startup Android 7
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
@@ -196,6 +238,14 @@ jobs:
         with:
           name: boosteryuk-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boosteryuk-release
+          path: |
+            app-release.apk
+            version.json
           if-no-files-found: error
 
       # Sandbox pengembangan tidak bisa mengunduh artefak Actions (host blob
