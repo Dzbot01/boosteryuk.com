@@ -4,11 +4,75 @@ import { ArrowLeft, ImagePlus, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { MAIN_API } from '../../lib/apiBase';
 
 type Device = { id: number; platform: 'web' | 'android'; updated_at: string };
+type SendErrorDetail = { heading: string; explanation: string; response: string };
+
+// Respons bisa berupa halaman error proxy, bukan JSON dari PHP. Jangan render HTML
+// atau tampilkan token, kunci, alamat IP, URL, dan path server yang dikenali.
+function safeResponse(raw: string, contentType: string): string {
+  if (!raw.trim()) return 'Respons kosong.';
+  if (contentType && !/json|text|html|xml/i.test(contentType)) return 'Isi respons bukan teks dan tidak ditampilkan.';
+  let text = raw;
+  try {
+    const json = JSON.parse(raw);
+    text = JSON.stringify(json, (key, value) => /token|secret|password|credential|authorization|cookie|private.?key|api.?key|worker.?key|fcm/i.test(key) ? '[disembunyikan]' : value, 2);
+  } catch {
+    if (/<(?:!doctype|html|head|body|div|h1|p)\b/i.test(raw)) {
+      const stripped = raw.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|svg|form|iframe|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^>]*>/g, '\n');
+      // Elemen textarea hanya mengurai entity sebagai teks, tanpa memuat aset HTML.
+      const decoder = document.createElement('textarea');
+      decoder.innerHTML = stripped;
+      text = decoder.value;
+    }
+  }
+  const session = localStorage.getItem('token');
+  if (session && session.length >= 4) text = text.split(session).join('[disembunyikan]');
+  text = text
+    .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/gi, '[kunci disembunyikan]')
+    .replace(/\b(Bearer\s+)[^\s"',;]+/gi, '$1[disembunyikan]')
+    .replace(/\b(token|secret|password|authorization|cookie|api[_-]?key|worker[_-]?key|private[_-]?key)\b\s*[:=]\s*["']?[^\s"',;&}]+/gi, '$1: [disembunyikan]')
+    .replace(/https?:\/\/[^\s"'<>]+/gi, '[URL disembunyikan]')
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[IP disembunyikan]')
+    .replace(/\b(?:[0-9a-f]{1,4}:){3,}[0-9a-f:]+\b|::[0-9a-f:]+/gi, '[IP disembunyikan]')
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[email disembunyikan]')
+    .replace(/\b[A-Za-z0-9_+\/-]{40,}={0,2}\b/g, '[data disembunyikan]')
+    .replace(/(?:\/home\/|\/var\/|\/srv\/|[A-Za-z]:\\)[^\s"'<>]+/g, '[path disembunyikan]')
+    .replace(/\n[ \t]*\n(?:[ \t]*\n)+/g, '\n\n').trim();
+  return text.length > 2000 ? `${text.slice(0, 2000)}\n… (respons dipotong)` : text || 'Respons tidak memiliki teks yang dapat ditampilkan.';
+}
+
+class SendError extends Error {
+  constructor(public detail: SendErrorDetail) { super(detail.heading); }
+}
+
 async function request(action: string, data: Record<string, unknown> = {}) {
-  const res = await fetch(`${MAIN_API}/push.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: localStorage.getItem('token') || '', action, ...data }) });
-  const result = await res.json().catch(() => null);
-  if (!res.ok || !result?.ok) throw new Error(result?.message || 'Layanan broadcast tidak tersedia.');
-  return result;
+  let res: Response;
+  try {
+    res = await fetch(`${MAIN_API}/push.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: localStorage.getItem('token') || '', action, ...data }) });
+  } catch (error) {
+    if (action !== 'send') throw error;
+    throw new SendError({ heading: 'Tidak dapat menghubungi server broadcast.', explanation: 'Periksa koneksi dan akses ke server. Browser tidak menerima respons HTTP; penyebab pastinya belum diketahui.', response: 'Tidak ada respons server.' });
+  }
+  if (action !== 'send') {
+    const result = await res.json().catch(() => null);
+    if (!res.ok || !result?.ok) throw new Error(result?.message || 'Layanan broadcast tidak tersedia.');
+    return result;
+  }
+  let raw: string;
+  try { raw = await res.text(); }
+  catch { throw new SendError({ heading: `Respons HTTP ${res.status} tidak dapat dibaca.`, explanation: 'Koneksi mungkin terputus saat membaca respons; hasil pengiriman belum diketahui.', response: 'Isi respons tidak tersedia.' }); }
+  let result;
+  try { result = JSON.parse(raw); } catch { result = null; }
+  const validCounts = result && Number.isSafeInteger(result.sent) && result.sent >= 0 && Number.isSafeInteger(result.failed) && result.failed >= 0 && Number.isSafeInteger(result.requested) && result.requested >= 0 && result.requested <= (Array.isArray(data.ids) ? data.ids.length : 0) && result.sent + result.failed === result.requested;
+  if (!res.ok || !result?.ok || !validCounts) {
+    let explanation = 'Server tidak memberikan hasil pengiriman yang dapat dipastikan. Periksa respons dan log server.';
+    if (res.status === 502 || res.status === 504) explanation = 'Gateway atau server tidak memberikan respons yang diharapkan. Periksa hosting, proxy, dan log PHP; kode ini saja tidak memastikan sumber kegagalan.';
+    else if (res.status === 503) explanation = 'Layanan sementara tidak tersedia atau konfigurasinya bermasalah. Periksa respons dan konfigurasi server serta Worker.';
+    else if (res.status === 401 || res.status === 403) explanation = 'Akses ditolak atau sesi tidak berlaku. Periksa pesan server, sesi admin, dan konfigurasi yang terkait.';
+    else if (res.status >= 500) explanation = 'Server mengalami kesalahan. Periksa respons dan log hosting/PHP pada waktu kejadian.';
+    else if (res.status >= 400) explanation = 'Server menolak permintaan. Periksa respons dan data yang dikirim.';
+    throw new SendError({ heading: `Broadcast gagal (HTTP ${res.status}).`, explanation, response: safeResponse(raw, res.headers.get('content-type') || '') });
+  }
+  return { ...result, responseSnippet: safeResponse(raw, res.headers.get('content-type') || '') };
 }
 export default function AdminBroadcastPage() {
   const [devices, setDevices] = useState<Device[]>([]);
@@ -21,8 +85,9 @@ export default function AdminBroadcastPage() {
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState('');
+  const [sendError, setSendError] = useState<SendErrorDetail | null>(null);
   const load = async () => {
-    setLoading(true); setStatus('');
+    setLoading(true); setStatus(''); setSendError(null);
     try { const r = await request('list'); setDevices(r.devices); setSelected(r.devices.map((d: Device) => d.id)); }
     catch (error) { setStatus(error instanceof Error ? error.message : 'Gagal memuat perangkat.'); }
     finally { setLoading(false); }
@@ -30,7 +95,7 @@ export default function AdminBroadcastPage() {
   useEffect(() => { void load(); }, []);
   const uploadImage = async (file: File | undefined) => {
     if (!file || uploading || sending) return;
-    setStatus(''); setImage('');
+    setStatus(''); setSendError(null); setImage('');
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 1000000) {
       setStatus('Pilih JPG, PNG, atau WebP maksimal 1 MB.'); return;
     }
@@ -51,19 +116,24 @@ export default function AdminBroadcastPage() {
   };
   const send = async () => {
     if (uploading || sending || !title.trim() || !body.trim() || !selected.length) return;
+    setSendError(null);
     if (image && !/^https:\/\//i.test(image)) { setStatus('URL gambar harus menggunakan HTTPS.'); return; }
     setSending(true); setStatus('');
-    let sent = 0, failed = 0, processed = 0;
+    let sent = 0, failed = 0, processed = 0, currentBatch = 0, failedResponse = '';
     try {
-      // Batches avoid long requests; never silently claim delivery for unprocessed devices.
+      // Hitung kelompok yang responsnya tidak diketahui terpisah dari yang belum dicoba.
       for (let i = 0; i < selected.length; i += 5) {
-        const ids = selected.slice(i, i + 5);
+        const ids = selected.slice(i, i + 5); currentBatch = ids.length;
         const r = await request('send', { title: title.trim(), body: body.trim(), image: image.trim(), ids });
-        sent += r.sent; failed += r.failed + (ids.length - r.requested); processed += ids.length;
+        if (!failedResponse && (r.failed > 0 || r.requested < ids.length)) failedResponse = r.responseSnippet;
+        sent += r.sent; failed += r.failed + (ids.length - r.requested); processed += ids.length; currentBatch = 0;
       }
       setStatus(`Diterima Firebase: ${sent}. Gagal: ${failed}. Penerimaan oleh Firebase bukan jaminan pesan tampil di perangkat.`);
-    } catch (error) { setStatus(`${error instanceof Error ? error.message : 'Gagal mengirim.'} Diterima Firebase: ${sent}; gagal: ${failed}; belum diproses: ${selected.length - processed}.`); }
-    finally { setSending(false); }
+      if (failed) setSendError({ heading: 'Sebagian atau seluruh pengiriman gagal (HTTP 200).', explanation: 'Server belum memberikan alasan per perangkat. Periksa pendaftaran perangkat dan konfigurasi Firebase; cuplikan berikut berasal dari kelompok pertama yang gagal.', response: failedResponse });
+    } catch (error) {
+      setStatus(`Diterima Firebase: ${sent}; gagal: ${failed}; hasil belum diketahui: ${currentBatch}; belum dicoba: ${selected.length - processed - currentBatch}. Periksa perangkat sebelum mengirim ulang karena pesan mungkin sudah diterima Firebase.`);
+      setSendError(error instanceof SendError ? error.detail : { heading: 'Gagal mengirim broadcast.', explanation: 'Terjadi kesalahan yang tidak dapat dipastikan.', response: 'Respons server tidak tersedia.' });
+    } finally { setSending(false); }
   };
   const field = 'mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900';
   return <main className="mx-auto max-w-3xl px-4 py-8">
@@ -92,6 +162,13 @@ export default function AdminBroadcastPage() {
       {!loading && devices.length === 0 && <p className="mt-4 text-sm text-slate-500">Belum ada perangkat terdaftar.</p>}
       <button type="button" onClick={() => void send()} disabled={sending || uploading || !selected.length || !title.trim() || !body.trim()} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-600 p-3 font-bold text-white disabled:opacity-50"><Send className="h-4 w-4" />{sending ? 'Mengirim…' : `Kirim ke ${selected.length} perangkat`}</button>
       {status && <p role="status" className="mt-4 text-sm text-slate-600 dark:text-slate-300">{status}</p>}
+      {sendError && <div role="alert" className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-slate-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-slate-200">
+        <p className="font-bold">{sendError.heading}</p>
+        <p className="mt-1">{sendError.explanation}</p>
+        <p className="mt-3 text-xs font-bold">Cuplikan respons server</p>
+        <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Teks asli dapat dipotong dan sebagian data sensitif disamarkan. HTML tidak dijalankan. Periksa kembali sebelum membagikan cuplikan.</p>
+        <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white p-3 text-xs dark:bg-slate-900">{sendError.response}</pre>
+      </div>}
     </section>
   </main>;
 }
