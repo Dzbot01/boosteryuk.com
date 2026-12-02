@@ -119,48 +119,49 @@ const ORDER_GUIDE_NOTES: { icon: typeof Globe; title: string; body: string }[] =
 function OrderGuideCard() {
   const [open, setOpen] = useState(false);
   return (
-    <section
-      className="mb-4 w-full rounded-[18px] border border-cyan-100 bg-white px-4 py-4 shadow-[0_14px_36px_-18px_rgba(23,32,51,.22)] dark:border-slate-700 dark:bg-slate-900 sm:px-5 xl:hidden"
-      aria-label="Panduan Pemesanan"
-      data-panduan-mobile="true"
-    >
-      <div className="flex items-center gap-2">
-        <BookOpen className="h-[18px] w-[18px]" style={{ color: COLOR.primary }} strokeWidth={2} />
-        <h2 className="text-[15px] font-semibold tracking-tight" style={{ color: COLOR.dark }}>
-          Panduan Pemesanan
-        </h2>
-        {/* Tombol buka/tutup di pojok kanan; panduan default tertutup. */}
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          aria-expanded={open}
-          aria-controls="panduan-pemesanan-isi"
-          aria-label={open ? 'Tutup panduan pemesanan' : 'Buka panduan pemesanan'}
-          className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 hover:bg-slate-100 dark:hover:bg-slate-800"
-          style={{ borderColor: COLOR.border, color: COLOR.primary }}
-        >
-          <ChevronDown
-            className="h-4 w-4 transition-transform duration-200"
-            style={{ transform: open ? 'rotate(180deg)' : 'none' }}
-            strokeWidth={2.4}
-          />
-        </button>
-      </div>
+    <div className="mb-4 xl:hidden" data-panduan-mobile="true">
+      <section
+        className="w-full rounded-[18px] border border-cyan-100 bg-white px-4 py-4 shadow-[0_14px_36px_-18px_rgba(23,32,51,.22)] dark:border-slate-700 dark:bg-slate-900 sm:px-5"
+        aria-label="Panduan Pemesanan"
+      >
+        <div className="flex items-center gap-2">
+          <BookOpen className="h-[18px] w-[18px]" style={{ color: COLOR.primary }} strokeWidth={2} />
+          <h2 className="text-[15px] font-semibold tracking-tight" style={{ color: COLOR.dark }}>
+            Panduan Pemesanan
+          </h2>
+          {/* Tombol buka/tutup di pojok kanan; panduan default tertutup. */}
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            aria-controls="panduan-pemesanan-isi"
+            aria-label={open ? 'Tutup panduan pemesanan' : 'Buka panduan pemesanan'}
+            className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 hover:bg-slate-100 dark:hover:bg-slate-800"
+            style={{ borderColor: COLOR.border, color: COLOR.primary }}
+          >
+            <ChevronDown
+              className="h-4 w-4 transition-transform duration-200"
+              style={{ transform: open ? 'rotate(180deg)' : 'none' }}
+              strokeWidth={2.4}
+            />
+          </button>
+        </div>
+        {open && (
+          <div id="panduan-pemesanan-isi" className="mt-3">
+            <OrderGuideContent />
+          </div>
+        )}
+      </section>
       {!open && (
         <img
-          src="/guides/ayo-membaca-loop.gif"
+          src="/guides/ayo-membaca-transparan.webp"
           alt="Ayo Membaca! Panduan Pemesanan"
-          width="663"
-          height="804"
-          className="mx-auto -mb-4 mt-2 block w-[150px] max-w-full"
+          width="398"
+          height="482"
+          className="mx-auto mt-2 block w-[150px] max-w-full"
         />
       )}
-      {open && (
-        <div id="panduan-pemesanan-isi" className="mt-3">
-          <OrderGuideContent />
-        </div>
-      )}
-    </section>
+    </div>
   );
 }
 
@@ -1150,10 +1151,10 @@ const handleOrder = async () => {
       aria-label="Panel panduan pemesanan desktop"
     >
       <img
-        src="/guides/ayo-membaca-loop.gif"
+        src="/guides/ayo-membaca-transparan.webp"
         alt="Ayo Membaca! Panduan Pemesanan"
-        width="663"
-        height="804"
+        width="398"
+        height="482"
         className="pointer-events-none hidden xl:absolute xl:bottom-full xl:left-1/2 xl:block xl:w-[200px] xl:-translate-x-1/2"
       />
       <OrderGuidePanel />

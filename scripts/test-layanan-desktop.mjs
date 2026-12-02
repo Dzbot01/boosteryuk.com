@@ -41,7 +41,7 @@ assert.match(card, /className="min-h-0 flex-1 overflow-y-auto px-4 py-4"/, 'isi 
 
 /* Card lama (horizontal, collapsible) hanya untuk mobile/tablet. */
 assert.match(card, /data-panduan-mobile="true"/, 'card panduan mobile punya penanda');
-assert.match(card, /dark:bg-slate-900 sm:px-5 xl:hidden"/, 'card panduan lama disembunyikan di desktop (teks tidak dobel)');
+assert.match(card, /className="mb-4 xl:hidden" data-panduan-mobile="true"/, 'wadah panduan mobile beserta animasi disembunyikan di desktop (teks tidak dobel)');
 
 /* ---------- 4. Teks panduan SATU sumber (dipindah, tidak disalin) ---------- */
 assert.match(card, /function OrderGuideContent\(\{ narrow = false \}: \{ narrow\?: boolean \}\) \{/, 'isi panduan diekstrak jadi satu komponen');

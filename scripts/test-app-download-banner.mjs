@@ -65,7 +65,8 @@ try {
   assert.ok(close, 'banner website memiliki tombol silang berlabel');
   const hero = document.querySelector('section');
   assert.ok(hero.contains(close), 'banner beranda di atas latar hero, bukan layer putih terpisah');
-  assert.equal(document.querySelectorAll('a[href="https://www.mediafire.com/file/ip35mqgwaqbblk8/Boosteryuk.apk/file"]').length, 1, 'tautan unduh tetap ada');
+  assert.equal(document.querySelectorAll('a[href="https://boosteryuk.com/app/app-release.apk"]').length, 1, 'tautan unduh mengarah ke APK resmi');
+  assert.equal(document.querySelectorAll('a[href*="mediafire.com"]').length, 0, 'banner tidak lagi memakai MediaFire');
   await click([...document.querySelectorAll('a')].find(a => a.textContent === 'Halaman lain'));
   assert.ok(findBanner(), 'banner tampil di halaman lain');
   await click(findBanner());
