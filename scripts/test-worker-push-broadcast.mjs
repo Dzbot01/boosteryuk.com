@@ -35,8 +35,14 @@ globalThis.fetch = async (url, init) => {
     assert.deepEqual(data.invalid, [{ id: 2, hash: devices[1].hash }]);
     return Response.json({ ok: cleanupMode === 'ok' }, { status: cleanupMode === 'ok' ? 200 : 503 });
   }
-  if (url === 'https://oauth2.googleapis.com/token') return Response.json(oauthStatus === 200 ? { access_token: 'oauth-secret' } : { error: 'denied-secret' }, { status: oauthStatus });
+  if (url === 'https://oauth2.googleapis.com/token') {
+    assert.equal(init.redirect, 'manual', 'OAuth tidak mengikuti redirect dan kompatibel dengan Worker');
+    if (oauthStatus === 302) return new Response(null, { status: 302, headers: { Location: 'https://evil.example/steal' } });
+    return Response.json(oauthStatus === 200 ? { access_token: 'oauth-secret' } : { error: 'denied-secret' }, { status: oauthStatus });
+  }
   assert.equal(url, 'https://fcm.googleapis.com/v1/projects/boosteryuk/messages:send');
+  assert.equal(init.redirect, 'manual', 'FCM tidak mengikuti redirect dan kompatibel dengan Worker');
+  if (fcmMode === 'redirect') return new Response(null, { status: 302, headers: { Location: 'https://evil.example/steal' } });
   assert.equal(init.headers.Authorization, 'Bearer oauth-secret');
   const message = JSON.parse(init.body).message;
   if (fcmMode === 'network' && message.token === devices[0].token) throw new Error('network');
@@ -59,7 +65,12 @@ calls = []; phpMode = 'duplicate'; r = await run(req()); assert.equal(r.status, 
 calls = []; phpMode = 'none'; r = await run(req()); assert.equal(r.status, 200); assert.deepEqual(await r.json(), { ok: true, sent: 0, failed: 3, unknown: 0, requested: 3, reasons: { DEVICE_MISSING: 3 } }); assert.equal(calls.length, 1);
 calls = []; phpMode = 'ok'; oauthStatus = 403; r = await run(req()); assert.equal(r.status, 502); assert.equal(calls.length, 2, 'tidak mengirim FCM ketika OAuth gagal');
 assert.doesNotMatch(JSON.stringify(await r.json()), /denied-secret|oauth-secret/);
-calls = []; oauthStatus = 200; r = await run(req()); assert.equal(r.status, 200);
+calls = []; oauthStatus = 302; r = await run(req()); assert.equal(r.status, 502); assert.equal((await r.json()).auth_stage, 'OAUTH_REJECTED');
+assert.equal(calls.length, 2, 'redirect OAuth tidak diikuti dan FCM tidak dipanggil');
+calls = []; oauthStatus = 200; fcmMode = 'redirect'; r = await run(req());
+let redirectResult = await r.json(); assert.equal(r.status, 200); assert.equal(redirectResult.sent, 0); assert.equal(redirectResult.failed, 3);
+assert.equal(calls.length, 4, 'redirect FCM tidak diikuti dan tidak membersihkan perangkat');
+calls = []; fcmMode = 'ok'; r = await run(req()); assert.equal(r.status, 200);
 let result = await r.json();
 assert.deepEqual(result, { ok: true, sent: 1, failed: 2, unknown: 0, requested: 3, reasons: { DEVICE_MISSING: 1, UNREGISTERED: 1 } });
 assert.equal(calls.length, 5, 'satu prepare, OAuth, dua FCM, satu cleanup');
