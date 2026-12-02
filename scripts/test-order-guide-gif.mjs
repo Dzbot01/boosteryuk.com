@@ -61,4 +61,25 @@ assert.equal(pos, gif.length, 'tidak ada data yang terpotong atau tertinggal');
 assert.equal(frameCount, 240, 'semua frame animasi ada');
 assert.equal(totalDelay, 800, 'durasi satu putaran delapan detik');
 assert.equal(loopCount, 0, 'animasi diulang tanpa batas');
-console.log('PASS GIF panduan asli: 240 frame, durasi 8 detik, looping tanpa batas.');
+// Versi transparan dipakai di UI, sementara GIF sumber tetap disimpan utuh.
+const transparent = readFileSync('public/guides/ayo-membaca-transparan.webp');
+assert.equal(transparent.toString('ascii', 0, 4), 'RIFF');
+assert.equal(transparent.toString('ascii', 8, 12), 'WEBP');
+assert.equal(transparent.readUInt32LE(4) + 8, transparent.length, 'file WebP utuh');
+let offset = 12, webpFrames = 0, webpDuration = 0, animated = false, alpha = false, loops;
+while (offset + 8 <= transparent.length) {
+  const type = transparent.toString('ascii', offset, offset + 4);
+  const size = transparent.readUInt32LE(offset + 4);
+  const start = offset + 8;
+  assert.ok(start + size <= transparent.length, 'chunk WebP utuh');
+  if (type === 'VP8X') { animated = !!(transparent[start] & 0x02); alpha = !!(transparent[start] & 0x10); }
+  if (type === 'ANIM') { assert.equal(transparent.readUInt32LE(start), 0, 'latar animasi transparan'); loops = transparent.readUInt16LE(start + 4); }
+  if (type === 'ANMF') { webpFrames++; webpDuration += transparent.readUIntLE(start + 12, 3); }
+  offset = start + size + (size % 2);
+}
+assert.equal(offset, transparent.length);
+assert.ok(animated && alpha, 'animasi memiliki kanal transparansi');
+assert.equal(webpFrames, 240, 'seluruh frame animasi tetap tersedia');
+assert.equal(webpDuration, 8000, 'durasi satu putaran tetap delapan detik');
+assert.equal(loops, 0, 'animasi transparan berulang tanpa batas');
+console.log('PASS GIF asli dan animasi transparan: 240 frame, delapan detik, berulang tanpa batas.');

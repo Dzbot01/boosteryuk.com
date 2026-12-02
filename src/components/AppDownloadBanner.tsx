@@ -9,7 +9,7 @@ export default function AppDownloadBanner({ onClose }: { onClose: () => void }) 
         <p className="min-w-0 flex-1">
           Dapatkan pengalaman penggunaan lebih baik dengan versi aplikasi, download{' '}
           <a
-            href="https://www.mediafire.com/file/ip35mqgwaqbblk8/Boosteryuk.apk/file"
+            href="https://boosteryuk.com/app/app-release.apk"
             className="font-bold text-sky-700 underline underline-offset-2 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:text-sky-300 dark:hover:text-sky-100"
           >
             disini
