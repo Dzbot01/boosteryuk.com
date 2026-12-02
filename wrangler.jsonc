@@ -4,6 +4,7 @@
   "main": "worker/app-api-proxy.js",
   "compatibility_date": "2025-09-01",
   "previews": {},
+  "triggers": { "crons": ["* * * * *"] },
   "r2_buckets": [
     { "binding": "APP_RELEASES", "bucket_name": "boosteryuk-app-releases" }
   ],

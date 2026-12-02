@@ -1,0 +1,70 @@
+name: Uji notifikasi OTP
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'php-api/otp.php'
+      - 'php-api/otp_notification_lib.php'
+      - 'php-api/otp_notifications.php'
+      - 'scripts/test-otp-notifications-integration.php'
+      - '.github/workflows/otp-notifications-test.yml'
+  pull_request:
+    paths:
+      - 'php-api/otp.php'
+      - 'php-api/otp_notification_lib.php'
+      - 'php-api/otp_notifications.php'
+      - 'scripts/test-otp-notifications-integration.php'
+      - '.github/workflows/otp-notifications-test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: otp-test-password
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: otp_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -potp-test-password"
+          --health-interval=10s --health-timeout=5s --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Siapkan PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mysqli, mbstring, curl
+          coverage: none
+      - name: Jalankan integrasi pada database uji
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p /tmp/otp-api /tmp/otp-provider
+          cp php-api/otp.php php-api/otp_notifications.php php-api/otp_notification_lib.php php-api/child_panel_lib.php /tmp/otp-api/
+          cat > /tmp/otp-api/configdb.php <<'PHP'
+          <?php
+          mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+          $conn = new mysqli('127.0.0.1', 'root', 'otp-test-password', 'otp_test', 3306);
+          PHP
+          cat > /tmp/otp-provider/index.php <<'PHP'
+          <?php
+          if (($_GET['action'] ?? '') === 'setStatus') { echo 'ACCESS_READY'; exit; }
+          $id = $_GET['id'] ?? '';
+          if ($id === 'ok') echo 'STATUS_OK:123456';
+          elseif ($id === 'empty') echo 'STATUS_OK:';
+          else echo 'STATUS_WAIT_CODE';
+          PHP
+          OTP_API_KEY=test OTP_BASE_URL=http://127.0.0.1:18992/ PUSH_WORKER_KEY=$(printf 'f%.0s' {1..64}) php -S 127.0.0.1:18991 -t /tmp/otp-api >/tmp/otp-api.log 2>&1 &
+          php -S 127.0.0.1:18992 -t /tmp/otp-provider >/tmp/otp-provider.log 2>&1 &
+          trap 'cat /tmp/otp-api.log /tmp/otp-provider.log' EXIT
+          curl --retry 15 --retry-connrefused --retry-delay 1 -s http://127.0.0.1:18991/ >/dev/null
+          curl --retry 15 --retry-connrefused --retry-delay 1 -s http://127.0.0.1:18992/ >/dev/null
+          php scripts/test-otp-notifications-integration.php

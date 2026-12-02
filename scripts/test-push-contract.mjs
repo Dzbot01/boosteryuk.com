@@ -13,7 +13,7 @@ assert.equal(publicKey.toString('base64url'), vapid[1], 'Public VAPID key harus 
 assert.equal(publicKey.length, 65, 'Public VAPID key harus 65 byte');
 assert.equal(publicKey[0], 4, 'Public VAPID key harus dalam format uncompressed');
 await webcrypto.subtle.importKey('raw', publicKey, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
-assert.equal((firebase.match(/getToken\(m, \{ vapidKey: VAPID_KEY/g) || []).length, 2, 'Aktivasi dan refresh web menggunakan public key yang sama');
+assert.equal((firebase.match(/getToken\(m, \{ vapidKey: VAPID_KEY/g) || []).length, 3, 'Aktivasi, refresh web, dan notifikasi OTP menggunakan public key yang sama');
 const google = JSON.parse(read('android/app/google-services.json'));
 assert.equal(google.project_info.project_id, 'boosteryuk');
 assert(google.client.some((c) => c.client_info.android_client_info.package_name === 'com.boosteryuk.app'));
