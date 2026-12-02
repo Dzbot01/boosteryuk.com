@@ -1,7 +1,7 @@
 import './HomePage.hero-desktop.css';
 import Seo from '../components/Seo';
 import { SITE_URL } from '../seo/config';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 // FIX: hapus import ikon yang tidak dipakai (ShieldCheck, Rocket, Gauge) agar lolos typecheck.
 import {
   Star,
@@ -11,6 +11,7 @@ import {
 import { useEffect, useState } from 'react';
 import Reveal from '../components/Reveal';
 import AuthModal from '../components/AuthModal';
+import AppDownloadBanner from '../components/AppDownloadBanner';
 import GoogleMapsReviewColumns, { OPEN_LOGIN_EVENT, PENDING_ORDER_PATH_KEY } from '../components/GoogleMapsReviewColumns';
 
 import {
@@ -33,6 +34,7 @@ const HOME_JSONLD = [
 ];
 
 export default function HomePage() {
+  const banner = useOutletContext<{ showAppDownloadBanner: boolean; closeAppDownloadBanner: () => void } | null>();
   // Logo mengikuti pengaturan (child panel / admin), bukan logo Boosteryuk bawaan.
   const logoUrl = useSiteSettings().settings.logoUrl;
   const { heroImageSrc, dashboardVideo } = useSiteSettings();
@@ -90,7 +92,12 @@ export default function HomePage() {
           <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-b from-transparent to-[#eef1f5] dark:to-[#0a0a0b]" />
         </div>
 
-        <div className="home-hero-container mx-auto max-w-6xl px-4 pb-16 pt-24 sm:px-6 lg:pb-24 lg:pt-32">
+        {banner?.showAppDownloadBanner && (
+          <div className="pt-[68px]">
+            <AppDownloadBanner onClose={banner.closeAppDownloadBanner} />
+          </div>
+        )}
+        <div className={`home-hero-container mx-auto max-w-6xl px-4 pb-16 pt-24 sm:px-6 lg:pb-24 lg:pt-32 ${banner?.showAppDownloadBanner ? '!pt-6' : ''}`}>
           <div className="home-hero-stage grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
           <Reveal className="home-hero-copy">
             <h1 className="home-hero-tagline mt-5 max-w-md font-display text-[19px] font-bold leading-snug tracking-tight text-white/90 sm:text-[22px]">
