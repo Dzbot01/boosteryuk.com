@@ -23,7 +23,9 @@ export default function Layout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, loading } = useAuth();
-  const showAppDownloadBanner = !Capacitor.isNativePlatform();
+  const [appDownloadBannerClosed, setAppDownloadBannerClosed] = useState(false);
+  const showAppDownloadBanner = !Capacitor.isNativePlatform() && !appDownloadBannerClosed;
+  const closeAppDownloadBanner = () => setAppDownloadBannerClosed(true);
 
   // Setelah login Google (kembali ke /overview), lanjutkan step order yang tertunda
   // dari tombol keranjang Google Maps Review di dashboard.
@@ -89,10 +91,10 @@ export default function Layout() {
           {/* Aksesoris tema (ketupat, lentera, dll) menggantung di bawah header */}
           <HeaderOrnament />
           {/* spacer for fixed header */}
-          <div className={`h-[68px] ${pathname === '/' && showAppDownloadBanner ? 'bg-[#141519]' : ''}`} />
+          <div className="h-[68px]" />
         </>
       )}
-      {showAppDownloadBanner && <AppDownloadBanner />}
+      {pathname !== '/' && showAppDownloadBanner && <AppDownloadBanner onClose={closeAppDownloadBanner} />}
       {/* Pintu masuk kembali ke Portal Server NexSpace Pro (pesanan belum diambil) */}
       <NexSpaceBanner />
       {/* Notifikasi pesanan selesai → ajakan beri penilaian (mobile: bawah header, desktop: atas) */}
@@ -104,11 +106,8 @@ export default function Layout() {
         onOpen={() => setMenuOpen(true)}
       />
 
-      {/* Hero beranda memakai margin negatif untuk berada di belakang header. Setelah
-          banner ditambahkan, beri ruang agar hero tidak menutupi banner. */}
-      {pathname === '/' && showAppDownloadBanner && <div className="h-[68px]" />}
       <div className="flex-1">
-        <Outlet />
+        <Outlet context={{ showAppDownloadBanner, closeAppDownloadBanner }} />
       </div>
 
       {/* Footer global: tampil di semua halaman */}
