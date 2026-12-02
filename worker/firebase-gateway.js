@@ -57,7 +57,9 @@ function validPayload(payload) {
 async function fetchTimed(url, init) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
-  try { return await fetch(url, { ...init, signal: controller.signal, redirect: 'error' }); }
+  // Worker dengan compatibility date proyek mendukung manual, bukan error.
+  // Redirect tidak diikuti; pemanggil memperlakukan respons 3xx sebagai gagal.
+  try { return await fetch(url, { ...init, signal: controller.signal, redirect: 'manual' }); }
   finally { clearTimeout(timer); }
 }
 class FirebaseAuthError extends Error {

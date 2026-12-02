@@ -13,6 +13,7 @@ let calls = [];
 let oauthStatus = 200;
 globalThis.fetch = async (url, init) => {
   calls.push({ url, init });
+  assert.equal(init.redirect, 'manual', 'OAuth dan FCM tidak mengikuti redirect dan kompatibel dengan Worker');
   if (url === 'https://oauth2.googleapis.com/token') {
     const p = new URLSearchParams(init.body);
     assert.equal(p.get('grant_type'), 'urn:ietf:params:oauth:grant-type:jwt-bearer');
