@@ -19,9 +19,9 @@ for (const [t,b] of [
 assert.match(card,/function OrderGuideCard\(\) \{\n  const \[open, setOpen\] = useState\(false\);/,'panduan default tertutup');
 assert.match(card,/aria-expanded=\{open\}/);assert.match(card,/aria-controls="panduan-pemesanan-isi"/);
 assert.match(card,/aria-label=\{open \? 'Tutup panduan pemesanan' : 'Buka panduan pemesanan'\}/,'tombol buka/tutup berlabel');
-assert.match(card,/\{!open && \([\s\S]*?src="\/guides\/ayo-membaca\.gif"/,'animasi tampil saat panduan tertutup');assert.match(card,/\{open && \(/,'isi hanya saat terbuka');
+assert.match(card,/\{!open && \([\s\S]*?src="\/guides\/ayo-membaca-loop\.gif"/,'animasi tampil saat panduan tertutup');assert.match(card,/\{open && \(/,'isi hanya saat terbuka');
 assert.ok(!card.includes('Langkah pemesanan & catatan wajib (target public, followers Instagram). Ketuk tombol di pojok kanan untuk membuka.'),'deskripsi saat tertutup dihapus');
-assert.ok(fs.existsSync('public/guides/ayo-membaca.gif'),'aset animasi panduan ada');
+assert.ok(fs.existsSync('public/guides/ayo-membaca-loop.gif'),'aset animasi panduan ada');
 assert.match(card,/className="ml-auto flex h-8 w-8/,'tombol di pojok kanan header');
 // Panduan khusus followers Instagram: gambar contoh + langkah + penutup.
 assert.ok(fs.existsSync('public/guides/instagram-flag-for-review.png'),'aset gambar panduan Instagram ada');
