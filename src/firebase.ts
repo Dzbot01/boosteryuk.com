@@ -10,7 +10,7 @@ const firebaseConfig = {
   storageBucket: 'boosteryuk.firebasestorage.app', messagingSenderId: '201460734565',
   appId: '1:201460734565:web:30e6d635e60be82dc8448c',
 };
-const VAPID_KEY = 'BJGVzDVRs_0o-japL9BEfNPImnElWo5HBPgYcGsxoZgyGZ5n5VMzlqaIANPWhS3bBi0Nl3YKAKy7z27RXJBaYg';
+const VAPID_KEY = 'BJGVzDVRs_0o-japL9BEfNPImnElWo5HBPgYcGsxoZgyGZL5n5VMzlqaIANPWhS3bBi0Nl3YKAKy7z27RXJBaYg';
 const PREF = 'by_push_enabled';
 const DEVICE = 'by_push_device';
 export const PUSH_CHANGE = 'by:push-change';
