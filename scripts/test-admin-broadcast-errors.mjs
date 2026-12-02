@@ -55,6 +55,8 @@ try {
   responses = [Response.json({ ok: false, message: 'Kunci gateway push tidak cocok.', token: 'private-token', details: { private_key: 'private-value' } }, { status: 503 })];
   await send(); assert.match(alert(), /HTTP 503/); assert.match(response(), /Kunci gateway push tidak cocok/);
   assert.doesNotMatch(response(), /private-token|private-value/);
+  responses = [Response.json({ ok: false, auth_stage: 'INVALID_GRANT', oauth_http_status: 400, message: 'Google menolak kredensial. Firebase belum menerima broadcast.' }, { status: 502 })];
+  await send(); assert.match(alert(), /Autentikasi Worker ke Google gagal/); assert.match(response(), /INVALID_GRANT/); assert.match(response(), /Google menolak kredensial/);
   responses = [new Error('Failed to fetch')]; await send();
   assert.match(alert(), /Tidak dapat menghubungi server/); assert.match(status(), /hasil belum diketahui: 5; belum dicoba: 7/);
   responses = [new Response('', { status: 502 })]; await send(); assert.match(response(), /Respons kosong/);

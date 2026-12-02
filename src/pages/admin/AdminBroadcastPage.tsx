@@ -78,7 +78,7 @@ async function request(action: string, data: Record<string, unknown> = {}) {
   const validCounts = result && Number.isSafeInteger(result.sent) && result.sent >= 0 && Number.isSafeInteger(result.failed) && result.failed >= 0 && Number.isSafeInteger(unknown) && unknown >= 0 && Number.isSafeInteger(result.requested) && result.requested >= 0 && result.requested <= (Array.isArray(data.ids) ? data.ids.length : 0) && result.sent + result.failed + unknown === result.requested;
   if (!res.ok || !result?.ok || !validCounts) {
     let explanation = 'Server tidak memberikan hasil pengiriman yang dapat dipastikan. Periksa respons dan log server.';
-    if (res.status === 502 || res.status === 504) explanation = 'Gateway atau server tidak memberikan respons yang diharapkan. Periksa hosting, proxy, dan log PHP; kode ini saja tidak memastikan sumber kegagalan.';
+    if (res.status === 502 || res.status === 504) explanation = typeof result?.auth_stage === 'string' && /^[A-Z_]{3,32}$/.test(result.auth_stage) ? 'Autentikasi Worker ke Google gagal. Lihat kode tahap dan penjelasan pada respons di bawah; jangan membagikan key atau token.' : 'Gateway atau server tidak memberikan respons yang diharapkan. Periksa hosting, proxy, dan log PHP; kode ini saja tidak memastikan sumber kegagalan.';
     else if (res.status === 503) explanation = 'Layanan sementara tidak tersedia atau konfigurasinya bermasalah. Periksa respons dan konfigurasi server serta Worker.';
     else if (res.status === 401 || res.status === 403) explanation = 'Akses ditolak atau sesi tidak berlaku. Periksa pesan server, sesi admin, dan konfigurasi yang terkait.';
     else if (res.status >= 500) explanation = 'Server mengalami kesalahan. Periksa respons dan log hosting/PHP pada waktu kejadian.';
