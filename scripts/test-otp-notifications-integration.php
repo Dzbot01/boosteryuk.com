@@ -72,4 +72,25 @@ order_it($db,'empty',11,0,'empty');
 [$status,$batch]=post_it('otp_notifications.php',['action'=>'worker_tick'],$internal);
 check_it(row_it($db,"SELECT status FROM otp_orders WHERE order_id='empty'")['status']==='menunggu','Kode kosong tidak boleh menyelesaikan order di cron');
 check_it((int)row_it($db,'SELECT COUNT(*) n FROM otp_notification_events WHERE order_id IN (\'empty\',\'wait\',\'expired\')')['n']===0,'Event tanpa kode tidak boleh dibuat');
-echo "PASS: PHP/MySQL, otorisasi, tenant, kode, switch, event atomik, cron, ack, saldo dan refund.\n";
+// Kegagalan FCM dijadwalkan ulang; token yang telah berubah tidak boleh dihapus oleh ack lama.
+order_it($db,'retry',11,0,'ok');
+[$status,$data]=post_it('otp.php',['action'=>'status','token'=>'session-a','order_id'=>'retry']); check_it($status===200,'Selesai untuk retry gagal');
+[$status,$batch]=post_it('otp_notifications.php',['action'=>'worker_tick'],$internal); check_it($status===200 && count($batch['devices'])===1 && $batch['devices'][0]['token']===$ta,'Antrean retry tidak ada');
+$delivery=$batch['devices'][0];
+[$status,$data]=post_it('otp_notifications.php',['action'=>'worker_ack','lease'=>$batch['lease'],'results'=>[['id'=>$delivery['id'],'hash'=>$delivery['hash'],'status'=>'failed']]],$internal); check_it($status===200,'Ack gagal tidak diterima');
+[$status,$batch]=post_it('otp_notifications.php',['action'=>'worker_tick'],$internal); check_it(count($batch['devices'])===0,'Pesan gagal tidak boleh langsung dikirim berulang');
+sql($db,"UPDATE otp_notification_deliveries SET lease_until=DATE_SUB(NOW(),INTERVAL 1 SECOND) WHERE id=".(int)$delivery['id']);
+[$status,$batch]=post_it('otp_notifications.php',['action'=>'worker_tick'],$internal); check_it(count($batch['devices'])===1 && $batch['devices'][0]['id']===$delivery['id'],'Retry tidak mengambil antrean yang sama');
+$newToken='token-new-'.str_repeat('n',40);
+[$status,$data]=setting('refresh','session-a',$a,'',['fcm_token'=>$newToken,'platform'=>'web']); check_it($status===200,'Refresh token gagal');
+[$status,$data]=post_it('otp_notifications.php',['action'=>'worker_ack','lease'=>$batch['lease'],'results'=>[['id'=>$delivery['id'],'hash'=>$delivery['hash'],'status'=>'invalid']]],$internal); check_it($status===200,'Ack token lama gagal');
+[$status,$data]=setting('status','session-a',$a); check_it($data['enabled'],'Ack lama tidak boleh menghapus token baru');
+check_it(row_it($db,"SELECT fcm_token FROM otp_notification_devices WHERE device_id='$a'")['fcm_token']===$newToken,'Token baru berubah');
+// Gangguan tabel notifikasi tidak boleh menghalangi order selesai.
+sql($db,'RENAME TABLE otp_notification_events TO otp_events_test_hidden');
+order_it($db,'fallback',11,0,'ok');
+[$status,$data]=post_it('otp.php',['action'=>'status','token'=>'session-a','order_id'=>'fallback']);
+check_it($status===200 && $data['order']['status']==='selesai','Gangguan tabel notifikasi menghalangi order');
+sql($db,'RENAME TABLE otp_events_test_hidden TO otp_notification_events');
+check_it((float)row_it($db,'SELECT balance FROM users WHERE id=11')['balance']===100000.0,'Saldo berubah setelah tes gangguan');
+echo "PASS: PHP/MySQL, otorisasi, tenant, kode, switch, event atomik, cron, retry, token dan saldo.\n";
