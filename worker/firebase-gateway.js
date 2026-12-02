@@ -60,19 +60,57 @@ async function fetchTimed(url, init) {
   try { return await fetch(url, { ...init, signal: controller.signal, redirect: 'error' }); }
   finally { clearTimeout(timer); }
 }
+class FirebaseAuthError extends Error {
+  constructor(code, status = 0) { super(code); this.code = code; this.status = status; }
+}
+
+// Hanya kode tetap yang dikembalikan; exception, kredensial dan respons mentah
+// Google tidak boleh bocor lewat UI, log, atau JSON ke browser.
+function authFailure(error) {
+  const messages = {
+    PRIVATE_KEY: 'Format private key tidak dapat dibaca Worker. Periksa file JSON service account asli.',
+    SIGNATURE: 'Worker tidak dapat membuat tanda tangan autentikasi.',
+    OAUTH_TIMEOUT: 'Koneksi Worker ke Google OAuth melewati batas waktu.',
+    OAUTH_NETWORK: 'Worker tidak dapat terhubung ke Google OAuth.',
+    INVALID_GRANT: 'Google menolak kredensial. Periksa status service account, key, dan kecocokan file JSON.',
+    INVALID_CLIENT: 'Google menolak identitas service account. Periksa status akun dan file JSON.',
+    INVALID_SCOPE: 'Google menolak cakupan akses Firebase yang diminta.',
+    UNAUTHORIZED_CLIENT: 'Google menolak otorisasi service account; periksa status dan kebijakan akun.',
+    INVALID_REQUEST: 'Google menolak format permintaan autentikasi Worker.',
+    OAUTH_REJECTED: 'Google menolak permintaan autentikasi. Periksa status service account dan kebijakan Google Cloud.',
+    OAUTH_RESPONSE: 'Google tidak mengembalikan token autentikasi yang dapat digunakan.',
+    AUTH_UNKNOWN: 'Tahap autentikasi tidak dapat dipastikan.',
+  };
+  const code = error instanceof FirebaseAuthError && Object.prototype.hasOwnProperty.call(messages, error.code) ? error.code : 'AUTH_UNKNOWN';
+  const status = error instanceof FirebaseAuthError && Number.isInteger(error.status) && error.status >= 400 && error.status <= 599 ? error.status : 0;
+  return { ok: false, message: `Autentikasi Firebase gagal: ${messages[code]} Firebase belum menerima broadcast.`, auth_stage: code, ...(status ? { oauth_http_status: status } : {}) };
+}
+
 async function accessToken(account) {
-  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, '');
-  const keyBytes = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey('pkcs8', keyBytes, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  let key;
+  try {
+    const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, '');
+    const keyBytes = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
+    key = await crypto.subtle.importKey('pkcs8', keyBytes, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  } catch { throw new FirebaseAuthError('PRIVATE_KEY'); }
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(encoder.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
   const claims = b64url(encoder.encode(JSON.stringify({ iss: account.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })));
   const unsigned = `${header}.${claims}`;
-  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, encoder.encode(unsigned));
+  let signature;
+  try { signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, encoder.encode(unsigned)); }
+  catch { throw new FirebaseAuthError('SIGNATURE'); }
   const form = new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${b64url(new Uint8Array(signature))}` });
-  const res = await fetchTimed('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form.toString() });
+  let res;
+  try { res = await fetchTimed('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form.toString() }); }
+  catch (error) { throw new FirebaseAuthError(error?.name === 'AbortError' || error?.name === 'TimeoutError' ? 'OAUTH_TIMEOUT' : 'OAUTH_NETWORK'); }
   const json = await res.json().catch(() => null);
-  if (!res.ok || typeof json?.access_token !== 'string' || !json.access_token) throw new Error('oauth failed');
+  if (!res.ok) {
+    const codes = { invalid_grant: 'INVALID_GRANT', invalid_client: 'INVALID_CLIENT', invalid_scope: 'INVALID_SCOPE', unauthorized_client: 'UNAUTHORIZED_CLIENT', invalid_request: 'INVALID_REQUEST' };
+    const code = typeof json?.error === 'string' && Object.prototype.hasOwnProperty.call(codes, json.error) ? codes[json.error] : 'OAUTH_REJECTED';
+    throw new FirebaseAuthError(code, res.status);
+  }
+  if (typeof json?.access_token !== 'string' || !json.access_token) throw new FirebaseAuthError('OAUTH_RESPONSE');
   return json.access_token;
 }
 async function sendOne(device, payload, token, withReason = false) {
@@ -111,7 +149,7 @@ export async function handleFirebaseGateway(request, env) {
   const account = serviceAccount(env);
   if (!account) return reply({ ok: false, message: 'Service account Firebase belum dikonfigurasi.' }, 503);
   let token;
-  try { token = await accessToken(account); } catch { return reply({ ok: false, message: 'Autentikasi Firebase gagal.' }, 502); }
+  try { token = await accessToken(account); } catch (error) { return reply(authFailure(error), 502); }
   const results = await Promise.all(payload.devices.map(device => sendOne(device, payload, token)));
   return reply({ ok: true, results });
 }
@@ -159,7 +197,7 @@ export async function handleFirebaseBroadcast(request, env, callPhp) {
   const account = serviceAccount(env);
   if (!account) return out({ ok: false, message: 'Service account Firebase di Worker belum valid.' }, 503);
   let token;
-  try { token = await accessToken(account); } catch { return out({ ok: false, message: 'Autentikasi Firebase gagal. Periksa service account di Worker; Firebase belum menerima broadcast.' }, 502); }
+  try { token = await accessToken(account); } catch (error) { return out(authFailure(error), 502); }
   const results = await Promise.all(devices.map(device => sendOne(device, payload, token, true)));
   const sent = results.filter(r => r.status === 'sent').length;
   const reasons = {};
