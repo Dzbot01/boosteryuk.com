@@ -181,6 +181,10 @@ async function otpApi(action: string, data: Record<string, unknown> = {}, sessio
 export async function otpNotificationStatus(): Promise<boolean> {
   return (await otpApi('status')).enabled === true;
 }
+export async function otpNotificationPermission(): Promise<string> {
+  if (Capacitor.getPlatform() === 'android') return (await PushNotifications.checkPermissions()).receive;
+  return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
+}
 async function otpFcmToken(requestPermission: boolean): Promise<string> {
   if (Capacitor.getPlatform() === 'android') {
     const p = requestPermission ? await PushNotifications.requestPermissions() : await PushNotifications.checkPermissions();

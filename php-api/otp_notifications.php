@@ -50,8 +50,9 @@ if ($action === 'worker_tick' || $action === 'worker_ack') {
         on_out(['ok'=>true]);
     }
     $lock = cp_q($conn, "SELECT GET_LOCK('boosteryuk_otp_notification_tick',0) AS acquired");
-    $got = (int)($lock->get_result()->fetch_assoc()['acquired'] ?? 0); $lock->close();
-    if (!$got) on_out(['ok'=>true,'lease'=>'','devices'=>[]]);
+    $lockRow = $lock->get_result()->fetch_assoc(); $lock->close();
+    if (!isset($lockRow['acquired'])) throw new Exception('Kunci pemeriksaan OTP tidak tersedia.');
+    if ((int)$lockRow['acquired'] !== 1) on_out(['ok'=>true,'lease'=>'','devices'=>[]]);
     try {
         // Tidak memproses timeout/refund: hanya menyelesaikan bila provider benar-benar memberi kode.
         $res = $conn->query("SELECT o.* FROM otp_orders o LEFT JOIN otp_notification_checks c ON c.order_id=o.order_id

@@ -7,11 +7,11 @@ Worker `boosteryuk-com` memanggil `otp_notifications.php` lewat proxy dan pengam
 ## Pemasangan
 
 1. **Sebelum deploy UI/Worker**, unggah ketiga file berikut ke folder `/api` pada hosting PHP, bersama `configdb.php` dan `child_panel_lib.php` yang sudah ada:
-   - `php-api/otp.php` → `/api/otp.php`
-   - `php-api/otp_notification_lib.php` → `/api/otp_notification_lib.php`
-   - `php-api/otp_notifications.php` → `/api/otp_notifications.php`
+   - **Pertama** `php-api/otp_notification_lib.php` → `/api/otp_notification_lib.php`
+   - **Kedua** `php-api/otp.php` → `/api/otp.php`
+   - **Ketiga** `php-api/otp_notifications.php` → `/api/otp_notifications.php`
 
-   Jangan menimpa `configdb.php`, `otp_config.php`, `push_config.php`, kredensial, atau file database. Server memerlukan ekstensi `mysqli`, `mbstring`, `curl`, akses provider OTP keluar, serta izin database `CREATE`, `SELECT`, `INSERT`, `UPDATE`, dan `DELETE`. Tabel `otp_notification_devices`, `otp_notification_events`, `otp_notification_deliveries`, dan `otp_notification_checks` dibuat otomatis. Jika pembuatan tabel gagal, order tetap berusaha diselesaikan tetapi event notifikasi dapat hilang.
+   Urutan ini penting: `otp.php` baru memerlukan file library. Jangan menimpa `configdb.php`, `otp_config.php`, `push_config.php`, kredensial, atau file database. Server memerlukan ekstensi `mysqli`, `mbstring`, `curl`, akses provider OTP keluar, serta izin database `CREATE`, `SELECT`, `INSERT`, `UPDATE`, dan `DELETE`. Tabel `otp_notification_devices`, `otp_notification_events`, `otp_notification_deliveries`, dan `otp_notification_checks` dibuat otomatis. Jika pembuatan tabel gagal, order tetap berusaha diselesaikan tetapi event notifikasi dapat hilang.
 2. Worker menggunakan secret yang **sudah dipakai broadcast**: `PUSH_GATEWAY_KEY` dan `FIREBASE_SERVICE_ACCOUNT_JSON`; PHP menggunakan `PUSH_WORKER_KEY` atau `worker_key` dari `push_config.php` yang sama dengan `PUSH_GATEWAY_KEY`. Lihat `docs/push-notifications.md`. Jangan mengganti secret yang sudah valid dan jangan mengirim kredensial ke chat. Worker dan PHP harus memakai kunci yang sama.
 3. Build dan deploy Worker `boosteryuk-com` dengan `wrangler.jsonc` terbaru; konfirmasi di Cloudflare bahwa Cron Trigger `* * * * *` terpasang pada Worker dan environment yang benar. Build UI Cloudflare setelah merge. Secret Worker tetap dipertahankan. Jika deployment otomatis hanya membangun aset statis dan tidak men-deploy Worker/trigger, deploy Worker secara terpisah.
 4. Untuk child panel yang mem-proxy aset dari hosting PHP, pastikan file `public/firebase-messaging-sw.js` hasil repo tersedia sebagai `/firebase-messaging-sw.js` pada host asal yang diproxy, dan URL `https://<panel>.boosteryuk.com/firebase-messaging-sw.js` merespons JavaScript (bukan HTML challenge atau SPA fallback). Service worker harus berada pada origin child panel dan dilayani lewat HTTPS. Bila hosting child panel memakai origin berbeda, letakkan file ini pada origin tersebut tanpa mengubah konfigurasi tenant yang ada.

@@ -79,12 +79,13 @@ try {
       b.onResolve({filter:/context\/AuthContext$/},()=>({path:'auth',namespace:'mock'}));
       b.onResolve({filter:/context\/SiteSettingsContext$/},()=>({path:'site',namespace:'mock'}));
       b.onResolve({filter:/\.\.\/firebase$/},()=>({path:'firebase',namespace:'mock'}));
-      b.onLoad({filter:/.*/,namespace:'mock'},({path:p})=>({contents:p==='auth'?'export const useAuth=()=>globalThis.__otpAuth;':p==='site'?'export const useSiteSettings=()=>({settings:{logoUrl:"/logo.png"}});':'export const otpNotificationStatus=()=>globalThis.__otpStatus();export const setOtpNotifications=(v)=>globalThis.__otpSet(v);'}));
+      b.onLoad({filter:/.*/,namespace:'mock'},({path:p})=>({contents:p==='auth'?'export const useAuth=()=>globalThis.__otpAuth;':p==='site'?'export const useSiteSettings=()=>({settings:{logoUrl:"/logo.png"}});':'export const otpNotificationStatus=()=>globalThis.__otpStatus();export const otpNotificationPermission=async()=>globalThis.__otpPermission;export const setOtpNotifications=(v)=>globalThis.__otpSet(v);'}));
     }}],
   });
   const file = path.join(dir,'test.cjs'); writeFileSync(file, outputFiles[0].text);
   const {createElement:h, act, createRoot, Card} = require(file);
   globalThis.__otpAuth={user:{id:1,token:'session'}};
+  globalThis.__otpPermission='granted';
   let enabled=false, fail=false;
   globalThis.__otpStatus=async()=>enabled;
   globalThis.__otpSet=async v=>{ if(fail) throw Error('Izin belum diberikan.'); enabled=v; };
@@ -94,6 +95,8 @@ try {
   assert.equal(button().getAttribute('aria-checked'),'false'); assert.equal(button().disabled,false);
   assert.match(document.body.textContent,/Dapatkan Notifikasi saat menerima kode OTP/);
   await act(async()=>button().click()); assert.equal(button().getAttribute('aria-checked'),'true');
+  globalThis.__otpPermission='denied'; await act(async()=>window.dispatchEvent(new window.Event('focus'))); assert.match(document.body.textContent,/Izin notifikasi belum aktif/);
+  globalThis.__otpPermission='granted'; await act(async()=>window.dispatchEvent(new window.Event('focus')));
   fail=true; await act(async()=>button().click()); assert.equal(button().getAttribute('aria-checked'),'true'); assert.match(document.body.textContent,/Izin belum diberikan/);
   fail=false; await act(async()=>button().click()); assert.equal(button().getAttribute('aria-checked'),'false');
   await act(async()=>root.unmount()); root=null;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
-import { otpNotificationStatus, setOtpNotifications } from '../firebase';
+import { otpNotificationPermission, otpNotificationStatus, setOtpNotifications } from '../firebase';
 
 export default function OtpNotificationCard() {
   const { user } = useAuth();
@@ -9,7 +9,16 @@ export default function OtpNotificationCard() {
   const [enabled, setEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [ready, setReady] = useState(false);
+  const [permission, setPermission] = useState('unknown');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    const readPermission = () => { void otpNotificationPermission().then(value => { if (alive) setPermission(value); }).catch(() => undefined); };
+    readPermission();
+    window.addEventListener('focus', readPermission);
+    return () => { alive = false; window.removeEventListener('focus', readPermission); };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -26,7 +35,11 @@ export default function OtpNotificationCard() {
 
   const change = async () => {
     setLoading(true); setError('');
-    try { await setOtpNotifications(!enabled); setEnabled(!enabled); }
+    try {
+      await setOtpNotifications(!enabled);
+      setEnabled(!enabled);
+      setPermission(await otpNotificationPermission().catch(() => 'unknown'));
+    }
     catch (err) { setError(err instanceof Error ? err.message : 'Pengaturan notifikasi gagal disimpan.'); }
     finally { setLoading(false); }
   };
@@ -42,6 +55,7 @@ export default function OtpNotificationCard() {
           <span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${enabled ? 'left-6' : 'left-1'}`} />
         </button>
       </div>
+      {enabled && permission !== 'unknown' && permission !== 'granted' && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">Izin notifikasi belum aktif. Periksa pengaturan browser atau perangkat.</p>}
       {error && <p role="alert" className="mt-2 text-xs text-rose-600 dark:text-rose-300">{error} {!ready && 'Muat ulang halaman untuk mencoba lagi.'}</p>}
     </section>
   );
