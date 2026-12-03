@@ -78,7 +78,20 @@ async function setupNative() {
     await PushNotifications.addListener('registration', ({ value }) => {
       const hadWaiters = nativeWaiters.length > 0;
       nativeWaiters.splice(0).forEach(resolve => resolve(value));
-      if (!hadWaiters && pushEnabled() && localStorage.getItem('token')) void registerToken(value).catch(console.error);
+      if (!hadWaiters && localStorage.getItem('token')) {
+        if (pushEnabled()) void registerToken(value).catch(console.error);
+        // Token Android dapat berganti ketika hanya notifikasi OTP yang aktif.
+        // Aksi refresh server hanya memperbarui pendaftaran yang sudah aktif;
+        // tidak mengaktifkan notifikasi untuk akun/perangkat lain.
+        const session = localStorage.getItem('token');
+        const id = localStorage.getItem(DEVICE);
+        if (session && id && /^[a-f0-9]{64}$/.test(id)) {
+          void enqueue(async () => {
+            if (localStorage.getItem('token') !== session) return;
+            await otpApi('refresh', { fcm_token: value, platform: 'android' }, session);
+          }).catch(() => console.warn('Pembaruan token notifikasi OTP gagal.'));
+        }
+      }
     });
     await PushNotifications.addListener('registrationError', () => nativeWaiters.splice(0).forEach(resolve => resolve('')));
   })();
