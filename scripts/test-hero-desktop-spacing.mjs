@@ -24,7 +24,7 @@ try {
       }
       return url.origin === origin ? route.continue() : route.abort();
     });
-    for (const [width, height] of [[375, 812], [768, 1024], [1023, 900], [1024, 768], [1280, 720], [1440, 900], [1920, 1080]]) {
+    for (const [width, height] of [[375, 812], [768, 1024], [1023, 900], [1024, 768], [1280, 720], [1440, 900], [1920, 720], [1920, 1080]]) {
       await page.setViewportSize({ width, height });
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await page.locator('.home-hero-tagline').waitFor();
@@ -48,9 +48,10 @@ try {
         const current = await measure();
         assert.equal(!!current.banner, bannerVisible);
         assert.equal(current.overflow, false, `tanpa overflow ${width}`);
-        const baseline = await page.addStyleTag({ content: '@media (min-width:1024px){.home-hero-stage{padding-top:0!important}}' });
+        // Bandingkan dengan jarak 32px yang sudah dirilis sebelumnya.
+        const baseline = await page.addStyleTag({ content: '@media (min-width:1024px){.home-hero-stage{padding-top:32px!important}}' });
         const before = await measure();
-        const offset = width >= 1024 ? 32 : 0;
+        const offset = width >= 1024 ? 48 : 0;
         assert(Math.abs(current.title.y - before.title.y - offset) < 1, `pergeseran judul ${width}, banner ${bannerVisible}, login ${loggedIn}`);
         assert.deepEqual(current.header, before.header, 'header tetap pada posisinya');
         assert.deepEqual(current.banner, before.banner, 'banner tetap pada posisinya');
@@ -58,17 +59,17 @@ try {
         assert.equal(current.buttons.length, before.buttons.length);
         current.buttons.forEach((b, i) => { assert(Math.abs(b.y - before.buttons[i].y - offset) < 1); assert.equal(b.w, before.buttons[i].w); assert.equal(b.h, before.buttons[i].h); });
         if (width >= 1024) {
-          assert(current.title.y - current.header.bottom >= 50, `jarak judul dari header ${width}`);
-          if (bannerVisible) assert(current.title.y - current.banner.bottom >= 55, `jarak judul dari banner ${width}`);
+          assert(current.title.y - current.header.bottom >= 98, `jarak judul dari header ${width}`);
+          if (bannerVisible) assert(current.title.y - current.banner.bottom >= 103, `jarak judul dari banner ${width}`);
           assert(Math.abs(current.title.x + current.title.w / 2 - width / 2) < 1, `judul tetap terpusat ${width}`);
-          if (width === 1280 && height === 720) assert(current.buttons.every(b => b.bottom <= height), 'tombol tetap terlihat pada layar 720px');
+          if (height === 720) assert(current.buttons.every(b => b.bottom <= height), 'tombol tetap terlihat pada layar 720px');
         }
         await baseline.evaluate(el => el.remove());
       }
     }
     await context.close();
   }
-  console.log('PASS Chromium: jarak desktop +32px dari header/banner, mobile tetap; uji login, tamu dan layar pendek.');
+  console.log('PASS Chromium: jarak desktop bertambah 48px dari versi sebelumnya, mobile tetap; uji login, tamu dan layar pendek.');
 } finally {
   if (browser) await browser.close();
   if (server) await server.close();
