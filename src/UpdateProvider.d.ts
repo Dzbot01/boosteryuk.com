@@ -9,7 +9,11 @@ export interface AppUpdateState {
   installedVersionName: string;
   installedVersionCode: number;
   checking: boolean;
+  downloading: boolean;
+  progress: number;
+  error: string | null;
   openUpdate: () => Promise<void>;
+  openUpdateInBrowser: () => Promise<void>;
   dismiss: () => void;
   recheck: () => Promise<void>;
 }

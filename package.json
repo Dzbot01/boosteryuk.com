@@ -13,10 +13,12 @@
     "build:seo": "npm run build && npm run prerender"
   },
   "dependencies": {
+    "@capacitor-community/file-opener": "^6.0.1",
     "@capacitor/android": "^6.2.4",
     "@capacitor/app": "^6.0.3",
     "@capacitor/browser": "^6.0.6",
     "@capacitor/core": "^6.2.4",
+    "@capacitor/filesystem": "^6.0.4",
     "@capacitor/push-notifications": "^6.0.5",
     "@lottiefiles/dotlottie-react": "^0.22.3",
     "@react-oauth/google": "^0.13.5",
