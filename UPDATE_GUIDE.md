@@ -23,7 +23,7 @@
 3. Setelah bucket ada, deploy Worker dari branch/main melalui Cloudflare Workers Builds. Bucket harus tersedia sebelum build/deploy karena binding merujuk ke bucket itu. Pastikan Worker tersebut melayani domain `boosteryuk.com` dan dua path `/app/version.json` dan `/app/app-release.apk`; jika route domain berbeda, sesuaikan route di dashboard. Tanpa route yang benar, host lain bisa mengembalikan halaman HTML, bukan file rilis.
 4. Bucket tidak perlu dibuat publik: hanya dua nama objek di atas yang disajikan oleh Worker dengan GET/HEAD. Endpoint tidak menerima unggahan atau menampilkan daftar isi bucket. Belum ada objek berarti 404; binding belum siap berarti 503.
 
-APK berukuran lebih dari batas satu aset statis Cloudflare pada proyek ini, sehingga kedua file rilis disimpan di R2 dan **bukan** dimasukkan ke folder `public/` atau Git. Data rilis harus dipublikasikan secara manual oleh pemilik yang memiliki akses dashboard.
+APK berukuran lebih dari batas satu aset statis Cloudflare pada proyek ini, sehingga kedua file rilis disimpan di R2 dan **bukan** dimasukkan ke folder `public/` atau Git. Setelah setup secret GitHub Actions di bawah, build `main` yang lulus otomatis menerbitkan kedua file tersebut.
 
 ## Nilai yang bisa diganti
 
@@ -32,13 +32,19 @@ APK berukuran lebih dari batas satu aset statis Cloudflare pada proyek ini, sehi
 - `versionCode` dan `versionName` dihasilkan otomatis dari nomor run workflow (`1.0.<run_number>`). Ini terpisah dari angka versi statis yang saat ini ditampilkan pada halaman profil.
 - `minVersionCode: 1` berarti pemasangan lama dengan kode 1 tidak dipaksa. Menaikkan nilainya membuat update wajib untuk versi di bawah nilai tersebut; uji dengan hati-hati.
 
+## Setup publikasi otomatis (sekali)
+
+1. Di Cloudflare, buat API token untuk akun yang memiliki bucket, dengan izin **Account → Workers R2 Storage → Edit**. Batasi ke akun yang benar dan gunakan token khusus untuk proses ini. Wrangler memerlukan token Cloudflare API yang dapat membaca dan menulis objek melalui API manajemen, bukan hanya S3 access key. Token ini dapat mengelola R2 pada akun tersebut; jaga dan rotasi sesuai kebijakan akun.
+2. Di GitHub repository → **Settings → Secrets and variables → Actions → New repository secret**, simpan token sebagai **`CLOUDFLARE_R2_API_TOKEN`** dan ID akun Cloudflare sebagai **`CLOUDFLARE_ACCOUNT_ID`**. Jangan kirim token melalui chat atau commit ke repo. Secret harus tersedia sebelum merge yang memicu build main.
+3. Pastikan bucket sudah memiliki `version.json` yang valid dan identik versinya dengan endpoint publik; jika bucket belum disiapkan, isi pasangan awal secara manual seperti prosedur sebelumnya. Pembacaan yang gagal atau bucket yang tidak sesuai membuat publikasi berhenti, bukan menimpa versi secara membabi buta.
+
 ## Menerbitkan versi baru
 
-1. Setelah perubahan di-merge, buka GitHub Actions → **android-apk**. Jalankan **Run workflow** pada `main`, atau gunakan run `main` yang sudah selesai sukses untuk commit yang ingin dirilis. Jangan publikasikan artifact PR/preview atau run lama.
-2. Unduh artifact **boosteryuk-release** dari run sukses. Di dalamnya ada `app-release.apk` yang sudah ditandatangani dan `version.json` untuk APK yang sama. Workflow memeriksa signer release sama dengan signer debug serta menguji pemasangan di atas APK lama pada emulator Android 14.
-3. Pada dashboard Cloudflare → R2 → bucket `boosteryuk-app-releases`, unggah **`app-release.apk` terlebih dahulu**, lalu `version.json`, pada root bucket; ganti objek yang lama. Jangan unggah metadata sebelum APK agar metadata baru tidak menunjuk ke APK lama. Jangan unggah versi dengan `versionCode` lebih rendah dari yang telah dipublikasikan.
-4. Periksa dari browser bahwa `https://boosteryuk.com/app/version.json` mengembalikan JSON dengan versi yang benar (bukan HTML), dan `https://boosteryuk.com/app/app-release.apk` benar-benar mengunduh APK. Baru kemudian uji pada perangkat fisik.
-5. APK pertama yang memuat fitur ini harus dipasang manual sekali. Sesudahnya aplikasi memeriksa ketika dibuka dan kembali aktif. Unduh APK baru melalui modal, kemudian izinkan pemasangan dari sumber tersebut jika diminta Android dan konfirmasi pemasangan. Aplikasi tidak memasang APK secara diam-diam.
+1. Setelah perubahan yang memicu workflow di-merge ke `main`, GitHub Actions **android-apk** membangun dan menguji APK. Workflow juga dapat dijalankan manual pada `main`. Build branch/PR tidak pernah menerbitkan ke R2.
+2. Setelah job `apk` sukses, job **Publikasikan rilis Android ke R2** mengunduh artifact `boosteryuk-release` dari run yang sama. Job membandingkan metadata bucket dengan endpoint publik, menolak versi lebih lama atau sama, lalu mengunggah `app-release.apk` terlebih dahulu dan `version.json` sesudahnya. Job publikasi diserialkan; jangan lakukan unggahan manual bersamaan.
+3. Periksa kedua job di halaman Actions: build sukses saja belum berarti publikasi berhasil. Jika secret, akses R2, endpoint, atau unggahan bermasalah, job publikasi gagal; selesaikan penyebabnya dan **re-run failed jobs**. Artifact tetap tersedia. Setelah APK terunggah tetapi metadata gagal, metadata lama tetap aktif sementara APK pada URL yang sama sudah baru; jalankan ulang job untuk menyelesaikan pasangan. Karena URL APK tetap sama, dua unggahan tersebut bukan transaksi atomik.
+4. Periksa bahwa `https://boosteryuk.com/app/version.json` mengembalikan versi yang benar dan `https://boosteryuk.com/app/app-release.apk` benar-benar mengunduh APK. Uji banner, unduh dan pemasangan pada perangkat fisik.
+5. APK pertama yang memuat fitur update harus dipasang manual sekali. Sesudahnya aplikasi memeriksa ketika dibuka dan kembali aktif. Unduh APK baru melalui modal, kemudian izinkan pemasangan dari sumber tersebut jika diminta Android dan konfirmasi pemasangan. Aplikasi tidak memasang APK secara diam-diam.
 
 Pemasangan menimpa tanpa uninstall memerlukan **package name dan sertifikat penandatangan yang sama**, serta `versionCode` yang tidak lebih rendah. Workflow memakai keystore dan alias yang sudah ada, tanpa mengubah `applicationId`; bila APK yang sudah terpasang ternyata ditandatangani dengan kunci lain, Android akan menolak pemasangan. Jangan uninstall sebelum mencadangkan data dan memastikan penyebabnya. Jangan pernah membagikan file keystore, password, service account JSON, atau token.
 

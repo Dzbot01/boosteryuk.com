@@ -1,7 +1,7 @@
 # Membangun APK debug shell native Android (Capacitor) untuk Boosteryuk.
 # Sandbox pengembangan tidak punya JDK/Android SDK, jadi kompilasi APK done here
 # dijalankan di runner GitHub Actions yang menyediakan keduanya.
-# Job ini HANYA membangun: tidak menyentuh php-api/, worker/, atau secret apa pun.
+# Build dan uji semua branch; hanya build main yang berhasil dipublikasikan ke R2.
 name: android-apk
 
 on:
@@ -42,7 +42,7 @@ jobs:
 
       # Android 7 dapat memakai WebView Chrome 69; build web produksi tetap memakai target Vite bawaan.
       - name: Pasang dependensi web dan build aset Android
-        run: npm ci && npm run build -- --target chrome69
+        run: npm ci && node scripts/test-app-release-publish.mjs && npm run build -- --target chrome69
 
       - name: Sinkron aset web ke proyek Android
         run: npx cap sync android
@@ -262,3 +262,40 @@ jobs:
           git add apk/boosteryuk-1.0.0-debug.apk
           git commit -m "APK debug Boosteryuk hasil build runner (workflow android-apk)" || echo "tidak ada perubahan APK"
           git push origin HEAD:${{ github.ref_name }}
+
+  publish-release:
+    name: Publikasikan rilis Android ke R2
+    needs: apk
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: boosteryuk-rilis-android-r2
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Periksa konfigurasi publikasi
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_R2_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo '::error::Atur secret CLOUDFLARE_R2_API_TOKEN dan CLOUDFLARE_ACCOUNT_ID di GitHub Actions sebelum publikasi.'
+            exit 1
+          fi
+      - name: Unduh APK dan metadata dari build ini
+        uses: actions/download-artifact@v4
+        with:
+          name: boosteryuk-release
+      - name: Pasang Wrangler
+        run: npm install --global wrangler@4.170.0
+      - name: Publikasikan APK lalu metadata
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_R2_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: node scripts/publish-app-release.mjs
