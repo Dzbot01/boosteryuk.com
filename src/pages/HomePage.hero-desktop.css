@@ -9,6 +9,8 @@
   .home-hero-stage {
     position: relative;
     display: block;
+    /* Beri ruang dari header atau banner tanpa mengubah jarak mobile. */
+    padding-top: 32px;
   }
 
   .home-hero-copy {
