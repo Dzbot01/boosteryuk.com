@@ -3,13 +3,14 @@
 ## File yang dibuat atau diubah
 
 - `src/updateConfig.js`: alamat metadata, penyimpanan dismiss, dan mode uji.
-- `src/UpdateProvider.jsx`, `src/UpdateProvider.d.ts`: context, pemeriksaan versi, lifecycle, dan tipe.
-- `src/components/AppUpdateModal.jsx`, `src/components/AppUpdateModal.d.ts`: modal update.
+- `src/UpdateProvider.jsx`, `src/UpdateProvider.d.ts`: context, pemeriksaan versi, unduhan APK ke cache Android, pembukaan installer, lifecycle, dan tipe.
+- `src/components/AppUpdateModal.jsx`, `src/components/AppUpdateModal.d.ts`: modal update, progres, coba lagi, dan cadangan browser.
 - `src/main.tsx`: memasang provider dan modal sekali pada root.
 - `src/firebase.ts`, `src/components/NotificationSettings.tsx`, `src/pages/ProfilPage.tsx`: pilihan notifikasi aplikasi, prompt profil, dan pendaftaran token.
 - `android/app/build.gradle`: versionCode/versionName dari environment tanpa mengubah package atau konfigurasi signing.
 - `android/app/src/main/java/com/boosteryuk/app/MainActivity.java`: meneruskan `/app/version.json` same-origin ke HTTP native agar tidak jatuh ke aset APK lokal.
-- `package.json`, `package-lock.json`, `android/capacitor.settings.gradle`, `android/app/capacitor.build.gradle`: plugin Capacitor App dan Browser serta hasil `npx cap sync android`.
+- `package.json`, `package-lock.json`, `android/capacitor.settings.gradle`, `android/app/capacitor.build.gradle`: plugin Capacitor App, Browser, Filesystem dan File Opener serta hasil `npx cap sync android`.
+- `android/app/src/main/AndroidManifest.xml`: izin meminta pemasangan APK. File Opener membawa provider terpisah dengan akses baca sementara ke cache; provider bawaan aplikasi tetap dipertahankan.
 - `.github/workflows/android-apk.yml`: build debug dan release, signing release dengan keystore yang sama, metadata dan artifact, verifikasi signer dan uji pemasangan di atas APK lama.
 - `worker/app-api-proxy.js`, `wrangler.jsonc`: pembacaan dua objek rilis dari bucket R2; rute API lain tetap ada.
 - `scripts/test-app-update.mjs`, `scripts/test-native-notification-profile.mjs`, `scripts/test-app-release-worker.mjs`, `scripts/test-worker-preview-config.mjs`: tes fitur baru dan konfigurasi Worker.
@@ -44,9 +45,15 @@ APK berukuran lebih dari batas satu aset statis Cloudflare pada proyek ini, sehi
 2. Setelah job `apk` sukses, job **Publikasikan rilis Android ke R2** mengunduh artifact `boosteryuk-release` dari run yang sama. Job membandingkan metadata bucket dengan endpoint publik, menolak versi lebih lama atau sama, lalu mengunggah `app-release.apk` terlebih dahulu dan `version.json` sesudahnya. Job publikasi diserialkan; jangan lakukan unggahan manual bersamaan.
 3. Periksa kedua job di halaman Actions: build sukses saja belum berarti publikasi berhasil. Jika secret, akses R2, endpoint, atau unggahan bermasalah, job publikasi gagal; selesaikan penyebabnya dan **re-run failed jobs**. Artifact tetap tersedia. Setelah APK terunggah tetapi metadata gagal, metadata lama tetap aktif sementara APK pada URL yang sama sudah baru; jalankan ulang job untuk menyelesaikan pasangan. Karena URL APK tetap sama, dua unggahan tersebut bukan transaksi atomik.
 4. Periksa bahwa `https://boosteryuk.com/app/version.json` mengembalikan versi yang benar dan `https://boosteryuk.com/app/app-release.apk` benar-benar mengunduh APK. Uji banner, unduh dan pemasangan pada perangkat fisik.
-5. APK pertama yang memuat fitur update harus dipasang manual sekali. Sesudahnya aplikasi memeriksa ketika dibuka dan kembali aktif. Unduh APK baru melalui modal, kemudian izinkan pemasangan dari sumber tersebut jika diminta Android dan konfirmasi pemasangan. Aplikasi tidak memasang APK secara diam-diam.
+5. APK lama sebelum perubahan ini masih membuka browser untuk update pertama. Setelah APK yang memuat perubahan ini terpasang, aplikasi mengunduh update berikutnya ke cache dan membuka layar installer Android. Jika Android meminta izin memasang aplikasi dari sumber ini, izinkan untuk Boosteryuk di pengaturan sistem lalu kembali dan coba lagi; konfirmasi pemasangan tetap dilakukan pengguna. Aplikasi tidak memasang APK secara diam-diam. Bila unduhan atau pembukaan installer gagal, gunakan **Coba lagi** atau **Buka di browser**.
 
 Pemasangan menimpa tanpa uninstall memerlukan **package name dan sertifikat penandatangan yang sama**, serta `versionCode` yang tidak lebih rendah. Workflow memakai keystore dan alias yang sudah ada, tanpa mengubah `applicationId`; bila APK yang sudah terpasang ternyata ditandatangani dengan kunci lain, Android akan menolak pemasangan. Jangan uninstall sebelum mencadangkan data dan memastikan penyebabnya. Jangan pernah membagikan file keystore, password, service account JSON, atau token.
+
+## State unduhan update
+
+`useAppUpdate()` menyediakan `downloading` (sedang mengunduh/membuka installer), `progress` (0–100; tetap 0 jika ukuran tidak diketahui sampai selesai), dan `error` (pesan atau `null`). `openUpdate()` memulai unduhan ulang dan membuka installer; `openUpdateInBrowser()` menyediakan cadangan. Tombol modal menampilkan progres, mencoba ulang saat gagal dan menawarkan browser. Unduhan dibatasi ke Android dan URL HTTPS satu origin yang sudah divalidasi; redirect dinonaktifkan. File lama di cache dihapus sebelum unduhan, listener dilepas setelah selesai atau saat provider dilepas.
+
+Pemeriksaan pada perangkat diperlukan: update 1.0.69 terlebih dahulu memakai cara lama, lalu coba update dari versi yang sudah membawa plugin ini. Uji dengan izin sumber tidak dikenal belum diberikan dan sudah diberikan, jaringan terputus, ruang penyimpanan kurang, serta browser cadangan. Periksa pula bahwa installer menampilkan aplikasi yang benar dan pemasangan menimpa tanpa uninstall.
 
 ## Uji tampilan
 

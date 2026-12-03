@@ -1,13 +1,16 @@
-// Contoh di komponen: const { updateAvailable, versionName, openUpdate, dismiss } = useAppUpdate();
-// Jika updateAvailable, tampilkan versi dan panggil openUpdate() atau dismiss().
+// Contoh: const { updateAvailable, downloading, progress, error, openUpdate, openUpdateInBrowser } = useAppUpdate();
+// Panggil openUpdate() untuk mengunduh; jika gagal, coba lagi atau gunakan openUpdateInBrowser().
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { FileOpener } from '@capacitor-community/file-opener';
 import updateConfig from './updateConfig';
 
 const initial = { updateAvailable: false, forced: false, versionName: '', versionCode: 0, notes: '', apkUrl: '', installedVersionName: '', installedVersionCode: 0, checking: false };
-const UpdateContext = createContext({ ...initial, openUpdate: async () => {}, dismiss: () => {}, recheck: async () => {} });
+const UpdateContext = createContext({ ...initial, downloading: false, progress: 0, error: null, openUpdate: async () => {}, openUpdateInBrowser: async () => {}, dismiss: () => {}, recheck: async () => {} });
+const apkFile = { path: 'update.apk', directory: Directory.Cache };
 
 function safeUrl(value) {
   try {
@@ -23,6 +26,9 @@ function dismissed(code) {
 
 export function UpdateProvider({ children }) {
   const [state, setState] = useState(initial);
+  const [transfer, setTransfer] = useState({ downloading: false, progress: 0, error: null });
+  const transferInFlight = useRef(false);
+  const transferListener = useRef(null);
   const mounted = useRef(false);
   const sequence = useRef(0);
   const stateRef = useRef(state);
@@ -59,13 +65,59 @@ export function UpdateProvider({ children }) {
 
   const dismiss = useCallback(() => {
     const current = stateRef.current;
-    if (current.forced || !current.updateAvailable) return;
+    if (current.forced || !current.updateAvailable || transferInFlight.current) return;
     try { localStorage.setItem(updateConfig.DISMISS_KEY, String(current.versionCode)); } catch { /* penyimpanan tidak tersedia */ }
     setState(previous => ({ ...previous, updateAvailable: false }));
   }, []);
 
+  const openUpdateInBrowser = useCallback(async () => {
+    try {
+      const url = safeUrl(stateRef.current.apkUrl);
+      if (!url || !Capacitor.isNativePlatform()) throw new Error('URL tidak tersedia');
+      await Browser.open({ url });
+    } catch {
+      if (mounted.current) setTransfer(previous => ({ ...previous, error: 'Browser tidak dapat dibuka. Silakan coba lagi.' }));
+    }
+  }, []);
+
   const openUpdate = useCallback(async () => {
-    try { const url = safeUrl(stateRef.current.apkUrl); if (url && Capacitor.isNativePlatform()) await Browser.open({ url }); } catch { /* diam saat browser tidak tersedia */ }
+    if (transferInFlight.current) return;
+    transferInFlight.current = true;
+    if (mounted.current) setTransfer({ downloading: true, progress: 0, error: null });
+    let listener;
+    try {
+      const url = safeUrl(stateRef.current.apkUrl);
+      if (!url || Capacitor.getPlatform() !== 'android') throw new Error('Unduhan Android tidak tersedia');
+      try {
+        await Filesystem.deleteFile(apkFile);
+      } catch (error) {
+        // Filesystem Android 6 memakai pesan ini untuk file yang belum ada.
+        if (error?.message !== 'File does not exist') throw error;
+      }
+      listener = await Filesystem.addListener('progress', event => {
+        if (!mounted.current || event.url !== url || !Number.isFinite(event.bytes) || !Number.isFinite(event.contentLength) || event.contentLength <= 0) return;
+        const progress = Math.max(0, Math.min(100, Math.floor(event.bytes / event.contentLength * 100)));
+        setTransfer(previous => ({ ...previous, progress }));
+      });
+      transferListener.current = listener;
+      if (!mounted.current) return;
+      await Filesystem.downloadFile({ ...apkFile, url, progress: true, disableRedirects: true });
+      if (!mounted.current) return;
+      const { uri } = await Filesystem.getUri(apkFile);
+      if (!uri) throw new Error('File tidak tersedia');
+      if (!mounted.current) return;
+      if (mounted.current) setTransfer(previous => ({ ...previous, progress: 100 }));
+      await FileOpener.open({ filePath: uri, contentType: 'application/vnd.android.package-archive' });
+    } catch {
+      if (mounted.current) setTransfer(previous => ({ ...previous, error: 'Update belum dapat diunduh atau dibuka. Coba lagi atau buka di browser.' }));
+    } finally {
+      if (listener && transferListener.current === listener) {
+        transferListener.current = null;
+        try { await listener.remove(); } catch { /* listener tidak boleh menghalangi percobaan ulang */ }
+      }
+      transferInFlight.current = false;
+      if (mounted.current) setTransfer(previous => ({ ...previous, downloading: false }));
+    }
   }, []);
 
   useEffect(() => {
@@ -84,11 +136,14 @@ export function UpdateProvider({ children }) {
       disposed = true;
       mounted.current = false;
       sequence.current++;
+      const activeTransferListener = transferListener.current;
+      transferListener.current = null;
+      try { if (activeTransferListener) void activeTransferListener.remove().catch(() => {}); } catch { /* abaikan */ }
       try { if (listener) void listener.remove().catch(() => {}); } catch { /* abaikan */ }
     };
   }, [recheck]);
 
-  return <UpdateContext.Provider value={{ ...state, openUpdate, dismiss, recheck }}>{children}</UpdateContext.Provider>;
+  return <UpdateContext.Provider value={{ ...state, ...transfer, openUpdate, openUpdateInBrowser, dismiss, recheck }}>{children}</UpdateContext.Provider>;
 }
 
 export function useAppUpdate() { return useContext(UpdateContext); }

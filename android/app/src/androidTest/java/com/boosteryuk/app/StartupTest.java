@@ -7,7 +7,14 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import android.net.Uri;
+import android.content.pm.PackageManager;
+import android.content.pm.ProviderInfo;
 import android.os.SystemClock;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.Arrays;
 import android.webkit.WebView;
 import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
@@ -32,6 +39,36 @@ public class StartupTest {
         assertNull(MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/push.php?asset=hero")));
         assertNull(MainActivity.publicAssetProxy(Uri.parse("https://example.com/api/site_settings.php?asset=hero")));
         assertNull(MainActivity.publicAssetProxy(Uri.parse("http://boosteryuk.com/api/site_settings.php?asset=hero")));
+    }
+
+    @Test
+    public void fileUpdateCacheDapatDibacaInstaller() throws Exception {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                assertNotNull("Plugin Filesystem harus terdaftar", activity.getBridge().getPlugin("Filesystem"));
+                assertNotNull("Plugin FileOpener harus terdaftar", activity.getBridge().getPlugin("FileOpener"));
+                String authority = activity.getPackageName() + ".file.opener.provider";
+                PackageManager pm = activity.getPackageManager();
+                ProviderInfo provider = pm.resolveContentProvider(authority, PackageManager.GET_META_DATA);
+                assertNotNull("Provider plugin harus ada di manifest hasil merge", provider);
+                assertFalse("Provider tidak boleh diekspor", provider.exported);
+                assertTrue("Provider harus mengizinkan pemberian URI", provider.grantUriPermissions);
+                try {
+                    String[] permissions = pm.getPackageInfo(activity.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
+                    assertTrue("Izin instalasi APK harus tercantum", Arrays.asList(permissions).contains("android.permission.REQUEST_INSTALL_PACKAGES"));
+                    File file = new File(activity.getCacheDir(), "uji-provider-update.apk");
+                    try (FileOutputStream output = new FileOutputStream(file)) { output.write(42); }
+                    try {
+                        Uri uri = FileProvider.getUriForFile(activity, authority, file);
+                        assertEquals("content", uri.getScheme());
+                        try (InputStream input = activity.getContentResolver().openInputStream(uri)) {
+                            assertNotNull("File cache dapat dibaca melalui provider", input);
+                            assertEquals(42, input.read());
+                        }
+                    } finally { file.delete(); }
+                } catch (Exception error) { throw new AssertionError("Pemeriksaan provider update gagal", error); }
+            });
+        }
     }
 
     @Test
