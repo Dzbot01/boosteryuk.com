@@ -1,7 +1,25 @@
 <?php
 /** Log diagnostik katalog: angka/label tetap saja, tanpa respons mentah atau kredensial. */
+/** Simpan indikator tetap, bukan header, ray ID, cookie, URL, atau respons mentah. */
+function v1_debug_header(&$diag, $header) {
+    $pos = strpos($header, ':');
+    if ($pos === false) return;
+    $name = strtolower(trim(substr($header, 0, $pos)));
+    $value = strtolower(trim(substr($header, $pos + 1)));
+    if ($name === 'server' && $value === 'cloudflare') $diag['server_cloudflare'] = 'ya';
+    if ($name === 'cf-ray' && $value !== '') $diag['cf_ray'] = 'ada';
+    if ($name === 'cf-mitigated' && $value === 'challenge') $diag['cf_mitigated'] = 'challenge';
+    if ($name === 'content-type') {
+        $type = trim(explode(';', $value, 2)[0]);
+        $diag['content_type'] = $type === 'text/html' ? 'html' : ($type === 'application/json' ? 'json' : 'lain');
+    }
+}
 function v1_debug_response(&$diag, $raw) {
     if ($raw === false) { $diag['json'] = 'tidak_ada'; return; }
+    // Hanya tanda tetap; jangan simpan potongan halaman yang bisa berisi data rahasia.
+    $sample = substr((string)$raw, 0, 262144);
+    if (preg_match('/^\s*<(?:!doctype\s+html|html)(?:\s|>)/i', $sample)) $diag['body_format'] = 'html';
+    if (stripos($sample, '__cf_chl_') !== false || stripos($sample, 'challenges.cloudflare.com') !== false) $diag['cf_challenge_body'] = 'ada';
     $decoded = json_decode((string)$raw, true);
     if (json_last_error() !== JSON_ERROR_NONE) { $diag['json'] = 'tidak_valid'; return; }
     if (!is_array($decoded)) { $diag['json'] = 'bukan_objek'; return; }
@@ -53,6 +71,8 @@ function v1_debug_write($diag) {
         'json' => ['tidak_ada','tidak_valid','bukan_objek','valid'], 'response' => ['true','false','lain_atau_tidak_ada'],
         'penolakan' => ['ip','autentikasi','batas','lain_atau_tidak_diketahui'], 'data' => ['bukan_array','list','objek'],
         'katalog' => ['bukan_list'], 'diagnostik' => ['gagal'],
+        'server_cloudflare' => ['ya'], 'cf_ray' => ['ada'], 'cf_mitigated' => ['challenge'],
+        'content_type' => ['html','json','lain'], 'body_format' => ['html'], 'cf_challenge_body' => ['ada'],
     ];
     $numbers = ['http','curl_errno','total','baris_objek','ada_category_name','ada_category','kategori_tepat',
         'kategori_legends','kategori_mirip','tipe_default','tipe_lain_atau_kosong','gagal_id_nama','gagal_angka','gagal_batas','diterima'];
