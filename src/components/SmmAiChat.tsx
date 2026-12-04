@@ -6,7 +6,7 @@ type Props = { services: ServiceItem[]; loading: boolean; plusActive?: boolean; 
 type ChatEntry = { role: 'user' | 'assistant'; content: string };
 const categoryKey = (v: string) => v.trim().toLowerCase().replace(/\s+/g, ' ');
 // Samarkan nama penyedia pada teks asisten dan error; data percakapan tetap utuh.
-const displayAssistantText = (v: string) => v.replace(/OPENROUTER_API_KEY/gi, 'kunci API penyedia AI').replace(/openrouter(?:\.ai)?/gi, 'penyedia AI');
+const displayAssistantText = (v: string) => v.replace(/OPENROUTER_API_KEY/gi, 'kunci API AI').replace(/openrouter(?:\.ai)?/gi, 'layanan AI');
 const strip = (v: string) => v.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 const selectClass = 'w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-[12px] text-slate-800 focus:outline-cyan-600 dark:border-slate-600 dark:bg-slate-800 dark:text-white';
 const buttonClass = 'rounded-lg bg-cyan-600 px-3 py-2 text-xs font-bold text-white hover:bg-cyan-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 disabled:opacity-50';
@@ -77,14 +77,14 @@ export default function SmmAiChat({ services, loading, plusActive, server, open,
       const fallbackMessage = data.length && !items
         ? `AI sedang bermasalah. Aku menemukan ${data.length} layanan terkait di server ini. Pilih kategori dan layanan di formulir, atau coba lagi nanti.`
         : 'AI sedang bermasalah. Kamu tetap bisa memilih kategori dan layanan di formulir, lalu coba lagi nanti.';
-      const detail = error instanceof Error ? error.message : 'Terjadi kesalahan yang tidak diketahui.';
+      const detail = (error instanceof Error ? error.message : 'Terjadi kesalahan yang tidak diketahui.').replace(/\bprovider\b/gi, 'layanan AI');
       setEntries((v) => [...v.slice(0, -1), { role: 'assistant', content: `${fallbackMessage}\n\nDetail: ${detail}` }]);
     } finally { if (abortRef.current === controller) { abortRef.current = null; setBusy(false); } }
   };
   return <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-700">
     <>
       <div className="flex items-center justify-between gap-2"><p className="text-[13px] font-bold text-slate-800 dark:text-slate-100">Kamu lagi cari layanan apa?</p><button type="button" onClick={onClose} className="text-xs text-slate-500 underline">Tutup</button></div>
-      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Percakapan dan data layanan dikirim ke penyedia AI pihak ketiga. Jangan bagikan kata sandi atau data rahasia. Perbandingan memakai server yang dipilih di bawah.</p>
+      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Percakapan dan data layanan dikirim melalui server Boosteryuk. Jangan bagikan kata sandi atau data rahasia. Perbandingan memakai server yang dipilih di bawah.</p>
       <div ref={logRef} className="mt-3 max-h-72 space-y-2 overflow-y-auto" aria-live="polite" aria-label="Percakapan AI">
         {entries.map((m, i) => <div key={i} className={`whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-[13px] leading-relaxed ${m.role === 'user' ? 'ml-6 bg-cyan-50 text-slate-800 dark:bg-cyan-950 dark:text-slate-100' : 'mr-6 bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'}`}>{m.role === 'assistant' ? displayAssistantText(m.content || 'Sedang menjawab…') : m.content}</div>)}
       </div>
