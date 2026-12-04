@@ -18,13 +18,20 @@ try {
   globalThis.fetch = async (url, init) => { upstream = { url, init, body: JSON.parse(init.body) }; return new Response('data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } }); };
   let res = await handleSmmAi(request(valid), env);
   assert.equal(res.status, 200); assert.equal(await res.text(), 'data: [DONE]\n\n');
-  assert.equal(upstream.url, 'https://openrouter.ai/api/v1/chat/completions'); assert.equal(upstream.body.model, 'baidu/ernie-5.5-flash-preview:free'); assert.equal(upstream.body.stream, true); assert.equal(upstream.body.reasoning.enabled, true); assert.equal(upstream.init.headers.Authorization, 'Bearer test-secret-not-real'); assert.match(upstream.body.messages[0].content, /bahasa Indonesia/); assert.equal(res.headers.get('access-control-allow-origin'), origin);
+  assert.equal(upstream.url, 'https://openrouter.ai/api/v1/chat/completions'); assert.equal(upstream.body.model, 'baidu/ernie-5.5-flash-preview:free'); assert.equal(upstream.body.stream, true); assert.equal(upstream.body.reasoning.enabled, true); assert.equal(upstream.body.max_tokens, 16384, 'ruang cukup untuk reasoning dan jawaban'); assert.equal(upstream.init.headers.Authorization, 'Bearer test-secret-not-real'); assert.match(upstream.body.messages[0].content, /bahasa Indonesia/); assert.equal(res.headers.get('access-control-allow-origin'), origin);
   assert.equal((await handleSmmAi(request(valid, { Origin: 'https://evil.example' }), env)).status, 403);
   res = await handleSmmAi(request(valid), {}); assert.equal(res.status, 503); assert.match((await res.json()).message, /OPENROUTER_API_KEY/);
   res = await handleSmmAi(request(valid), { OPENROUTER_API_KEY: env.OPENROUTER_API_KEY }); assert.equal(res.status, 503); assert.match((await res.json()).message, /SMM_AI_RATE_LIMIT/);
   assert.equal((await handleSmmAi(request(valid), { ...env, SMM_AI_RATE_LIMIT: { limit: async () => ({ success: false }) } })).status, 429);
   assert.equal((await handleSmmAi(request({ ...valid, messages: [{ role: 'system', content: 'x' }] }), env)).status, 400);
   assert.equal((await handleSmmAi(request({ ...valid, catalog: 'x'.repeat(19000) }), env)).status, 400);
+  const reasoning = [{ type: 'reasoning.text', text: 'r'.repeat(18000) }];
+  const multi = { ...valid, messages: [{ role: 'user', content: 'Awal' }, { role: 'assistant', content: 'Balasan', reasoning_details: reasoning }, { role: 'user', content: 'Lanjutkan' }] };
+  assert.equal((await handleSmmAi(request(multi), env)).status, 200); assert.deepEqual(upstream.body.messages[3].reasoning_details, reasoning);
+  multi.messages[1].reasoning_details = [{ type: 'reasoning.text', text: '漢'.repeat(42000) }];
+  assert.equal((await handleSmmAi(request(multi), env)).status, 400, 'batas reasoning tetap ditegakkan');
+  globalThis.fetch = async () => new Response(new ReadableStream({ start(c) { const data = new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { reasoning_details: [{ type: 'reasoning.text', text: 'r'.repeat(80000) }] } }] })}\n\n`); for (let i = 0; i < data.length; i += 4096) c.enqueue(data.slice(i, i + 4096)); c.close(); } }), { headers: { 'content-type': 'text/event-stream' } });
+  res = await handleSmmAi(request(valid), env); assert.match(await res.text(), /reasoning.text/, 'SSE terfragmentasi lebih dari 64 KiB tetap diteruskan');
   globalThis.fetch = async () => new Response('data: {\"error\":{\"message\":\"Rate limit exceeded: test-secret-not-real\",\"code\":429}}\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
   res = await handleSmmAi(request(valid), env); const streamedError = await res.text(); assert.match(streamedError, /Rate limit exceeded/); assert.match(streamedError, /429/); assert.doesNotMatch(streamedError, /test-secret-not-real/);
   globalThis.fetch = async () => Response.json({ error: { message: 'Insufficient credits; key test-secret-not-real; Bearer abcdef; token=abcdef; https://x.test/?key=hidden', code: 402 } }, { status: 402 });
@@ -65,15 +72,32 @@ try {
   assert.deepEqual(calls[1].messages[1].reasoning_details, [{ type: 'reasoning.text', index: 0, text: 'pikir lagi', signature: 'abc' }]);
   assert.match(calls[1].catalog, /Pilihan 1:/); assert.match(calls[1].catalog, /Pilihan 2:/);
   await act(async () => button('Pesan').click()); assert.equal(selected.id, '2');
-  globalThis.fetch = async () => Response.json({ message: 'Rate limit exceeded', source: 'OpenRouter', upstream_status: 429 }, { status: 502 });
+  // Perbandingan terpotong tetap terlihat, namun tidak menghasilkan tombol Pesan.
+  globalThis.fetch = async () => new Response(fragmented(sse([{ choices: [{ delta: { content: 'Analisis belum selesai.\nPILIHAN:2' }, finish_reason: 'length' }] }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } });
+  await act(async () => { button('Bandingkan').click(); await new Promise(setImmediate); });
+  assert.match(document.body.textContent, /Analisis belum selesai/); assert.match(document.body.textContent, /Jawaban terpotong/); assert.equal(button('Pesan'), undefined, 'hasil terpotong tidak boleh dipesan');
+  let afterPartial; globalThis.fetch = async (_url, init) => { afterPartial = JSON.parse(init.body); return Response.json({ message: 'Rate limit exceeded', source: 'OpenRouter', upstream_status: 429 }, { status: 502 }); };
   await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, 'TikTok'); input.dispatchEvent(new window.Event('input', { bubbles: true })); });
   await act(async () => { button('Kirim').click(); await new Promise(setImmediate); });
+  assert.ok(afterPartial.messages.every((m) => !m.content.includes('Analisis belum selesai')), 'jawaban parsial tidak menjadi riwayat');
   assert.match(document.body.textContent, /AI sedang bermasalah/); assert.match(document.body.textContent, /OpenRouter \(HTTP 429\): Rate limit exceeded/); assert.deepEqual(chatState, { open: true, fallback: true });
   assert.equal(button('Pesan'), undefined, 'rekomendasi lama tidak ditampilkan setelah kegagalan');
   globalThis.fetch = async () => new Response(fragmented(sse([{ error: { message: 'Provider overloaded', code: 503 } }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } });
   await assert.rejects(streamSmmAi([{ role: 'user', content: 'tes' }], 'katalog', () => {}, new AbortController().signal), /OpenRouter \(kode 503\): Provider overloaded/);
   globalThis.fetch = async () => new Response(fragmented(sse([{ choices: [{ delta: {}, finish_reason: 'length' }] }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } });
   await assert.rejects(streamSmmAi([{ role: 'user', content: 'tes' }], 'katalog', () => {}, new AbortController().signal), /batas token/);
+  // Reasoning yang melebihi batas lama 12 KB tetap disimpan utuh untuk putaran berikutnya.
+  const largeThinking = 'p'.repeat(80000);
+  globalThis.fetch = async () => new Response(fragmented(sse([{ choices: [{ delta: { reasoning_details: [{ type: 'reasoning.text', index: 0, text: largeThinking }] } }] }, { choices: [{ delta: { content: 'Jawaban lengkap' }, finish_reason: 'stop' }] }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } });
+  const longAnswer = await streamSmmAi([{ role: 'user', content: 'tes' }], 'katalog', () => {}, new AbortController().signal);
+  assert.equal(longAnswer.content, 'Jawaban lengkap'); assert.equal(longAnswer.reasoning_details[0].text, largeThinking);
+  // Metadata yang terlalu besar tidak boleh menggagalkan jawaban atau dikirim terpotong.
+  const hugeFrames = [0, 1, 2].map(() => ({ choices: [{ delta: { reasoning_details: [{ type: 'reasoning.text', index: 0, text: 'r'.repeat(50000) }] } }] })).concat([{ choices: [{ delta: { content: 'Tetap tampil' }, finish_reason: 'stop' }] }, '[DONE]']);
+  globalThis.fetch = async () => new Response(fragmented(sse(hugeFrames)), { headers: { 'content-type': 'text/event-stream' } });
+  const hugeAnswer = await streamSmmAi([{ role: 'user', content: 'tes' }], 'katalog', () => {}, new AbortController().signal);
+  assert.equal(hugeAnswer.content, 'Tetap tampil'); assert.equal(hugeAnswer.reasoning_details, undefined);
+  globalThis.fetch = async () => new Response(fragmented(sse([{ choices: [{ delta: { content: 'Jawaban sebagian' }, finish_reason: 'length' }] }, { choices: [{ delta: {}, finish_reason: 'stop' }] }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } });
+  const partial = await streamSmmAi([{ role: 'user', content: 'tes' }], 'katalog', () => {}, new AbortController().signal); assert.equal(partial.content, 'Jawaban sebagian'); assert.equal(partial.incomplete, true);
   globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
   await assert.rejects(streamSmmAi([{ role: 'user', content: 'tes' }], 'katalog', () => {}, new AbortController().signal), /CORS/);
   globalThis.fetch = async () => new Response(fragmented('data: {"choices":[{"delta":{"content":"terputus"}}]}\n\n'), { headers: { 'content-type': 'text/event-stream' } });

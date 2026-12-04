@@ -46,7 +46,7 @@ export default function SmmAiChat({ services, loading, plusActive, server, onSel
     const recent: AiMessage[] = [];
     for (let i = history.length - 2; i >= 0 && recent.length < 18; i -= 2) {
       const pair = history.slice(i, i + 2);
-      if (JSON.stringify([...pair, ...recent]).length > 26000) break;
+      if (new TextEncoder().encode(JSON.stringify([...pair, ...recent])).length > 200 * 1024) break;
       recent.unshift(...pair);
     }
     const next: AiMessage[] = [...recent, { role: 'user', content: question.trim().slice(0, 2000) }];
@@ -60,12 +60,13 @@ export default function SmmAiChat({ services, loading, plusActive, server, onSel
         setEntries((v) => [...v.slice(0, -1), { role: 'assistant', content: text.replace(/\s*PILIHAN\s*:\s*[12]?\s*$/i, '') }]);
       }, controller.signal);
       if (controller.signal.aborted) return;
-      const match = items && /(?:^|\n)\s*PILIHAN\s*:\s*([12])\s*$/i.exec(answer.content);
+      const match = items && !answer.incomplete && /(?:^|\n)\s*PILIHAN\s*:\s*([12])\s*$/i.exec(answer.content);
       const clean = answer.content.replace(/\s*PILIHAN\s*:\s*[12]\s*$/i, '').trim();
-      setEntries((v) => [...v.slice(0, -1), { role: 'assistant', content: clean || 'Belum ada penjelasan yang tersedia.' }]);
-      setHistory([...next, answer].slice(-20));
+      setEntries((v) => [...v.slice(0, -1), { role: 'assistant', content: `${clean || 'Belum ada penjelasan yang tersedia.'}${answer.incomplete ? '\n\nJawaban terpotong karena batas panjang atau token. Coba lagi untuk mendapatkan hasil lengkap.' : ''}` }]);
+      // Jawaban yang terpotong tidak dipakai sebagai konteks atau pilihan pemesanan.
+      if (!answer.incomplete) setHistory([...next, answer].slice(-20));
       if (items && match) setRecommendation(items[Number(match[1]) - 1]);
-      else if (items) setEntries((v) => [...v, { role: 'assistant', content: 'Aku belum bisa memastikan pilihan. Coba bandingkan lagi, ya.' }]);
+      else if (items && !answer.incomplete) setEntries((v) => [...v, { role: 'assistant', content: 'Aku belum bisa memastikan pilihan. Coba bandingkan lagi, ya.' }]);
     } catch (error) {
       if (controller.signal.aborted) return;
       // Pesan pendamping lama tetap berjalan; chat memberi bantuan sederhana tanpa mengarang analisis.
