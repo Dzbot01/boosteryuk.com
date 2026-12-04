@@ -53,3 +53,6 @@ php-api/push_config.php
 
 # Kredensial V1Pedia disimpan hanya di hosting
 php-api/v1pedia_config.php
+
+# Log diagnostik V1Pedia (dibuat di hosting)
+php-api/v1pedia_catalogue_debug.php
