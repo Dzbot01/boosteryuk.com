@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import { spawnSync } from 'node:child_process';
+const require = createRequire(import.meta.url);
+const parser = new (require('php-parser'))({ parser: { php7: true } });
+for (const f of ['v1pedia_lib.php','v1pedia_services.php','v1pedia_status.php','v1pedia_refill.php','v1pedia_config.example.php','order.php','order_price.php','order_status_lib.php']) parser.parseCode(fs.readFileSync(`php-api/${f}`,'utf8'),f);
+const php = process.env.PHP_TEST_BIN || 'php';
+const result = spawnSync(php, ['scripts/test-v1pedia.php'], { encoding: 'utf8' });
+if (result.error?.code === 'ENOENT') console.log('SKIP runtime PHP: PHP_TEST_BIN tidak tersedia.');
+else { assert.equal(result.status, 0, result.stdout + result.stderr); console.log(result.stdout.trim()); }
+const lib=fs.readFileSync('php-api/v1pedia_lib.php','utf8'), order=fs.readFileSync('php-api/order.php','utf8'), price=fs.readFileSync('php-api/order_price.php','utf8'), refill=fs.readFileSync('php-api/v1pedia_refill.php','utf8');
+assert.match(lib,/https:\/\/v1pedia\.com\/api\//); assert.match(lib,/CURLOPT_SSL_VERIFYPEER => true/); assert.match(lib,/CURLOPT_FOLLOWLOCATION => false/); assert.match(lib,/http_build_query\(\$post\)/);
+assert.match(order, /\['service' => \(int\)substr\(\$service, 3\), 'target' => \$link, 'quantity' => \$quantity\]/);
+assert.ok(order.indexOf('bk_order_price(') < order.indexOf('UPDATE users SET balance = balance -')); assert.match(price,/v1_validate_service\(\$serviceId, \$qty\)/); assert.match(order,/\$isV1 \|\| \$server === 2/); assert.match(order,/V1-PENDING-/);
+assert.match(order,/information_schema\.TABLES/); assert.match(order,/\$conn->begin_transaction\(\)/); assert.match(order,/\$conn->rollback\(\)/);
+assert.ok(order.indexOf('INSERT INTO riwayat_pesanan') < order.indexOf("v1_call('order'"), 'reservasi riwayat sebelum pengiriman');
+assert.ok(order.indexOf('$conn->commit()') < order.indexOf("v1_call('order'"), 'debit dan pending di-commit sebelum kirim');
+const v1branch=order.slice(order.indexOf('if ($isV1) {\n    require_once'),order.indexOf('} elseif ($server === 2)',order.indexOf('if ($isV1) {\n    require_once')));
+assert.doesNotMatch(v1branch,/balance\s*\+/, 'hasil ambigu tidak refund otomatis');
+assert.match(order,/if \(!\$isV1\) \{\ntry \{ riwayat_ensure_columns/, 'riwayat V1 tidak dicatat dua kali');
+const admin=fs.readFileSync('php-api/admin_data.php','utf8'); assert.match(admin,/V1-PENDING-/); assert.match(admin,/UPDATE riwayat_pesanan SET order_id/);
+
+assert.match(refill,/INSERT IGNORE INTO v1pedia_refill_requests/); assert.match(refill,/SELECT user_id FROM riwayat_pesanan WHERE order_id = \?/); assert.match(refill,/strtolower\(\(string\)\$role\) !== 'admin'/); assert.match(refill,/v1_call\('refill', \['id'=>\(int\)\$m\[1\]\]\)/); assert.match(refill,/v1_call\('status_refill', \['id'=>\(int\)\$row\['refill_id'\]\]\)/);
+assert.match(fs.readFileSync('.gitignore','utf8'),/php-api\/v1pedia_config\.php/);
+const requests=[];
+const mockFetch=async (url,opts) => {
+  const endpoint=String(url); const body=JSON.parse(opts.body); requests.push({endpoint,body});
+  if (endpoint.endsWith('v1pedia_services.php')) return Response.json({ok:true,services:[{id:17,name:'Squad',category:'Mobile Legend Squad Verifed',type:'Default',rate:50000,min:100,max:1000}]});
+  if (endpoint.endsWith('medanpedia_services.php')) return Response.json({ok:true,services:[]});
+  if (endpoint.endsWith('/services.php')) return Response.json([{id:17,name:'Old',category:'Instagram',type:'Default',rate:1000}]);
+  if (endpoint.endsWith('v1pedia_status.php')) return Response.json({status:true,orders:{[body.id]:{order_status:'processing',start_count:10,remains:20}}});
+  if (endpoint.endsWith('/status.php')) return Response.json({status:true,orders:{[body.id]:{order_status:'completed'}}});
+  if (endpoint.endsWith('v1pedia_refill.php')) return Response.json(body.action==='refill' ? {status:true,refill:54321} : {status:true,refill_id:54321,refill_status:'Pending'});
+  if (endpoint.endsWith('order.php')) return Response.json({ok:true,orderId:'V1-12345'});
+  throw Error('unexpected endpoint '+endpoint);
+};
+const {outputFiles}=await build({stdin:{contents:"export {fetchServices} from './src/services/servicesApi';export {checkOrderStatus} from './src/services/orderApi';export {requestRefill,checkRefillStatus} from './src/services/refillApi';export {placeOrder} from './src/services/checkoutApi';",resolveDir:process.cwd()},bundle:true,write:false,format:'cjs',platform:'node',define:{'import.meta.env.VITE_API_URL':'undefined'},plugins:[{name:'tenant',setup(b){b.onResolve({filter:/lib\/tenant$/},()=>({path:'tenant',namespace:'mock'}));b.onLoad({filter:/.*/,namespace:'mock'},()=>({contents:'export const markupFactor=()=>1;'}));}}]});
+const mod={exports:{}}; const localStorage={getItem:()=> 'uji-token',setItem:()=>{}}; const context={module:mod,exports:mod.exports,fetch:mockFetch,localStorage,window:{location:{hostname:'boosteryuk.com'},dispatchEvent:()=>{}},performance,Date,console,Event};vm.runInNewContext(outputFiles[0].text,context);
+const api=mod.exports; const catalog=await api.fetchServices(); assert.equal(catalog.ok,true); assert.equal(catalog.services[0].id,'17'); const item=catalog.services.find(x=>x.id==='V1:17'); assert.equal(item.source,1); assert.equal(item.rate,50000);
+await api.placeOrder({server:item.source,serviceId:item.id,serviceName:item.name,quantity:100,price:5443,link:'target'}); assert.equal(requests.at(-1).body.service,'V1:17');
+const status=await api.checkOrderStatus('V1-12345,123,V1-12346'); assert.equal(status.orders.length,3); assert.equal(requests.filter(x=>x.endpoint.endsWith('v1pedia_status.php')).length,2);
+const r=await api.requestRefill('V1-12345'); assert.equal(r.refillId,'54321'); const rs=await api.checkRefillStatus('V1-12345'); assert.equal(rs.status,'Pending'); assert.equal(requests.at(-1).body.token,'uji-token');
+console.log('PASS routing katalog, harga, order, status campuran, refill dan isolasi provider (mock).');

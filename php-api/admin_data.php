@@ -145,13 +145,16 @@ if ($action === 'provider_health') {
 
 if ($action === 'order_id') {
     $id = (int)($in['id'] ?? 0); $new = trim((string)($in['order_id'] ?? ''));
-    if (!preg_match('/^[0-9]{1,64}$/',$new)) ad_out(['ok'=>false,'message'=>'ID provider SMM harus angka (maksimal 64 digit).'],400);
+    if (!preg_match('/^(?:[0-9]{1,64}|V1-[1-9][0-9]{0,17})$/',$new)) ad_out(['ok'=>false,'message'=>'ID provider SMM tidak valid.'],400);
     $conn->query("CREATE TABLE IF NOT EXISTS admin_order_id_log (id INT AUTO_INCREMENT PRIMARY KEY, history_id INT NOT NULL, admin_id INT NOT NULL, old_id VARCHAR(64) NOT NULL, new_id VARCHAR(64) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $conn->begin_transaction();
     try {
         $st=cp_q($conn,'SELECT r.*, ('.AD_TYPE_SQL.') kind FROM riwayat_pesanan r WHERE r.id=? FOR UPDATE','i',$id);
         $o=$st->get_result()->fetch_assoc(); $st->close();
         if (!$o || $o['kind'] !== 'smm') { $conn->rollback(); ad_out(['ok'=>false,'message'=>'Penggantian ID provider hanya untuk pesanan SMM.'],400); }
+        if (str_starts_with((string)$o['order_id'], 'V1-')) {
+            if (!preg_match('/^V1-PENDING-[a-f0-9]{16}$/', (string)$o['order_id']) || !preg_match('/^V1-[1-9][0-9]{0,17}$/', $new)) { $conn->rollback(); ad_out(['ok'=>false,'message'=>'Hanya ID V1 yang masih menunggu dapat direkonsiliasi.'],400); }
+        } elseif (str_starts_with($new, 'V1-')) { $conn->rollback(); ad_out(['ok'=>false,'message'=>'ID V1 hanya untuk pesanan V1 yang menunggu.'],400); }
         $st=cp_q($conn,'SELECT id FROM riwayat_pesanan WHERE order_id=? AND id<>? LIMIT 1','si',$new,$id);
         $duplicate=$st->get_result()->fetch_assoc(); $st->close();
         if ($duplicate) { $conn->rollback(); ad_out(['ok'=>false,'message'=>'ID sudah digunakan pesanan lain.'],409); }

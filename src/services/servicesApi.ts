@@ -6,6 +6,7 @@
  */
 
 import { server2Label } from '../lib/server2Presentation';
+import { MAIN_API } from '../lib/apiBase';
 import { invokeProxy } from '../supabase';
 import type { ServiceCategory } from '../constants';
 import { markupFactor } from '../lib/tenant';
@@ -147,13 +148,19 @@ export async function fetchServices(server: 1 | 2 | 3 | 4 = 1): Promise<Services
 
   // SERVER 1 = SATU UI: layanan Server 3 (Google Maps Review) ikut dimuat & digabung
   // ke daftar yang sama, tampilan default tanpa teks/tanda tambahan.
-  const gm = await invokeProxy<unknown>({ action: 'services', server: 3, id: '' }).catch(() => null);
+  const [gm, v1] = await Promise.all([
+    invokeProxy<unknown>({ action: 'services', server: 3, id: '' }).catch(() => null),
+    fetch(`${MAIN_API}/v1pedia_services.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(async (r) => r.ok ? await r.json() as unknown : null).catch(() => null),
+  ]);
   const gmList = gm && !gm.error && gm.data ? extractList(gm.data) : null;
   const gmServices = gmList
     ? gmList.map(normalize).filter(keep).map(s => ({ ...s, id: `M3:${s.id}`, source: 3 as const }))
     : [];
 
-  return { ok: true, message: 'Layanan dimuat.', services: [...tagged, ...gmServices], categories };
+  const v1List = v1 ? extractList(v1) : null;
+  const v1Services = v1List ? v1List.map(normalize).filter(keep).map((s) => ({ ...s, id: `V1:${s.id}`, source: 1 as const })) : [];
+  return { ok: true, message: 'Layanan dimuat.', services: [...tagged, ...gmServices, ...v1Services], categories };
 }
 
 /** Keep only the services that belong to the given platform. */

@@ -50,3 +50,6 @@ android/app/src/main/assets/public/
 
 # Kunci bersama gateway FCM (konfigurasi hosting lokal, bukan service account)
 php-api/push_config.php
+
+# Kredensial V1Pedia disimpan hanya di hosting
+php-api/v1pedia_config.php

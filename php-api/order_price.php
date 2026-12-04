@@ -78,7 +78,11 @@ function bk_order_price($conn, $userId, $serviceId, $qty, $apiId, $apiKey, $base
         require_once __DIR__ . '/child_panel_lib.php';
         try { $tenant = cp_resolve($conn); } catch (Throwable $e) { $tenant = null; }
     }
-    if ($server === 2) {
+    if ($server === 1 && str_starts_with((string)$serviceId, 'V1:')) {
+        require_once __DIR__.'/v1pedia_lib.php';
+        $svc = v1_validate_service($serviceId, $qty);
+        $rates = [(string)$serviceId => (float)$svc['rate']];
+    } elseif ($server === 2) {
         require_once __DIR__.'/naizop_lib.php';
         $svc = n2_validate_service($serviceId, $qty);
         $rates = [(string)$serviceId => (float)$svc['rate']];
