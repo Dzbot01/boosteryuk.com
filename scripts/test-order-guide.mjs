@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';
 const card=fs.readFileSync('src/components/BuatPesananCard.tsx','utf8');
-// Urutan UI: card Guri Booster (AiAssistantCard) -> kartu Panduan Pemesanan -> card form/grid.
+// Panduan mobile tetap di atas form; asisten kini mengambang saat dibuka.
 const iGuri=card.indexOf('<AiAssistantCard');const iGuide=card.indexOf('<OrderGuideCard />');const iForm=card.indexOf('id="buat-pesanan-server"');
-assert.ok(iGuri>-1&&iGuide>-1&&iForm>-1&&iGuri<iGuide&&iGuide<iForm,'urutan: Guri Booster -> Panduan Pemesanan -> grid/form');
+assert.ok(iGuide>-1&&iGuri>iGuide&&iForm>iGuri,'panduan -> asisten mengambang -> form');
+assert.match(card,/<div hidden=\{!aiOpen\}[^>]*role="dialog"/,'asisten hanya muncul saat dibuka');
 assert.match(card,/aria-label="Panduan Pemesanan"/);
 assert.match(card,/grid gap-2\.5 sm:grid-cols-2/,'format grid card landscape');
 for (const note of ['Target wajib mode Public','Target harus benar & valid','Khusus Followers Instagram','Jangan mengubah nama target']) assert.ok(card.includes(note),`catatan panduan: ${note}`);

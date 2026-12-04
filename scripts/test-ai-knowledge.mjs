@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { build } from 'esbuild';
+const require = createRequire(import.meta.url), { JSDOM } = require('jsdom');
+const dom = new JSDOM('<div id="root"></div>', { url: 'https://boosteryuk.com/admin/website' });
+globalThis.window = dom.window; globalThis.document = dom.window.document; globalThis.localStorage = dom.window.localStorage; globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+globalThis.MessageChannel = class { port1 = { onmessage: null }; port2 = { postMessage: () => setImmediate(() => this.port1.onmessage?.()) }; };
+const dir = mkdtempSync(path.join(tmpdir(), 'ai-settings-')); let root, act;
+const originalFetch = globalThis.fetch;
+try {
+  const { outputFiles } = await build({ stdin: { contents: "export {createElement,act} from 'react'; export {createRoot} from 'react-dom/client'; export {default as Settings} from './src/components/admin/AiKnowledgeSettings';", resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'cjs', write: false, jsx: 'automatic' });
+  writeFileSync(path.join(dir, 'test.cjs'), outputFiles[0].text);
+  const b = require(path.join(dir, 'test.cjs')); act = b.act; root = b.createRoot(document.getElementById('root'));
+  const stored = { knowledge: 'Panduan', prohibitions: 'Jangan menjamin', obligations: 'Jawab sopan' };
+  let posted;
+  localStorage.setItem('token', 'admin-test');
+  globalThis.fetch = async (_url, init) => init?.method === 'POST' ? (posted = JSON.parse(init.body), Response.json({ ok: true, settings: { aiKnowledge: posted.settings.aiKnowledge } })) : Response.json({ ok: true, aiKnowledge: stored });
+  await act(async () => { root.render(b.createElement(b.Settings)); await new Promise(setImmediate); });
+  const textareas = document.querySelectorAll('textarea'); assert.equal(textareas.length, 3); assert.equal(textareas[0].value, 'Panduan');
+  await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(textareas[0], 'Petunjuk terbaru'); textareas[0].dispatchEvent(new window.Event('input', { bubbles: true })); });
+  await act(async () => { [...document.querySelectorAll('button')].find(x => x.textContent.includes('Simpan pengaturan AI')).click(); await new Promise(setImmediate); });
+  assert.equal(posted.token, 'admin-test'); assert.equal(posted.settings.aiKnowledge.knowledge, 'Petunjuk terbaru'); assert.equal(posted.settings.aiKnowledge.prohibitions, stored.prohibitions); assert.match(document.body.textContent, /tersimpan/);
+  globalThis.fetch = async () => Response.json({ ok: false, message: 'Hanya admin' }, { status: 403 });
+  await act(async () => { [...document.querySelectorAll('button')].find(x => x.textContent.includes('Simpan pengaturan AI')).click(); await new Promise(setImmediate); });
+  assert.match(document.body.textContent, /Hanya admin/);
+  console.log('PASS: pengaturan AI dimuat, disunting, disimpan dengan sesi dan kegagalan ditampilkan.');
+} finally { globalThis.fetch = originalFetch; if (root) await act(async () => root.unmount()); dom.window.close(); rmSync(dir, { recursive: true, force: true }); }

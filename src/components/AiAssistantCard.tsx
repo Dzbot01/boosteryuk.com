@@ -7,7 +7,8 @@ import type { ServiceItem } from '../services/servicesApi';
 interface AiAssistantProps {
   /** Display name used in the greeting, e.g. first name. */
   userName?: string;
-  smmChat?: { services: ServiceItem[]; loading: boolean; plusActive?: boolean; server: number; onSelect: (service: ServiceItem) => void };
+  visible?: boolean;
+  smmChat?: { services: ServiceItem[]; loading: boolean; plusActive?: boolean; server: number; open: boolean; onSelect: (service: ServiceItem) => void; onClose: () => void };
   /** Currently selected category label (empty string when none). */
   category: string;
   /** Currently selected service name (null when none). */
@@ -47,6 +48,7 @@ function truncate(text: string, max = 30): string {
 
 export default function AiAssistantCard({
   userName,
+  visible = true,
   smmChat,
   category,
   serviceName,
@@ -72,7 +74,7 @@ export default function AiAssistantCard({
 
   // Kartu ini sudah menampilkan subtitle sendiri → bar suara global di Layout
   // disembunyikan selama kartu ter-mount (UI tidak kembar).
-  useEffect(() => boostyVoice.attachInlineHost(), []);
+  useEffect(() => visible ? boostyVoice.attachInlineHost() : undefined, [visible]);
 
   const prevRef = useRef({
     category: '',

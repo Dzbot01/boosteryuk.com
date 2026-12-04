@@ -1,0 +1,14 @@
+.electric-border {
+  position: relative;
+  isolation: isolate;
+}
+
+.electric-border__canvas {
+  position: absolute;
+  z-index: 1;
+  display: block;
+  pointer-events: none;
+}
+
+/* Cadangan jika WebGL tidak tersedia. */
+.electric-border--active { outline: 1px solid #67e8f9; }

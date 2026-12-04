@@ -11,13 +11,13 @@ globalThis.MessageChannel=class{port1={onmessage:null};port2={postMessage:()=>se
 const dir=mkdtempSync(path.join(tmpdir(),'confirm-order-'));let root;
 try{
 const {outputFiles}=await build({stdin:{contents:"export {createElement,act} from 'react';export {createRoot} from 'react-dom/client';export {MemoryRouter} from 'react-router-dom';export {default as Card} from './src/components/BuatPesananCard';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'cjs',write:false,jsx:'automatic',define:{__MUSIC_URL__:JSON.stringify('/boosteryuk-official-music.mp3')},plugins:[{name:'mocks',setup(b){
- b.onResolve({filter:/(AuthContext|OrderHistoryContext|servicesApi|checkoutApi|AiAssistantCard|LinkPreview|TransactionButton)$/},a=>({path:a.path.split('/').pop(),namespace:'mock'}));
+ b.onResolve({filter:/(AuthContext|OrderHistoryContext|servicesApi|checkoutApi|AiAssistantCard|ElectricBorder|LinkPreview|TransactionButton)$/},a=>({path:a.path.split('/').pop(),namespace:'mock'}));
  b.onLoad({filter:/.*/,namespace:'mock'},a=>({resolveDir:process.cwd(),contents:({
  AuthContext:'export const useAuth=()=>({user:{balance:10000},topUp:()=>{}});',
  OrderHistoryContext:'export const useOrderHistory=()=>({addOrder:()=>{}});',
  servicesApi:"export const fetchServices=async()=>({ok:true,services:[{id:'1',name:'Test service',category:'Test',rate:1000,min:1,max:10000,description:'Read this first'}]});export const applyMarkup=r=>r;export const formatRate=r=>String(r);export const isCustomCommentService=()=>false;",
  checkoutApi:"export const placeOrder=async()=>{globalThis.orders++;return {ok:true,orderId:'TEST'};};",
- AiAssistantCard:'export default ()=>null;',LinkPreview:'export default ()=>null;',
+ AiAssistantCard:'export default ()=>null;',ElectricBorder:"import {createElement} from 'react';export default p=>createElement('div',null,p.children);",LinkPreview:'export default ()=>null;',
  TransactionButton:"import {createElement} from 'react';export default p=>createElement('button',p,p.children);"
  })[a.path]}));
 }}]});

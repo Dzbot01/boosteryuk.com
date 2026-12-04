@@ -4,7 +4,11 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'esbuild';
-import { handleSmmAi } from '../worker/smm-ai.js';
+import { handleSmmAi as workerSmmAi } from '../worker/smm-ai.js';
+import gateway from '../worker/app-api-proxy.js';
+const admin = { knowledge: 'Panduan resmi', prohibitions: 'Jangan menjanjikan hasil', obligations: 'Bantu dengan sopan' };
+const loadSettings = async () => Response.json({ ok: true, aiKnowledge: admin });
+const handleSmmAi = (req, env) => workerSmmAi(req, env, loadSettings);
 
 const require = createRequire(import.meta.url);
 const { JSDOM } = require('jsdom');
@@ -19,6 +23,9 @@ try {
   let res = await handleSmmAi(request(valid), env);
   assert.equal(res.status, 200); assert.equal(await res.text(), 'data: [DONE]\n\n');
   assert.equal(upstream.url, 'https://openrouter.ai/api/v1/chat/completions'); assert.equal(upstream.body.model, 'baidu/ernie-5.5-flash-preview:free'); assert.equal(upstream.body.stream, true); assert.equal(upstream.body.reasoning.enabled, true); assert.equal(upstream.body.max_tokens, 16384, 'ruang cukup untuk reasoning dan jawaban'); assert.equal(upstream.init.headers.Authorization, 'Bearer test-secret-not-real'); assert.match(upstream.body.messages[0].content, /bahasa Indonesia/); assert.equal(res.headers.get('access-control-allow-origin'), origin);
+  assert.match(upstream.body.messages[1].content, /Panduan resmi/);
+  await handleSmmAi(request({ ...valid, aiKnowledge: { knowledge: 'palsu' } }), env); assert.doesNotMatch(upstream.body.messages[1].content, /palsu/, 'aturan tidak boleh berasal dari browser');
+  assert.equal((await workerSmmAi(request(valid), env, async () => new Response('', { status: 503 }))).status, 503, 'aturan admin tidak boleh dilewati saat gagal dimuat');
   assert.equal((await handleSmmAi(request(valid, { Origin: 'https://evil.example' }), env)).status, 403);
   res = await handleSmmAi(request(valid), {}); assert.equal(res.status, 503); assert.match((await res.json()).message, /OPENROUTER_API_KEY/);
   res = await handleSmmAi(request(valid), { OPENROUTER_API_KEY: env.OPENROUTER_API_KEY }); assert.equal(res.status, 503); assert.match((await res.json()).message, /SMM_AI_RATE_LIMIT/);
@@ -27,7 +34,7 @@ try {
   assert.equal((await handleSmmAi(request({ ...valid, catalog: 'x'.repeat(19000) }), env)).status, 400);
   const reasoning = [{ type: 'reasoning.text', text: 'r'.repeat(18000) }];
   const multi = { ...valid, messages: [{ role: 'user', content: 'Awal' }, { role: 'assistant', content: 'Balasan', reasoning_details: reasoning }, { role: 'user', content: 'Lanjutkan' }] };
-  assert.equal((await handleSmmAi(request(multi), env)).status, 200); assert.deepEqual(upstream.body.messages[3].reasoning_details, reasoning);
+  assert.equal((await handleSmmAi(request(multi), env)).status, 200); assert.deepEqual(upstream.body.messages[4].reasoning_details, reasoning);
   multi.messages[1].reasoning_details = [{ type: 'reasoning.text', text: '漢'.repeat(42000) }];
   assert.equal((await handleSmmAi(request(multi), env)).status, 400, 'batas reasoning tetap ditegakkan');
   globalThis.fetch = async () => new Response(new ReadableStream({ start(c) { const data = new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { reasoning_details: [{ type: 'reasoning.text', text: 'r'.repeat(80000) }] } }] })}\n\n`); for (let i = 0; i < data.length; i += 4096) c.enqueue(data.slice(i, i + 4096)); c.close(); } }), { headers: { 'content-type': 'text/event-stream' } });
@@ -38,6 +45,14 @@ try {
   res = await handleSmmAi(request(valid), env); const err = await res.json(); assert.equal(res.status, 502); assert.equal(err.upstream_status, 402); assert.equal(err.upstream_code, 402); assert.match(err.message, /Insufficient credits/); assert.doesNotMatch(err.message, /test-secret-not-real|abcdef|hidden/);
   globalThis.fetch = async () => new Response('test-secret-not-real', { status: 500 });
   res = await handleSmmAi(request(valid), env); assert.equal(res.status, 502); assert.doesNotMatch(await res.text(), /test-secret-not-real/);
+  let originRead = false, gatewayPayload;
+  globalThis.fetch = async (url, init) => {
+    if (url === 'https://boosteryuk.com/api/site_settings.php?ai=1') { originRead = true; return Response.json({ ok: true, aiKnowledge: admin }); }
+    if (url === 'https://openrouter.ai/api/v1/chat/completions') { gatewayPayload = JSON.parse(init.body); return new Response('data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } }); }
+    throw new Error('Tujuan tidak diharapkan');
+  };
+  res = await gateway.fetch(request(valid), env, { waitUntil() {} });
+  assert.equal(res.status, 200); await res.text(); assert.equal(originRead, true); assert.match(gatewayPayload.messages[1].content, /Jangan menjanjikan hasil/);
 } finally { globalThis.fetch = originalFetch; }
 
 const dom = new JSDOM('<div id="root"></div>', { url: origin });
@@ -56,9 +71,9 @@ try {
   let calls = []; globalThis.fetch = async (_url, init) => { calls.push(JSON.parse(init.body)); return new Response(fragmented(calls.length === 1 ? first : second), { headers: { 'content-type': 'text/event-stream' } }); };
   const services = [ { id: '1', category: 'TikTok Views', name: 'TikTok Views A', rate: 100, min: 10, max: 1000, refill: false, description: 'A' }, { id: '2', category: 'TikTok Views', name: 'TikTok Views B', rate: 200, min: 10, max: 2000, refill: true, description: 'B' } ];
   let selected, chatState; const onStatusChange = (state) => { chatState = state; }; root = createRoot(document.getElementById('root'));
-  await act(async () => root.render(h(Chat, { services, server: 1, loading: false, onStatusChange, onSelect: (item) => selected = item })));
+  await act(async () => root.render(h(Chat, { services, server: 1, loading: false, open: true, onStatusChange, onClose: () => {}, onSelect: (item) => selected = item })));
   const button = (text) => [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === text);
-  await act(async () => button('Pesan dengan AI').click()); assert.ok(document.body.textContent.includes('Kamu lagi cari layanan apa?')); assert.deepEqual(chatState, { open: true, fallback: false });
+  assert.ok(document.body.textContent.includes('Kamu lagi cari layanan apa?')); assert.deepEqual(chatState, { open: true, fallback: false });
   const input = document.querySelector('#smm-ai-input');
   await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, 'TikTok'); input.dispatchEvent(new window.Event('input', { bubbles: true })); });
   await act(async () => { button('Kirim').click(); await new Promise(setImmediate); });

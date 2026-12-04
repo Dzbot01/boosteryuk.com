@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatRate, type ServiceItem } from '../services/servicesApi';
 import { streamSmmAi, type AiMessage } from '../services/smmAi';
 
-type Props = { services: ServiceItem[]; loading: boolean; plusActive?: boolean; server: number; onSelect: (service: ServiceItem) => void; onStatusChange?: (state: { open: boolean; fallback: boolean }) => void };
+type Props = { services: ServiceItem[]; loading: boolean; plusActive?: boolean; server: number; open: boolean; onSelect: (service: ServiceItem) => void; onClose: () => void; onStatusChange?: (state: { open: boolean; fallback: boolean }) => void };
 type ChatEntry = { role: 'user' | 'assistant'; content: string };
 const categoryKey = (v: string) => v.trim().toLowerCase().replace(/\s+/g, ' ');
 const strip = (v: string) => v.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -20,8 +20,7 @@ function relevant(services: ServiceItem[], history: AiMessage[]) {
     .filter((x) => x.score > 0).sort((a, b) => b.score - a.score || a.i - b.i).slice(0, 18).map((x) => x.s);
 }
 
-export default function SmmAiChat({ services, loading, plusActive, server, onSelect, onStatusChange }: Props) {
-  const [open, setOpen] = useState(false);
+export default function SmmAiChat({ services, loading, plusActive, server, open, onSelect, onClose, onStatusChange }: Props) {
   const [fallback, setFallback] = useState(false);
   const [input, setInput] = useState('');
   const [history, setHistory] = useState<AiMessage[]>([]);
@@ -33,6 +32,8 @@ export default function SmmAiChat({ services, loading, plusActive, server, onSel
   const [recommendation, setRecommendation] = useState<ServiceItem | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (open) inputRef.current?.focus(); }, [open]);
   const categoriesList = useMemo(() => Array.from(new Map(services.filter((s) => s.category.trim()).map((s) => [categoryKey(s.category), s.category.trim()])).entries()).sort((a, b) => a[1].localeCompare(b[1])), [services]);
   useEffect(() => () => abortRef.current?.abort(), []);
   useEffect(() => { onStatusChange?.({ open, fallback }); }, [open, fallback, onStatusChange]);
@@ -79,16 +80,16 @@ export default function SmmAiChat({ services, loading, plusActive, server, onSel
     } finally { if (abortRef.current === controller) { abortRef.current = null; setBusy(false); } }
   };
   return <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-700">
-    {!open ? <div className="flex justify-end"><button type="button" className={buttonClass} onClick={() => setOpen(true)}>Pesan dengan AI</button></div> : <>
-      <div className="flex items-center justify-between gap-2"><p className="text-[13px] font-bold text-slate-800 dark:text-slate-100">Kamu lagi cari layanan apa?</p><button type="button" onClick={() => setOpen(false)} className="text-xs text-slate-500 underline">Tutup</button></div>
+    <>
+      <div className="flex items-center justify-between gap-2"><p className="text-[13px] font-bold text-slate-800 dark:text-slate-100">Kamu lagi cari layanan apa?</p><button type="button" onClick={onClose} className="text-xs text-slate-500 underline">Tutup</button></div>
       <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Percakapan dan data layanan dikirim ke OpenRouter. Jangan bagikan kata sandi atau data rahasia. Perbandingan memakai server yang dipilih di bawah.</p>
       <div ref={logRef} className="mt-3 max-h-72 space-y-2 overflow-y-auto" aria-live="polite" aria-label="Percakapan AI">
         {entries.map((m, i) => <div key={i} className={`whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-[13px] leading-relaxed ${m.role === 'user' ? 'ml-6 bg-cyan-50 text-slate-800 dark:bg-cyan-950 dark:text-slate-100' : 'mr-6 bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'}`}>{m.content || 'Sedang menjawab…'}</div>)}
       </div>
       <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); const q = input.trim(); if (!q) return; setInput(''); void request(q); }}>
-        <label className="sr-only" htmlFor="smm-ai-input">Pesan untuk AI</label><input id="smm-ai-input" className={selectClass} value={input} onChange={(e) => setInput(e.target.value)} maxLength={2000} placeholder="Contoh: TikTok" disabled={busy} /><button className={buttonClass} disabled={busy || !input.trim()} type="submit">Kirim</button>
+        <label className="sr-only" htmlFor="smm-ai-input">Pesan untuk AI</label><input ref={inputRef} id="smm-ai-input" className={selectClass} value={input} onChange={(e) => setInput(e.target.value)} maxLength={2000} placeholder="Contoh: TikTok" disabled={busy} /><button className={buttonClass} disabled={busy || !input.trim()} type="submit">Kirim</button>
       </form>
-      {entries.length >= 2 && !busy && <div className="mt-3"><button type="button" className="text-xs font-bold text-cyan-700 underline dark:text-cyan-400" onClick={() => { setCompare((v) => !v); setRecommendation(null); }}>Bandingkan layanan</button></div>}
+      {!busy && <div className="mt-3"><button type="button" className="text-xs font-bold text-cyan-700 underline dark:text-cyan-400" onClick={() => { setCompare((v) => !v); setRecommendation(null); }}>Bandingkan layanan</button></div>}
       {compare && <div className="mt-3 space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
         <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">Layanan apa yang ingin kamu bandingkan?</p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{[0, 1].map((i) => <div className="space-y-2" key={i}>
@@ -98,6 +99,6 @@ export default function SmmAiChat({ services, loading, plusActive, server, onSel
         <button type="button" className={buttonClass} disabled={busy || !choices[0] || !choices[1] || choices[0].id === choices[1].id} onClick={() => { if (choices[0] && choices[1]) void request('Bandingkan kedua layanan ini sesuai kebutuhan dari percakapan dan pilih yang paling sesuai.', [choices[0], choices[1]]); }}>Bandingkan</button>
         {recommendation && <div className="rounded-lg bg-cyan-50 p-3 text-[13px] text-slate-800 dark:bg-cyan-950 dark:text-slate-100"><p className="font-semibold">{recommendation.category} · {recommendation.name}</p><p className="mt-2">Apakah ingin melanjutkan pemesanan untuk hasil perbandingan ini?</p><button type="button" className={`${buttonClass} mt-2`} disabled={loading || !services.some((s) => s.id === recommendation.id && categoryKey(s.category) === categoryKey(recommendation.category))} onClick={() => onSelect(recommendation)}>Pesan</button></div>}
       </div>}
-    </>}
+    </>
   </div>;
 }
