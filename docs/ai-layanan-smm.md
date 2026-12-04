@@ -10,3 +10,9 @@ Asisten pada `/layanan` menggunakan katalog server yang dipilih di formulir. Jaw
 4. Uji di web utama, child panel, dan perangkat Android dengan secret aktif: kirim pesan, pastikan jawaban streaming, lanjutkan percakapan, bandingkan dua layanan, dan periksa pilihan di formulir. Coba juga tanpa secret dan ketika upstream gagal. Streaming native pada WebView perlu diuji di perangkat fisik.
 
 Worker tidak menyimpan percakapan. Pengiriman percakapan dan konteks katalog ke pihak ketiga tunduk pada kebijakan penyedia; jangan gunakan AI sebagai sumber harga final. Bila model free tidak tersedia, rate-limited, jaringan putus, atau respons tidak lengkap, bantuan bawaan tetap tersedia dan tidak ada pilihan perbandingan palsu.
+
+## Diagnostik error
+
+Chat menampilkan sumber error dan status HTTP Worker atau status asli OpenRouter jika tersedia, beserta pesan error terstruktur dari server. Pada error SSE, pesan dan kode provider diteruskan bila ada. API key, bearer token dan parameter URL disamarkan; HTML, metadata mentah dan body yang terlalu besar tidak ditampilkan. Error jaringan/CORS yang tidak mengembalikan respons hanya bisa dilaporkan sebagai gangguan koneksi; browser tidak menyediakan status asli untuk kasus tersebut. Pesan lama tetap menjadi fallback.
+
+Status Worker 503 yang menyebut `OPENROUTER_API_KEY` berarti secret belum tersedia pada environment Worker yang melayani permintaan. Pesan binding `SMM_AI_RATE_LIMIT` berarti konfigurasi pembatas perlu diperiksa. Status OpenRouter 401/402/429 atau error model adalah jawaban provider; periksa status akun, key, kuota dan ketersediaan model di dashboard OpenRouter tanpa membagikan key. Lakukan uji nyata setelah secret dan Worker dipasang; tes lokal memakai respons tiruan.

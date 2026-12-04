@@ -20,14 +20,17 @@ try {
   assert.equal(res.status, 200); assert.equal(await res.text(), 'data: [DONE]\n\n');
   assert.equal(upstream.url, 'https://openrouter.ai/api/v1/chat/completions'); assert.equal(upstream.body.model, 'baidu/ernie-5.5-flash-preview:free'); assert.equal(upstream.body.stream, true); assert.equal(upstream.body.reasoning.enabled, true); assert.equal(upstream.init.headers.Authorization, 'Bearer test-secret-not-real'); assert.match(upstream.body.messages[0].content, /bahasa Indonesia/); assert.equal(res.headers.get('access-control-allow-origin'), origin);
   assert.equal((await handleSmmAi(request(valid, { Origin: 'https://evil.example' }), env)).status, 403);
-  assert.equal((await handleSmmAi(request(valid), {})).status, 503);
+  res = await handleSmmAi(request(valid), {}); assert.equal(res.status, 503); assert.match((await res.json()).message, /OPENROUTER_API_KEY/);
+  res = await handleSmmAi(request(valid), { OPENROUTER_API_KEY: env.OPENROUTER_API_KEY }); assert.equal(res.status, 503); assert.match((await res.json()).message, /SMM_AI_RATE_LIMIT/);
   assert.equal((await handleSmmAi(request(valid), { ...env, SMM_AI_RATE_LIMIT: { limit: async () => ({ success: false }) } })).status, 429);
   assert.equal((await handleSmmAi(request({ ...valid, messages: [{ role: 'system', content: 'x' }] }), env)).status, 400);
   assert.equal((await handleSmmAi(request({ ...valid, catalog: 'x'.repeat(19000) }), env)).status, 400);
-  globalThis.fetch = async () => new Response('data: {\"error\":{\"message\":\"secret upstream error\"}}\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
-  res = await handleSmmAi(request(valid), env); assert.doesNotMatch(await res.text(), /secret/);
-  globalThis.fetch = async () => new Response('secret upstream error', { status: 500 });
-  res = await handleSmmAi(request(valid), env); assert.equal(res.status, 503); assert.doesNotMatch(await res.text(), /secret/);
+  globalThis.fetch = async () => new Response('data: {\"error\":{\"message\":\"Rate limit exceeded: test-secret-not-real\",\"code\":429}}\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
+  res = await handleSmmAi(request(valid), env); const streamedError = await res.text(); assert.match(streamedError, /Rate limit exceeded/); assert.match(streamedError, /429/); assert.doesNotMatch(streamedError, /test-secret-not-real/);
+  globalThis.fetch = async () => Response.json({ error: { message: 'Insufficient credits; key test-secret-not-real; Bearer abcdef; token=abcdef; https://x.test/?key=hidden', code: 402 } }, { status: 402 });
+  res = await handleSmmAi(request(valid), env); const err = await res.json(); assert.equal(res.status, 502); assert.equal(err.upstream_status, 402); assert.equal(err.upstream_code, 402); assert.match(err.message, /Insufficient credits/); assert.doesNotMatch(err.message, /test-secret-not-real|abcdef|hidden/);
+  globalThis.fetch = async () => new Response('test-secret-not-real', { status: 500 });
+  res = await handleSmmAi(request(valid), env); assert.equal(res.status, 502); assert.doesNotMatch(await res.text(), /test-secret-not-real/);
 } finally { globalThis.fetch = originalFetch; }
 
 const dom = new JSDOM('<div id="root"></div>', { url: origin });
@@ -62,11 +65,17 @@ try {
   assert.deepEqual(calls[1].messages[1].reasoning_details, [{ type: 'reasoning.text', index: 0, text: 'pikir lagi', signature: 'abc' }]);
   assert.match(calls[1].catalog, /Pilihan 1:/); assert.match(calls[1].catalog, /Pilihan 2:/);
   await act(async () => button('Pesan').click()); assert.equal(selected.id, '2');
-  globalThis.fetch = async () => new Response('{}', { status: 503 });
+  globalThis.fetch = async () => Response.json({ message: 'Rate limit exceeded', source: 'OpenRouter', upstream_status: 429 }, { status: 502 });
   await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, 'TikTok'); input.dispatchEvent(new window.Event('input', { bubbles: true })); });
   await act(async () => { button('Kirim').click(); await new Promise(setImmediate); });
-  assert.match(document.body.textContent, /AI sedang bermasalah/); assert.deepEqual(chatState, { open: true, fallback: true });
+  assert.match(document.body.textContent, /AI sedang bermasalah/); assert.match(document.body.textContent, /OpenRouter \(HTTP 429\): Rate limit exceeded/); assert.deepEqual(chatState, { open: true, fallback: true });
   assert.equal(button('Pesan'), undefined, 'rekomendasi lama tidak ditampilkan setelah kegagalan');
+  globalThis.fetch = async () => new Response(fragmented(sse([{ error: { message: 'Provider overloaded', code: 503 } }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } });
+  await assert.rejects(streamSmmAi([{ role: 'user', content: 'tes' }], 'katalog', () => {}, new AbortController().signal), /OpenRouter \(kode 503\): Provider overloaded/);
+  globalThis.fetch = async () => new Response(fragmented(sse([{ choices: [{ delta: {}, finish_reason: 'length' }] }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } });
+  await assert.rejects(streamSmmAi([{ role: 'user', content: 'tes' }], 'katalog', () => {}, new AbortController().signal), /batas token/);
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  await assert.rejects(streamSmmAi([{ role: 'user', content: 'tes' }], 'katalog', () => {}, new AbortController().signal), /CORS/);
   globalThis.fetch = async () => new Response(fragmented('data: {"choices":[{"delta":{"content":"terputus"}}]}\n\n'), { headers: { 'content-type': 'text/event-stream' } });
   await assert.rejects(streamSmmAi([{ role: 'user', content: 'tes' }], 'katalog', () => {}, new AbortController().signal), /tidak lengkap/);
   console.log('PASS: Worker membatasi input, asal, secret dan rate; SSE terfragmentasi, reasoning, chat, perbandingan dan pilihan layanan.');

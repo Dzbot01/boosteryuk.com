@@ -4,7 +4,7 @@
 
 Tiga slide bawaan tetap ada dan dapat diganti atau direset. Admin dapat menambahkan sampai tiga gambar lagi, sehingga maksimal enam slide; gambar tambahan juga dapat diganti atau dihapus. Format JPG/PNG/WebP maksimal 2 MB dan 8192px per sisi. Penyimpanan dilakukan segera dan setiap perubahan memberi status berhasil atau gagal. Slot yang kosong dipakai kembali tanpa menggeser gambar lainnya.
 
-`useSlides()` dipakai bersama oleh Buat Pesanan, Sewa Agen AI, dan VPS, sehingga gambar tambahan tampil di ketiganya. Slider child panel tetap terpisah. Hanya slider desktop halaman Buat Pesanan yang mengikuti rasio asli masing-masing gambar tanpa pemotongan; ukuran mobile dan tablet tetap seperti sebelumnya.
+`useSlides()` dipakai bersama oleh Buat Pesanan, Sewa Agen AI, dan VPS, sehingga gambar tambahan tampil di ketiganya. Child panel tanpa slider sendiri mewarisi slider root, termasuk gambar tambahan; slider kustom child panel tetap diutamakan. Pengaturan dan gambar publik root dibaca melalui endpoint yang sama pada host child panel. Hanya slider desktop halaman Buat Pesanan yang mengikuti rasio asli masing-masing gambar tanpa pemotongan; ukuran mobile dan tablet tetap seperti sebelumnya.
 
 Gambar disimpan dalam baris `asset_slide_0..5` di `site_settings`, bukan di JSON utama atau localStorage. Pengaturan publik mengembalikan referensi berversi; gambar publik diakses melalui `site_settings.php?asset=slide&index=N&v=HASH`. Penyimpanan tetap memerlukan sesi admin dan menolak child panel. Validasi tipe, ukuran, isi dan dimensi tetap berjalan di PHP. Reset menghapus baris gambar kustom, lalu slot bawaan kembali ke gambar awal; hapus pada slot tambahan menghilangkan slide tersebut. Tidak ada migrasi tabel.
 
