@@ -832,6 +832,17 @@ const handleOrder = async () => {
     <div className="min-w-0 xl:col-start-1 xl:row-start-1">
    <AiAssistantCard
         userName={firstName}
+        smmChat={{
+          services: openServices, loading, plusActive: user?.plusActive, server,
+          onSelect: (item) => {
+            if (ordering || loading) return;
+            const actual = openServices.find((s) => s.id === item.id && normCategory(s.category) === normCategory(item.category));
+            if (!actual) return;
+            setCategory(normCategory(actual.category)); setServiceId(actual.id);
+            setTarget(''); setQuantity(''); setComments(''); setDescriptionRead(false); setTargetConfirmed(false); setSuccessInfo(null); setOrderNotice(null);
+            document.querySelector('[data-kartu-form="buat-pesanan"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          },
+        }}
         category={category}
         serviceName={selected?.name ?? null}
         servicePriceText={selected ? formatRupiah(rate) : undefined}

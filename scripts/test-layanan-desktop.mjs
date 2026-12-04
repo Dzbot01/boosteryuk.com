@@ -66,7 +66,7 @@ const iAside = card.indexOf('data-panduan-samping="true"');
 assert.ok(iGuri > -1 && iGuide > iGuri && iForm > iGuide, 'urutan mobile: Guri Booster → Panduan → form');
 assert.ok(iAside > iForm, 'panel kanan dirender setelah card form (desktop)');
 /* Wrapper baris 1 harus ditutup SEBELUM card form agar keduanya jadi item grid terpisah. */
-assert.ok(card.indexOf('</div>', iGuide) < card.indexOf('data-kartu-form="buat-pesanan"'), 'card form bukan lagi anak wrapper asisten AI');
+assert.ok(card.indexOf('</div>', iGuide) < card.indexOf('data-kartu-form="buat-pesanan"', iGuide), 'card form bukan lagi anak wrapper asisten AI');
 
 /* ---------- 6. TIDAK ada model 3D di halaman Layanan/SMM (dihapus atas permintaan user) ---------- */
 assert.ok(!fs.existsSync('src/components/GabutModelStage.tsx'), 'komponen panggung karakter 3D gabut dihapus dari repo');
