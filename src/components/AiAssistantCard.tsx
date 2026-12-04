@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { boostyVoice } from '../services/boostyVoice';
 import aiAgent from '../assets/ai-agent.png';
+import SmmAiChat from './SmmAiChat';
+import type { ServiceItem } from '../services/servicesApi';
 
 interface AiAssistantProps {
   /** Display name used in the greeting, e.g. first name. */
   userName?: string;
+  smmChat?: { services: ServiceItem[]; loading: boolean; plusActive?: boolean; server: number; onSelect: (service: ServiceItem) => void };
   /** Currently selected category label (empty string when none). */
   category: string;
   /** Currently selected service name (null when none). */
@@ -44,6 +47,7 @@ function truncate(text: string, max = 30): string {
 
 export default function AiAssistantCard({
   userName,
+  smmChat,
   category,
   serviceName,
   servicePriceText,
@@ -58,6 +62,7 @@ export default function AiAssistantCard({
   const [displayed, setDisplayed] = useState('');
   const [thinking, setThinking] = useState(false);
   const [version, setVersion] = useState(0);
+  const [chatState, setChatState] = useState({ open: false, fallback: false });
 
   // ====== Suara + subtitle asisten "AI" ======
   // Sesi login memulai controller; gesture biasa melanjutkan jika autoplay diblokir.
@@ -239,7 +244,7 @@ export default function AiAssistantCard({
             {subtitle || ' '}
           </p>
         </div>
-      ) : (
+      ) : (!chatState.open || chatState.fallback) ? (
       <div
         className="mt-2.5 min-h-[2.7em] text-[13px] leading-relaxed text-slate-600 dark:text-slate-300"
         style={{
@@ -267,7 +272,8 @@ export default function AiAssistantCard({
           </>
         )}
       </div>
-      )}
+      ) : null}
+      {smmChat && <SmmAiChat {...smmChat} onStatusChange={setChatState} />}
     </div>
   );
 }

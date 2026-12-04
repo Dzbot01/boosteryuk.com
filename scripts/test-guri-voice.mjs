@@ -21,7 +21,7 @@ const dir=mkdtempSync(path.join(tmpdir(),'guri-voice-'));let root;let act;
 try{
 const {outputFiles}=await build({stdin:{contents:"export {createElement,act,StrictMode} from 'react';export {createRoot} from 'react-dom/client';export {boostyVoice} from './src/services/boostyVoice';export {default as Session} from './src/components/GuriVoiceSession';export {default as Card} from './src/components/AiAssistantCard';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'cjs',write:false,jsx:'automatic',loader:{'.mp3':'dataurl','.webp':'dataurl','.png':'dataurl'},plugins:[{name:'mocks',setup(b){
 b.onResolve({filter:/(AuthContext|SiteSettingsContext|lib\/apiBase)$/},a=>({path:a.path.split('/').pop(),namespace:'mock'}));
-b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:a.path==='AuthContext'?'export const useAuth=()=>globalThis.auth;':a.path==='SiteSettingsContext'?'export const useSiteSettings=()=>globalThis.settings;':'export const IS_CHILD_PANEL=true;'}));
+b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:a.path==='AuthContext'?'export const useAuth=()=>globalThis.auth;':a.path==='SiteSettingsContext'?'export const useSiteSettings=()=>globalThis.settings;':'export const IS_CHILD_PANEL=true; export const MAIN_API="https://boosteryuk.com/api";'}));
 }}]});writeFileSync(path.join(dir,'test.cjs'),outputFiles[0].text);
 const bundle=require(path.join(dir,'test.cjs'));({act}=bundle);const {createElement:h,StrictMode,createRoot,boostyVoice:voice,Session,Card}=bundle;
 let changes=0;const unsub=voice.subscribe(()=>changes++);
