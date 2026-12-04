@@ -958,7 +958,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/app/version.json' || url.pathname === '/app/app-release.apk') return appRelease(request, env, url.pathname);
-    if (url.pathname === "/api/smm-ai") return handleSmmAi(request, env);
+    if (url.pathname === "/api/smm-ai") return handleSmmAi(request, env, () =>
+      proxyApi(new Request('https://app.boosteryuk.com/api/site_settings.php?ai=1'), ctx));
     if (url.pathname === "/api/__health") return health(ctx);
     // Diagnostik IP keluar: membalas IP publik pemanggil (cf-connecting-ip) dan
     // tidak menyimpan/meneruskannya ke mana pun. Dipakai php-api/heleket_lib.php

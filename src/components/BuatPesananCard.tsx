@@ -21,6 +21,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useOrderHistory } from '../context/OrderHistoryContext';
 import AiAssistantCard from './AiAssistantCard';
+import ElectricBorder from './ElectricBorder/ElectricBorder';
 import LinkPreview from './LinkPreview';
 import { applyMarkup, formatRate, fetchServices, isCustomCommentService, type ServiceItem } from '../services/servicesApi';
 import { placeOrder } from '../services/checkoutApi';
@@ -669,6 +670,9 @@ export default function BuatPesananCard() {
   const [orderNotice, setOrderNotice] = useState<{ ok: boolean; message: string } | null>(null);
   const [successInfo, setSuccessInfo] = useState<SuccessInfo | null>(null);
   const { settings } = useSiteSettings();
+  const [aiOpen, setAiOpen] = useState(false);
+  const aiTriggerRef = useRef<HTMLButtonElement>(null);
+  const closeAi = () => { setAiOpen(false); aiTriggerRef.current?.focus(); };
   /** Server yang order-nya ditutup admin — tidak bisa dipilih & layanannya tidak ditampilkan. */
   const closedServers = useMemo(
     () => new Set((settings.closedServers || []).map((v) => String(v))),
@@ -817,51 +821,39 @@ const handleOrder = async () => {
     const firstName = user?.username?.split(' ')[0] || user?.email?.split('@')[0] || 'Bos';
 
   return (
-  /* DESKTOP (xl+): dua kolom — kolom kiri baris 1 asisten AI dan baris 2 card
-     form Buat Pesanan; kolom kanan (LEBAR, 460px) ditempati card vertikal panduan
-     pemesanan yang MERENTANG baris 1-2 (sejajar card AI sampai dasar card form)
-     sehingga tidak ada slot kosong dan panduan benar-benar besar. Lebar kolom
-     kanan yang bertambah otomatis mengurangi lebar card form di kiri.
-     Mobile/tablet: satu kolom seperti sebelumnya (panduan collapsible di atas form). */
+  /* Mobile memakai panduan lipat; desktop menempatkan panduan di kanan form. */
   <div
     className="xl:grid xl:grid-cols-[minmax(0,1fr)_460px] xl:gap-5"
     data-buat-pesanan-layout="kiri-kanan"
   >
-    {/* Baris 1 (desktop): asisten AI. Card panduan collapsible tetap di sini untuk
-        mobile/tablet dan disembunyikan di xl karena teksnya pindah ke card kanan. */}
-    <div className="min-w-0 xl:col-start-1 xl:row-start-1">
-   <AiAssistantCard
-        userName={firstName}
-        smmChat={{
-          services: openServices, loading, plusActive: user?.plusActive, server,
-          onSelect: (item) => {
-            if (ordering || loading) return;
-            const actual = openServices.find((s) => s.id === item.id && normCategory(s.category) === normCategory(item.category));
-            if (!actual) return;
-            setCategory(normCategory(actual.category)); setServiceId(actual.id);
-            setTarget(''); setQuantity(''); setComments(''); setDescriptionRead(false); setTargetConfirmed(false); setSuccessInfo(null); setOrderNotice(null);
-            document.querySelector('[data-kartu-form="buat-pesanan"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          },
-        }}
-        category={category}
-        serviceName={selected?.name ?? null}
-        servicePriceText={selected ? formatRupiah(rate) : undefined}
-        hasTarget={target.trim().length > 0}
-        qty={qty}
-        priceText={formatRupiah(price)}
-        ordering={ordering}
-        orderNotice={orderNotice}
-      />
-    <OrderGuideCard />
-    </div>
+    <div className="min-w-0 xl:col-start-1 xl:row-start-1"><OrderGuideCard /></div>
 
-    {/* Baris 2 kolom kiri: card form Buat Pesanan. Tinggi card panduan di kolom
-        kanan disamakan PERSIS dengan card ini (lihat aside di bawah). */}
-    <div
-      data-kartu-form="buat-pesanan"
-      className="w-full min-w-0 rounded-[18px] px-4 py-5 sm:px-6 lg:px-7 xl:col-start-1 xl:row-start-2"
-      style={{ background: COLOR.surface, boxShadow: '0 22px 48px -22px rgba(23,32,51,.32), 0 6px 16px -10px rgba(23,32,51,.14)' }}
-    >
+    <ElectricBorder active={aiOpen} color="#7df9ff" speed={1} chaos={0.5} spread={0.6} strands={3} thickness={1.5} borderRadius={18} className={`w-full min-w-0 xl:col-start-1 xl:row-start-2 ${aiOpen ? 'electric-border--active' : ''}`}>
+      <div hidden={!aiOpen} id="smm-ai-floating" role="dialog" aria-label="Pesan dengan AI" onKeyDown={(event) => { if (event.key === 'Escape') closeAi(); }} className="absolute inset-x-3 top-12 z-20 max-h-[min(75vh,620px)] overflow-y-auto rounded-[18px] shadow-2xl sm:left-auto sm:right-4 sm:w-[min(440px,calc(100%-2rem))]">
+        <AiAssistantCard
+          userName={firstName} visible={aiOpen}
+          smmChat={{
+            services: openServices, loading, plusActive: user?.plusActive, server, open: aiOpen,
+            onClose: closeAi,
+            onSelect: (item) => {
+              if (ordering || loading) return;
+              const actual = openServices.find((s) => s.id === item.id && normCategory(s.category) === normCategory(item.category));
+              if (!actual) return;
+              setCategory(normCategory(actual.category)); setServiceId(actual.id);
+              setTarget(''); setQuantity(''); setComments(''); setDescriptionRead(false); setTargetConfirmed(false); setSuccessInfo(null); setOrderNotice(null);
+              closeAi();
+              document.querySelector('[data-kartu-form="buat-pesanan"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            },
+          }}
+          category={category} serviceName={selected?.name ?? null} servicePriceText={selected ? formatRupiah(rate) : undefined}
+          hasTarget={target.trim().length > 0} qty={qty} priceText={formatRupiah(price)} ordering={ordering} orderNotice={orderNotice}
+        />
+      </div>
+      <div
+        data-kartu-form="buat-pesanan"
+        className="w-full min-w-0 rounded-[18px] px-4 py-5 sm:px-6 lg:px-7"
+        style={{ background: COLOR.surface, boxShadow: '0 22px 48px -22px rgba(23,32,51,.32), 0 6px 16px -10px rgba(23,32,51,.14)' }}
+      >
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -870,6 +862,8 @@ const handleOrder = async () => {
             Buat Pesanan
           </h2>
         </div>
+        <div className="flex items-center gap-2">
+        <button ref={aiTriggerRef} type="button" onClick={() => setAiOpen((open) => !open)} aria-expanded={aiOpen} aria-controls="smm-ai-floating" className="rounded-lg px-2 py-2 text-[11.5px] font-semibold text-cyan-700 hover:bg-cyan-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-cyan-300 dark:hover:bg-slate-800">Pesan dengan AI</button>
         <button
           type="button"
           onClick={() => document.getElementById('buat-pesanan-kategori')?.click()}
@@ -879,6 +873,7 @@ const handleOrder = async () => {
           <Tag className="h-3 w-3" strokeWidth={2.2} />
           Kategori
         </button>
+        </div>
       </div>
 
       <div className="my-3.5 h-px w-full" style={{ background: COLOR.border }} />
@@ -1160,11 +1155,9 @@ const handleOrder = async () => {
       </div>
     </div>
 
-    {/* Kolom kanan DESKTOP: card vertikal berisi teks panduan pemesanan (dipindah
-        dari card horizontal di atas form). Aside MERENTANG baris 1-2 (mulai sejajar
-        card AI sampai dasar card form) dan card panduan mengisi seluruh kotaknya
-        (inset-0) → panduan tampil besar dari atas sampai bawah tanpa slot kosong.
-        Isi yang lebih panjang digulir di dalam card. */}
+    </ElectricBorder>
+
+    {/* Panduan desktop mengisi kolom kanan di samping form. */}
     <aside
       className="min-w-0 xl:relative xl:col-start-2 xl:row-start-1 xl:row-span-2"
       data-panduan-samping="true"

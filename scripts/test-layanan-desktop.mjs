@@ -24,9 +24,10 @@ assert.match(card, /data-buat-pesanan-layout="kiri-kanan"/, 'penanda layout dua 
 assert.match(card, /xl:grid xl:grid-cols-\[minmax\(0,1fr\)_460px\] xl:gap-5/, 'kolom kanan DILEBARKAN jadi 460px untuk card panduan');
 assert.ok(!/xl:grid-cols-\[minmax\(0,1fr\)_336px\]/.test(card), 'lebar kolom kanan lama (336px) tidak dipakai lagi');
 assert.ok(!/xl:items-start/.test(card), 'grid memakai align default (stretch) supaya tinggi kedua card sama');
-assert.match(card, /className="min-w-0 xl:col-start-1 xl:row-start-1"/, 'asisten AI + panduan mobile di baris 1 kolom kiri');
+assert.match(card, /className="min-w-0 xl:col-start-1 xl:row-start-1"/, 'panduan mobile di baris 1 kolom kiri');
 assert.match(card, /data-kartu-form="buat-pesanan"/, 'penanda card form Buat Pesanan');
-assert.match(card, /className="w-full min-w-0 rounded-\[18px\] px-4 py-5 sm:px-6 lg:px-7 xl:col-start-1 xl:row-start-2"/, 'card form di baris 2 kolom kiri');
+assert.match(card, /<ElectricBorder active=\{aiOpen\}[\s\S]*?xl:col-start-1 xl:row-start-2/, 'wrapper card form di baris 2 kolom kiri');
+assert.match(card, /className="w-full min-w-0 rounded-\[18px\] px-4 py-5 sm:px-6 lg:px-7"/, 'card form tetap berukuran penuh');
 assert.match(card, /data-panduan-samping="true"/, 'kolom kanan = panel panduan');
 assert.match(card, /className="min-w-0 xl:relative xl:col-start-2 xl:row-start-1 xl:row-span-2"/, 'panel panduan MERENTANG baris 1-2 kolom kanan (sejajar card AI sampai dasar form)');
 assert.ok(!/xl:sticky xl:top-20/.test(card), 'panel tidak lagi sticky/dibatasi viewport: tingginya mengikuti card form');
@@ -63,7 +64,8 @@ const iGuri = card.indexOf('<AiAssistantCard');
 const iGuide = card.indexOf('<OrderGuideCard />');
 const iForm = card.indexOf('id="buat-pesanan-server"');
 const iAside = card.indexOf('data-panduan-samping="true"');
-assert.ok(iGuri > -1 && iGuide > iGuri && iForm > iGuide, 'urutan mobile: Guri Booster → Panduan → form');
+assert.ok(iGuide > -1 && iGuri > iGuide && iForm > iGuri, 'panduan mobile mendahului AI mengambang dan form');
+assert.match(card, /<div hidden=\{!aiOpen\}[^>]*role="dialog"/, 'AI hanya muncul sebagai card mengambang saat dibuka');
 assert.ok(iAside > iForm, 'panel kanan dirender setelah card form (desktop)');
 /* Wrapper baris 1 harus ditutup SEBELUM card form agar keduanya jadi item grid terpisah. */
 assert.ok(card.indexOf('</div>', iGuide) < card.indexOf('data-kartu-form="buat-pesanan"', iGuide), 'card form bukan lagi anak wrapper asisten AI');

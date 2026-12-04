@@ -1,3 +1,4 @@
+import AiKnowledgeSettings from '../../components/admin/AiKnowledgeSettings';
 import RootSliderSettings from '../../components/admin/RootSliderSettings';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -191,6 +192,7 @@ export default function AdminWebsitePage() {
       )}
 
       <RootSliderSettings />
+      <AiKnowledgeSettings />
 
       {/* Logo */}
       <Reveal delay={45}>

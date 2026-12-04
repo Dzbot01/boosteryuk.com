@@ -1,5 +1,5 @@
 import TransactionButton from '../components/TransactionButton';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, X, LoaderCircle, CheckCircle2, AlertCircle, Smartphone, Bot } from 'lucide-react';
 import Seo from '../components/Seo';
@@ -83,6 +83,7 @@ export default function SewaAgenAiPage() {
   const [index, setIndex] = useState(0);
   const paused = useRef(false);
   const activeSlideIndex = index % SLIDES.length;
+  const [ratios, setRatios] = useState<Record<string, number>>({});
   const next = useCallback(() => setIndex((i) => (i + 1) % SLIDES.length), [SLIDES.length]);
   useEffect(() => {
     const t = window.setInterval(() => { if (!paused.current) next(); }, SLIDE_INTERVAL);
@@ -254,14 +255,16 @@ export default function SewaAgenAiPage() {
       {/* Slider (sama seperti halaman Buat Pesanan) */}
       <Reveal delay={40}>
         <div
-          className="relative mx-auto aspect-[16/9] w-full max-w-2xl overflow-hidden rounded-[22px] border border-slate-200 shadow-[0_18px_44px_-28px_rgba(15,23,42,0.5)] dark:border-slate-700/60 sm:aspect-[21/8] lg:!aspect-[21/7]"
+          className="relative mx-auto aspect-[16/9] w-full max-w-2xl overflow-hidden rounded-[22px] border border-slate-200 shadow-[0_18px_44px_-28px_rgba(15,23,42,0.5)] dark:border-slate-700/60 sm:aspect-[21/8] lg:![aspect-ratio:var(--slide-aspect)]"
+          style={{ '--slide-aspect': ratios[SLIDES[activeSlideIndex].url] || 3 } as CSSProperties}
+          data-slider-agent-ai="true"
           onMouseEnter={() => (paused.current = true)}
           onMouseLeave={() => (paused.current = false)}
         >
           <div className="flex h-full transition-transform duration-500 ease-out" style={{ width: `${SLIDES.length * 100}%`, transform: `translateX(-${activeSlideIndex * (100 / SLIDES.length)}%)` }}>
             {SLIDES.map((s) => (
               <div key={s.url} className="h-full" style={{ width: `${100 / SLIDES.length}%` }}>
-                <img src={s.url} alt={s.title} className="h-full w-full object-cover" loading="lazy" />
+                <img src={s.url} alt={s.title} className="h-full w-full object-cover lg:object-contain" onLoad={(event) => { const { naturalWidth, naturalHeight } = event.currentTarget; if (naturalWidth && naturalHeight) setRatios((old) => old[s.url] === naturalWidth / naturalHeight ? old : { ...old, [s.url]: naturalWidth / naturalHeight }); }} loading={s.url === SLIDES[0].url ? 'eager' : 'lazy'} />
               </div>
             ))}
           </div>

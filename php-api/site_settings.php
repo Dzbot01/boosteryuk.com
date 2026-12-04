@@ -143,6 +143,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['asset'] ?? '') === 'hero') {
     exit;
 }
 
+/* Pengetahuan AI adalah informasi publik; jangan simpan rahasia di sini. */
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['ai'] ?? '') === '1') {
+    try {
+        list($settings) = load_site($sdb);
+        $ai = $settings['aiKnowledge'] ?? [];
+        if (!is_array($ai)) $ai = [];
+        out(['ok' => true, 'aiKnowledge' => [
+            'knowledge' => is_string($ai['knowledge'] ?? null) ? $ai['knowledge'] : '',
+            'prohibitions' => is_string($ai['prohibitions'] ?? null) ? $ai['prohibitions'] : '',
+            'obligations' => is_string($ai['obligations'] ?? null) ? $ai['obligations'] : '',
+        ]]);
+    } catch (Throwable $e) { out(['ok' => false, 'message' => 'Pengaturan AI tidak dapat dibaca.'], 503); }
+}
+
 /* ===================== GET (publik) ===================== */
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     try {
@@ -275,6 +289,18 @@ if (array_key_exists('ppobNews', $patch) && is_array($patch['ppobNews'])) {
         }
     }
     $clean['ppobNews'] = ['berita' => $berita, 'kartu' => $kartu];
+}
+/* ----- Pengetahuan dan arahan AI (hanya admin root) ----- */
+if (array_key_exists('aiKnowledge', $patch)) {
+    if (!empty($_SERVER['HTTP_X_CHILD_PANEL'])) out(['ok' => false, 'message' => 'Pengaturan AI hanya untuk admin root.'], 403);
+    $ai = $patch['aiKnowledge'];
+    if (!is_array($ai)) out(['ok' => false, 'message' => 'Pengaturan AI tidak valid.'], 400);
+    $cleanAi = [];
+    foreach (['knowledge', 'prohibitions', 'obligations'] as $key) {
+        if (!isset($ai[$key]) || !is_string($ai[$key]) || mb_strlen($ai[$key], 'UTF-8') > 4000) out(['ok' => false, 'message' => 'Setiap kolom AI harus berupa teks maksimal 4000 karakter.'], 400);
+        $cleanAi[$key] = trim($ai[$key]);
+    }
+    $clean['aiKnowledge'] = $cleanAi;
 }
 /* ----- Tema ----- */
 foreach (['brandAccent', 'headerTint', 'menuActive'] as $k) {
