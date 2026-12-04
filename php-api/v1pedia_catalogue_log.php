@@ -45,32 +45,48 @@ function v1_debug_catalogue(&$diag, $rows) {
         if (!is_finite($price) || !is_finite($unit) || $price < 0 || $unit <= 0 || $min < 1 || $max < $min || !is_finite($price * 1000 / $unit)) $diag['gagal_batas']++;
     }
 }
-/** Jangan menyimpan log di dalam document root atau mencetak isi gagal tulis ke klien. */
+/** File PHP hanya berisi angka/label yang diizinkan dan berhenti saat dibuka lewat web. */
 function v1_debug_write($diag) {
-    $configuredRoot = (string)($_SERVER['DOCUMENT_ROOT'] ?? '');
-    $root = $configuredRoot !== '' ? realpath($configuredRoot) : false;
-    if (!$root || $root === DIRECTORY_SEPARATOR) { error_log('V1Pedia: document root tidak tersedia; log katalog tidak ditulis.'); return false; }
-    $parent = dirname($root);
-    if ($parent === $root) return false;
-    $dir = $parent . '/v1pedia-private-logs';
-    if (is_link($dir)) return false;
-    if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
-        error_log('V1Pedia: direktori log privat tidak dapat dibuat.'); return false;
+    $allowed = [
+        'tahap' => ['memuat_library','konfigurasi','koneksi','respons','filter','selesai'],
+        'gagal' => ['ditolak_provider','kesalahan'], 'konfigurasi' => ['file_tidak_ada','tidak_lengkap','gagal_dimuat'],
+        'json' => ['tidak_ada','tidak_valid','bukan_objek','valid'], 'response' => ['true','false','lain_atau_tidak_ada'],
+        'penolakan' => ['ip','autentikasi','batas','lain_atau_tidak_diketahui'], 'data' => ['bukan_array','list','objek'],
+        'katalog' => ['bukan_list'], 'diagnostik' => ['gagal'],
+    ];
+    $numbers = ['http','curl_errno','total','baris_objek','ada_category_name','ada_category','kategori_tepat',
+        'kategori_legends','kategori_mirip','tipe_default','tipe_lain_atau_kosong','gagal_id_nama','gagal_angka','gagal_batas','diterima'];
+    $safe = ['waktu_utc' => gmdate('c')];
+    foreach ($allowed as $key => $values) {
+        if (isset($diag[$key]) && in_array($diag[$key], $values, true)) $safe[$key] = $diag[$key];
     }
-    $realDir = realpath($dir);
-    if (!$realDir || $realDir === $root || strpos($realDir . '/', $root . '/') === 0) return false;
-    $file = $realDir . '/catalogue.log';
+    foreach ($numbers as $key) {
+        if (isset($diag[$key]) && is_int($diag[$key]) && $diag[$key] >= 0 && $diag[$key] <= 1000000000) $safe[$key] = $diag[$key];
+    }
+    $line = json_encode($safe, JSON_UNESCAPED_SLASHES);
+    if ($line === false) return false;
+    $guard = "<?php http_response_code(404); exit; ?>\n";
+    $file = __DIR__ . '/v1pedia_catalogue_debug.php';
     if (is_link($file)) return false;
-    $handle = @fopen($file, 'c');
-    if (!$handle) { error_log('V1Pedia: log privat tidak dapat ditulis.'); return false; }
+    $handle = @fopen($file, 'c+');
+    if (!$handle) { error_log('V1Pedia: file log katalog tidak dapat ditulis.'); return false; }
     @chmod($file, 0600);
     $ok = false;
-    if (flock($handle, LOCK_EX)) {
+    if (@flock($handle, LOCK_EX)) {
         $size = fstat($handle)['size'] ?? 0;
-        if ($size >= 262144) { ftruncate($handle, 0); rewind($handle); }
-        else fseek($handle, 0, SEEK_END);
-        $line = json_encode(['waktu_utc' => gmdate('c')] + $diag, JSON_UNESCAPED_SLASHES);
-        if ($line !== false) $ok = fwrite($handle, $line . "\n") !== false;
+        if ($size === 0) {
+            if (fwrite($handle, $guard) !== strlen($guard)) { flock($handle, LOCK_UN); fclose($handle); return false; }
+        } else {
+            rewind($handle);
+            if (fread($handle, strlen($guard)) !== $guard) { flock($handle, LOCK_UN); fclose($handle); return false; }
+        }
+        if ($size >= 262144) {
+            if (!ftruncate($handle, 0)) { flock($handle, LOCK_UN); fclose($handle); return false; }
+            rewind($handle);
+            if (fwrite($handle, $guard) !== strlen($guard)) { flock($handle, LOCK_UN); fclose($handle); return false; }
+        }
+        fseek($handle, 0, SEEK_END);
+        $ok = fwrite($handle, $line . "\n") === strlen($line) + 1;
         flock($handle, LOCK_UN);
     }
     fclose($handle);
