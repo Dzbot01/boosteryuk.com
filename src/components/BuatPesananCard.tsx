@@ -609,7 +609,7 @@ const handleOrder = async () => {
      // Riwayat pesanan & pendapatan child panel dicatat oleh order.php di server
      // (dulu dikirim lagi dari browser → riwayat dobel & harga bisa dipalsukan).
 
-      const successMessage = orderIdFinal.startsWith('S2-PENDING-') || orderIdFinal.startsWith('S3-PENDING-') ? result.message : `Pesanan berhasil dibuat. ID #${orderIdFinal}`;
+      const successMessage = orderIdFinal.startsWith('S2-PENDING-') || orderIdFinal.startsWith('S3-PENDING-') || orderIdFinal.startsWith('V1-PENDING-') ? result.message : `Pesanan berhasil dibuat. ID #${orderIdFinal}`;
       setOrderNotice({ ok: true, message: successMessage });
 
       setDescriptionRead(false);setTargetConfirmed(false);

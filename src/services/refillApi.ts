@@ -117,6 +117,19 @@ async function server4(action: 'refill' | 'refill_status', orderId: string): Pro
   }
 }
 
+/** V1 memakai ID refill terpisah; pemetaan disimpan server dan hanya pemilik dapat mengakses. */
+async function v1Refill(action: 'refill' | 'refill_status', orderId: string): Promise<RefillResult> {
+  try {
+    const response = await fetch(`${MAIN_API}/v1pedia_refill.php`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ action, id: orderId, token: localStorage.getItem('token') }),
+    });
+    const data = (await response.json()) as RefillResponse;
+    if (!response.ok) return { ok: false, message: data.msg || `HTTP ${response.status}`, refillId: null, status: null };
+    return mapRefill(data, action, orderId);
+  } catch { return { ok: false, message: 'Refill belum dapat diproses. Coba lagi atau hubungi admin.', refillId: null, status: null }; }
+}
+
 /** Urutan percobaan auto-deteksi: prefix menentukan server utama, sisanya coba satu persatu. */
 function providerOrder(orderId: string): Array<1 | 3 | 4> {
   if (orderId.startsWith('S3-')) return [3];
@@ -126,6 +139,7 @@ function providerOrder(orderId: string): Array<1 | 3 | 4> {
 }
 
 async function withFallback(action: 'refill' | 'refill_status', orderId: string): Promise<RefillResult> {
+  if (orderId.startsWith('V1-')) return v1Refill(action, orderId);
   const order = providerOrder(orderId);
   if (order.length === 0) {
     return { ok: false, message: 'Refill Server 2 belum tersedia. Hubungi admin.', refillId: action === 'refill' ? null : orderId, status: null };

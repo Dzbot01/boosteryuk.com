@@ -101,7 +101,7 @@ export function parseOrderIds(raw: string): { ids: string[]; invalid: string[] }
   const invalid: string[] = [];
 
   for (const p of unique) {
-    if (/^(?:\d+|S2-(?:\d+|PENDING-[a-f0-9]+)|S3-(?:\d+|PENDING-[a-f0-9]+)|S4-(?:\d+|PENDING-[a-f0-9]+))$/.test(p)) ids.push(p);
+    if (/^(?:\d+|S2-(?:\d+|PENDING-[a-f0-9]+)|S3-(?:\d+|PENDING-[a-f0-9]+)|S4-(?:\d+|PENDING-[a-f0-9]+)|V1-(?:\d+|PENDING-[a-f0-9]+))$/.test(p)) ids.push(p);
     else invalid.push(p);
   }
 
@@ -151,7 +151,7 @@ async function lookupViaPrimary(rawInput: string): Promise<LookupResult> {
 
 
   const invalidFailures: LookupFailure[] = ids.length > 0
-   ? invalid.map((id) => ({ id, reason: 'Dilewati — format ID tidak valid (angka, S2-ID, S3-ID, atau S4-ID).' }))
+   ? invalid.map((id) => ({ id, reason: 'Dilewati — format ID tidak valid (angka, S2-ID, S3-ID, S4-ID, atau V1-ID).' }))
     : [];
 
   const finish = (r: Omit<LookupResult, 'debug'>, dbg: DebugInfo): LookupResult => ({
@@ -166,12 +166,12 @@ async function lookupViaPrimary(rawInput: string): Promise<LookupResult> {
       {
         ok: false,
         message: invalid.length > 0
-         ? `ID tidak valid: ${invalid.join(', ')}. Gunakan ID angka, S2-ID, S3-ID, atau S4-ID, maks ${MAX_IDS} ID dipisah koma.`
+         ? `ID tidak valid: ${invalid.join(', ')}. Gunakan ID angka, S2-ID, S3-ID, S4-ID, atau V1-ID, maks ${MAX_IDS} ID dipisah koma.`
           : 'Masukkan minimal satu ID pesanan.',
         orders: [],
         failures: invalid.map((id) => ({
           id,
-          reason: 'Format tidak valid — gunakan angka, S2-ID, S3-ID, atau S4-ID.',
+          reason: 'Format tidak valid — gunakan angka, S2-ID, S3-ID, S4-ID, atau V1-ID.',
         })),
       },
       blankDebug(rawInput),
@@ -344,8 +344,9 @@ export async function checkOrderStatus(rawInput: string): Promise<LookupResult> 
   const s2 = ids.filter((id) => id.startsWith('S2-'));
   const s3 = ids.filter((id) => id.startsWith('S3-'));
   const s4 = ids.filter((id) => id.startsWith('S4-'));
-  const plain = ids.filter((id) => !id.startsWith('S2-') && !id.startsWith('S3-') && !id.startsWith('S4-'));
-  const groups = [s2, s3, s4, plain].filter((g) => g.length > 0);
+  const v1 = ids.filter((id) => id.startsWith('V1-'));
+  const plain = ids.filter((id) => !id.startsWith('S2-') && !id.startsWith('S3-') && !id.startsWith('S4-') && !id.startsWith('V1-'));
+  const groups = [s2, s3, s4, ...v1.map((id) => [id]), plain].filter((g) => g.length > 0);
   if (groups.length > 1) {
     const parts = await Promise.all(groups.map((g) => checkOrderStatus(g.join(','))));
     return { ok: parts.some((p) => p.ok), message: 'Pemeriksaan semua server selesai.', orders: parts.flatMap((p) => p.orders), failures: [...parts.flatMap((p) => p.failures), ...invalid.map((id) => ({ id, reason: 'ID tidak valid.' }))], debug: parts[0].debug };

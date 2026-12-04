@@ -25,6 +25,7 @@ if (!function_exists('osx_is_pending_slug')) {
     function osx_provider_of($id) {
         $id = (string)$id;
         if (osx_is_pending_slug($id)) return null;
+        if (preg_match('/^V1-[0-9]+$/', $id)) return 'v1pedia';
         if (preg_match('/^S2-[0-9]+$/', $id)) return 'naizop';
         if (preg_match('/^S3-[0-9]+$/', $id)) return 'medanpedia';
         if (preg_match('/^S4-[0-9]+$/', $id)) return 'smmgen';
@@ -140,6 +141,11 @@ if (!function_exists('osx_is_pending_slug')) {
             // 1) Fungsi cek status yang SAMA dengan halaman Cek Status Pesanan: proxy PHP
             //    sesuai prefix ID (status.php / naizop_status.php / medanpedia_status.php /
             //    smmgen_status.php) dipanggil lewat HTTP dengan body JSON {id}.
+            if ($prov === 'v1pedia') {
+                require_once __DIR__ . '/v1pedia_lib.php';
+                $data = v1_call('status', ['id' => (int)substr((string)$id, 3)]);
+                return is_string($data['status'] ?? null) ? $data['status'] : null;
+            }
             $proxyFile = ['fayupedia' => 'status.php', 'naizop' => 'naizop_status.php',
                 'medanpedia' => 'medanpedia_status.php', 'smmgen' => 'smmgen_status.php'][$prov];
             $st = osx_status_via_proxy($id, $proxyFile);

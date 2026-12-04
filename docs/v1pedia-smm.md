@@ -1,0 +1,17 @@
+# Integrasi katalog tambahan Server 1
+
+## Konfigurasi dan deploy
+
+1. Unggah `v1pedia_lib.php`, `v1pedia_services.php`, `v1pedia_status.php`, `v1pedia_refill.php`, `order.php`, `order_price.php`, `order_status_lib.php`, dan `admin_data.php` ke folder `/api` hosting, bersama frontend yang sudah dibangun. Unggah seluruh file pada rilis yang sama sebelum membuka layanan ke pelanggan.
+2. Salin `php-api/v1pedia_config.example.php` menjadi `/api/v1pedia_config.php`, isi API ID, API key, dan secret key **di hosting**. Jangan commit atau memasukkannya ke browser. Bila penyedia memakai daftar IP, daftarkan IP keluar hosting PHP, bukan IP pengunjung.
+3. Tabel `users` dan `riwayat_pesanan` harus menggunakan InnoDB agar debit dan riwayat pending dapat dicatat atomik; order V1 ditolak sebelum debit jika syarat ini tidak terpenuhi. MySQL memerlukan izin `CREATE TABLE` untuk tabel `v1pedia_refill_requests` (InnoDB), atau tabel tersebut harus dibuat terlebih dahulu dengan skema pada `v1pedia_refill.php`. Tanpa penyimpanan ini refill ditolak sebelum memanggil provider. Pastikan server dapat POST form-encoded melalui HTTPS ke v1pedia.com.
+4. Verifikasi lewat akun uji: kategori, harga, pesanan nominal kecil, status, refill dan status refill. Pantau log server tanpa merekam token/kredensial. Belum ada verifikasi API dan MySQL produksi dalam sandbox.
+
+## Perilaku
+
+- Katalog digabung ke Server 1 hanya bila nama kategori tepat `Mobile Legend Squad Verifed` (abaikan kapitalisasi dan spasi di tepi). Layanan `Default` saja yang disertakan: dokumentasi order belum mencakup parameter tipe lain. Layanan lain tetap diabaikan agar pesanan tidak terkirim tanpa data yang dibutuhkan.
+- Harga `price` dinormalisasi sesuai jumlah unit `rate` menjadi harga per 1.000, lalu markup yang sama dengan Server 1 diterapkan. Sebelum memotong saldo, server mengambil ulang katalog, memeriksa kategori, ID, batas jumlah dan harga. Kegagalan verifikasi menolak order, tidak menggunakan harga browser.
+- ID layanan `V1:<id>` dan ID pesanan `V1-<id>` mencegah bentrok dengan penyedia lain. Status dan refill diarahkan berdasarkan awalan ini; status riwayat otomatis juga memakai provider yang benar. Pengaturan tutup Server 1 tetap berlaku.
+- Untuk order, penolakan, timeout, HTTP error, atau respons yang tidak dikenali diperlakukan sebagai hasil **tidak pasti**, karena kontrak respons gagal yang menjamin tidak ada pesanan belum diberikan: tidak dikirim ulang atau dikembalikan otomatis. Pesanan diberi ID `V1-PENDING-...` agar admin merekonsiliasi dengan penyedia sebelum bertindak. Di Data Pesanan admin dapat mengganti ID tersebut dengan ID provider yang sudah diverifikasi; saldo dan status tidak otomatis diubah. Jika tidak ada pesanan, admin perlu mengembalikan saldo secara manual setelah memeriksa.
+- Status refill membutuhkan ID refill, bukan ID order. Server memetakan keduanya, membatasi akses ke pemilik atau admin, dan menyimpan slot sebelum mengirim agar permintaan paralel/ambigu tidak mengirim ulang. Status terminal yang telah dicek memungkinkan refill berikutnya. Slot tanpa ID akibat hasil tidak pasti perlu diperiksa admin sebelum ditangani manual; jangan menghapus slot tanpa memastikan di provider.
+- URL/parameter, bentuk sukses, dan harga berasal dari dokumentasi pengguna. Pengiriman body form-encoded mengikuti pola integrasi yang ada, tetapi belum diuji langsung ke provider. Pastikan kontrak respons gagal dan perilaku order di provider sebelum mengaktifkan layanan berbayar.

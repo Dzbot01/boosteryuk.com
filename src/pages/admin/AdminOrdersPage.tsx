@@ -14,7 +14,7 @@ const ST: Record<OrderStatus, string> = {
 };
 const ST_LABEL: Record<OrderStatus, string> = { selesai: 'Selesai', proses: 'Diproses', pending: 'Pending', batal: 'Batal' };
 /** Refill & cek status ke provider hanya untuk pesanan SMM dengan ID provider (angka). */
-const providerId = (o: AdminOrder) => (o.type === 'smm' && /^\d+$/.test(o.order_id) ? o.order_id : null);
+const providerId = (o: AdminOrder) => (o.type === 'smm' && /^(?:\d+|V1-[1-9]\d*)$/.test(o.order_id) ? o.order_id : null);
 
 /** Admin utama: tabel pesanan SEMUA user + aksi refill & cek status provider. */
 export default function AdminOrdersPage() {
@@ -76,9 +76,11 @@ export default function AdminOrdersPage() {
   const editId = async (o: AdminOrder) => {
     if (busy) return;
     setErr('');
-    const next = window.prompt('ID provider SMM baru (angka). Perubahan juga memperbarui relasi profit dan child panel.', o.order_id)?.trim();
+    const v1Pending = /^V1-PENDING-[a-f0-9]{16}$/.test(o.order_id);
+    const raw = window.prompt(v1Pending ? 'Masukkan ID pesanan V1 yang sudah diverifikasi (angka).' : 'ID provider SMM baru (angka). Perubahan juga memperbarui relasi profit dan child panel.', v1Pending ? '' : o.order_id)?.trim();
+    const next = v1Pending && raw && /^\d+$/.test(raw) ? `V1-${raw}` : raw;
     if (!next || next === o.order_id) return;
-    if (!/^\d{1,64}$/.test(next)) return setErr('ID provider harus angka, maksimal 64 digit.');
+    if (!(v1Pending ? /^V1-[1-9]\d{0,17}$/.test(next) : /^\d{1,64}$/.test(next))) return setErr('ID provider tidak valid.');
     if (!window.confirm(`Ganti ID #${o.order_id} menjadi #${next}?`)) return;
     setBusy(`e${o.id}`);
     const r = await adminDataApi.setOrderId(o.id, next);
@@ -160,7 +162,7 @@ export default function AdminOrdersPage() {
                     <button type="button" onClick={() => void navigator.clipboard?.writeText(o.order_id).then(() => { setCopied(o.id); window.setTimeout(() => setCopied(0), 1200); })} className="inline-flex items-center gap-1 font-mono text-[12px] font-bold text-slate-600 hover:text-cyan-700 dark:text-slate-300" title="Salin ID">
                       #{o.order_id} {copied === o.id ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3 opacity-40" />}
                     </button>
-                    {o.type === 'smm' && <button disabled={!!busy} onClick={() => void editId(o)} className="ml-2 inline-flex text-cyan-700 disabled:opacity-50" title="Ubah ID pesanan" aria-label={`Ubah ID pesanan ${o.order_id}`}><Pencil className="h-3.5 w-3.5"/></button>}
+                    {o.type === 'smm' && <button disabled={!!busy || (o.order_id.startsWith('V1-') && !o.order_id.startsWith('V1-PENDING-'))} onClick={() => void editId(o)} className="ml-2 inline-flex text-cyan-700 disabled:opacity-50" title="Ubah ID pesanan" aria-label={`Ubah ID pesanan ${o.order_id}`}><Pencil className="h-3.5 w-3.5"/></button>}
                     {pid && <button disabled={!!busy} onClick={() => void status_(o)} className="ml-2 inline-flex items-center gap-1 text-xs font-semibold text-cyan-700 disabled:opacity-50" title={`Cek ID ${o.order_id}`}><SearchCheck className="h-3.5 w-3.5"/> Cek</button>}
                   </td>
                   <td className="px-4 py-3 text-right font-mono">{o.quantity.toLocaleString('id-ID')}</td>

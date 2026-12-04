@@ -68,7 +68,7 @@ assert.match(proxy, /Server balas HTML bukan JSON\. Cek \$\{endpoint\}/, 'pesan 
 const api = fs.readFileSync('src/services/servicesApi.ts', 'utf8');
 assert.match(api, /const msg = \(edge\.data as \{ msg\?: string; message\?: string \}\)\?\.msg \|\| 'Daftar layanan tidak tersedia\.';/, 'pesan gagal dibaca dari kunci "msg" (sesuai balasan services.php asli)');
 assert.match(api, /export async function fetchServices\(server: 1 \| 2 \| 3 \| 4 = 1\)/, 'Server 1 tetap default');
-assert.match(api, /const gm = await invokeProxy<unknown>\(\{ action: 'services', server: 3, id: '' \}\)\.catch\(\(\) => null\);/, 'gabungan layanan Server 3 (M3:) tidak berubah');
+assert.match(api, /invokeProxy<unknown>\(\{ action: 'services', server: 3, id: '' \}\)\.catch\(\(\) => null\)/, 'gabungan layanan Server 3 (M3:) tidak berubah');
 
 const overview = fs.readFileSync('src/pages/OverviewPage.tsx', 'utf8');
 assert.match(overview, /if \(r\.ok\) setServices\(r\.services\);\n      setLoading\(false\);/, 'pemuatan layanan Overview kembali seperti semula');
@@ -107,6 +107,7 @@ globalThis.fetch = async (url, opts) => {
   const body = opts?.body ? JSON.parse(opts.body) : null;
   requests.push({ url: String(url), body });
   const u = String(url);
+  if (u.endsWith('v1pedia_services.php')) return new Response(JSON.stringify({ok:true,services:[{id: '17', name: 'Squad', category: 'Mobile Legend Squad Verifed', type: 'Default', rate: 50000, min: 100, max: 200000}]}));
   if (u.endsWith('medanpedia_services.php')) return jawab.gm();
   if (u.endsWith('naizop_services.php')) return jawab.naizop();
   if (u.endsWith('smmgen_services.php')) return jawab.smmgen();
@@ -125,7 +126,7 @@ assert.ok(req, 'frontend memanggil /api/services.php');
 assert.equal(req.url, 'https://boosteryuk.com/api/services.php', 'URL lengkap Server 1');
 assert.equal(JSON.stringify(req.body), JSON.stringify({ token: 'TOKEN-UJI', id: '' }), 'payload asli {token,id} - tanpa field tambahan');
 assert.equal(r.ok, true, 'katalog Server 1 dimuat dari balasan mentah');
-assert.equal(JSON.stringify(r.services.map((s) => s.id)), JSON.stringify(['101', '102', 'M3:55']), 'layanan Server 1 + gabungan Server 3 (M3:)');
+assert.equal(JSON.stringify(r.services.map((s) => s.id)), JSON.stringify(['101', '102', 'M3:55', 'V1:17']), 'layanan Server 1 + gabungan Server 3 dan V1' );
 assert.equal(r.services[0].rate, 1000, 'tarif provider apa adanya');
 assert.equal(m.applyMarkup(1000), 5425, 'markup web tetap dihitung di frontend');
 

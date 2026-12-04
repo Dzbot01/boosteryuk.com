@@ -65,6 +65,8 @@ $service  = trim($data['serviceId'] ?? $data['service'] ?? '');
 $link     = trim($data['target'] ?? $data['link'] ?? '');
 $quantity = (int)($data['quantity'] ?? 0);
 $comments = trim($data['comments'] ?? '');
+$isV1 = $server === 1 && str_starts_with($service, 'V1:');
+if ($isV1 && $comments !== '') { http_response_code(400); echo json_encode(['ok'=>false,'message'=>'Jenis pesanan ini belum didukung.']); exit; }
 $clientPrice = floatval($data['price'] ?? 0);
 $serviceName = mb_substr(strip_tags(trim($data['serviceName'] ?? $service)), 0, 255);
 
@@ -93,7 +95,7 @@ try {
 } catch (Throwable $e) {
     http_response_code(503);echo json_encode(['ok'=>false,'message'=>in_array($server, [2, 3, 4], true) ? $e->getMessage() : 'Harga tidak dapat diverifikasi.','orderId'=>null]);exit;
 }
-if (($server === 2 || $server === 3 || $server === 4) && $calc['price'] === null) { http_response_code(503);echo json_encode(['ok'=>false,'message'=>'Harga Server '.$server.' tidak dapat diverifikasi.']);exit; }
+if (($isV1 || $server === 2 || $server === 3 || $server === 4) && $calc['price'] === null) { http_response_code(503);echo json_encode(['ok'=>false,'message'=>'Harga Server '.$server.' tidak dapat diverifikasi.']);exit; }
 $price = $calc['price'];
 if ($price === null && !empty($calc['unknown'])) {
     http_response_code(400);
@@ -116,29 +118,83 @@ if ($price <= 0) {
     exit;
 }
 
-// 3. POTONG SALDO ATOMIK (gagal bila saldo kurang — termasuk saat 2 order dikirim bersamaan)
-$stmt = $conn->prepare("UPDATE users SET balance = balance - ? WHERE id = ? AND balance >= ?");
-$stmt->bind_param("did", $price, $user_id, $price);
-$stmt->execute();
-$paid = $stmt->affected_rows === 1;
-$stmt->close();
-if(!$paid){
-    http_response_code(400);
-    echo json_encode(["ok" => false, "message" => "Saldo profil tidak cukup. Saldo: Rp ".number_format((float)$user['balance'],0,',','.'), "orderId" => null]);
-    exit;
+// 3. V1: reservasi debit dan riwayat pending dalam satu transaksi sebelum
+// menghubungi provider. Gangguan setelah commit tetap menyisakan jejak untuk admin.
+$v1HistoryId = 0; $v1PendingId = null;
+if ($isV1) {
+    try { riwayat_ensure_columns($conn); } catch (Throwable $e) { /* target opsional */ }
+    try { $v1TargetWidth = riwayat_target_width($conn); } catch (Throwable $e) { $v1TargetWidth = 0; }
+    try {
+        $engines = $conn->query("SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('users','riwayat_pesanan')");
+        $safeTables = [];
+        while ($engines && ($table = $engines->fetch_assoc())) if (strtolower((string)$table['ENGINE']) === 'innodb') $safeTables[strtolower((string)$table['TABLE_NAME'])] = true;
+        if (empty($safeTables['users']) || empty($safeTables['riwayat_pesanan'])) throw new RuntimeException('Transaksi tidak tersedia.');
+        if (!$conn->begin_transaction()) throw new RuntimeException('Transaksi tidak tersedia.'); }
+    catch (Throwable $e) { http_response_code(503); echo json_encode(['ok'=>false,'message'=>'Pesanan belum dapat diproses. Saldo tidak dipotong.','orderId'=>null]); exit; }
+}
+try {
+    $stmt = $conn->prepare("UPDATE users SET balance = balance - ? WHERE id = ? AND balance >= ?");
+    $stmt->bind_param("did", $price, $user_id, $price);
+    if (!$stmt->execute()) throw new RuntimeException('Debit gagal.');
+    $paid = $stmt->affected_rows === 1; $stmt->close();
+    if (!$paid) {
+        if ($isV1) $conn->rollback();
+        http_response_code(400);
+        echo json_encode(["ok" => false, "message" => "Saldo profil tidak cukup. Saldo: Rp ".number_format((float)$user['balance'],0,',','.'), "orderId" => null]); exit;
+    }
+    if ($isV1) {
+        $v1PendingId = 'V1-PENDING-'.bin2hex(random_bytes(8));
+        $pendingStatus = 'pending';
+        if ($v1TargetWidth > 0) {
+            $targetVal = mb_substr($link, 0, $v1TargetWidth);
+            $stmt = $conn->prepare("INSERT INTO riwayat_pesanan (user_id, order_id, service_name, quantity, price, status, target) VALUES (?,?,?,?,?,?,?)");
+            $stmt->bind_param("issidss", $user_id, $v1PendingId, $serviceName, $quantity, $price, $pendingStatus, $targetVal);
+        } else {
+            $stmt = $conn->prepare("INSERT INTO riwayat_pesanan (user_id, order_id, service_name, quantity, price, status) VALUES (?,?,?,?,?,?)");
+            $stmt->bind_param("issids", $user_id, $v1PendingId, $serviceName, $quantity, $price, $pendingStatus);
+        }
+        if (!$stmt->execute()) throw new RuntimeException('Riwayat gagal disimpan.');
+        $v1HistoryId = (int)$conn->insert_id; $stmt->close();
+        if (!$v1HistoryId || !$conn->commit()) throw new RuntimeException('Reservasi gagal disimpan.');
+    }
+} catch (Throwable $e) {
+    if ($isV1) { $conn->rollback(); http_response_code(503); echo json_encode(['ok'=>false,'message'=>'Pesanan belum dapat diproses. Periksa saldo dan riwayat sebelum mencoba lagi.','orderId'=>null]); exit; }
+    throw $e;
 }
 $stmt = $conn->prepare("SELECT balance FROM users WHERE id = ?");
-$stmt->bind_param("i", $user_id);
-$stmt->execute();
-$new_balance = (float)$stmt->get_result()->fetch_assoc()['balance'];
-$stmt->close();
+$stmt->bind_param("i", $user_id); $stmt->execute();
+$new_balance = (float)$stmt->get_result()->fetch_assoc()['balance']; $stmt->close();
 
 $provider_order_id = null;
 $final_status = 'pending';
 $provider_msg = 'Order masuk antrian. Menunggu eksekusi provider.';
 
 // Server 2 order IDs are namespaced, preventing collisions with Server 1.
-if ($server === 2) {
+if ($isV1) {
+    require_once __DIR__.'/v1pedia_lib.php';
+    try {
+        $v1 = v1_call('order', ['service' => (int)substr($service, 3), 'target' => $link, 'quantity' => $quantity]);
+    } catch (Throwable $e) {
+        // Belum ada kontrak respons gagal yang menjamin order tidak pernah dibuat.
+        // Jangan refund/kirim ulang otomatis sebelum admin merekonsiliasi.
+        $v1 = null;
+    }
+    $v1id = is_array($v1) ? (string)($v1['id'] ?? '') : '';
+    $provider_order_id = $v1PendingId;
+    $provider_msg = 'Status pengiriman belum pasti. Admin akan memeriksa; jangan kirim ulang.';
+    if (preg_match('/^[1-9][0-9]{0,17}$/', $v1id)) {
+        $confirmedId = 'V1-'.$v1id;
+        try {
+            $st = $conn->prepare('SELECT id FROM riwayat_pesanan WHERE order_id=? AND id<>? LIMIT 1');
+            $st->bind_param('si', $confirmedId, $v1HistoryId); $st->execute(); $duplicate = $st->get_result()->fetch_assoc(); $st->close();
+            if ($duplicate) throw new RuntimeException('ID sudah digunakan.');
+            $st = $conn->prepare('UPDATE riwayat_pesanan SET order_id=? WHERE id=? AND user_id=? AND order_id=?');
+            $st->bind_param('siis', $confirmedId, $v1HistoryId, $user_id, $v1PendingId);
+            $changed = $st->execute() && $st->affected_rows === 1; $st->close();
+            if ($changed) { $provider_order_id = $confirmedId; $provider_msg = 'Pesanan berhasil dikirim.'; }
+        } catch (Throwable $e) { /* ID pending tetap untuk rekonsiliasi admin. */ }
+    }
+} elseif ($server === 2) {
     try {
         $parsed = n2_call('add', ['service'=>(int)$service,'link'=>$link,'quantity'=>$quantity,'runs'=>1]);
     } catch (Throwable $e) { $parsed = null; }
@@ -246,6 +302,7 @@ if (!$provider_order_id) $provider_order_id = 'ORD-' . time() . '-' . $user_id;
 }
 
 // 6. SIMPAN RIWAYAT — target (link yang diinput user) ikut disimpan bila kolom tersedia.
+if (!$isV1) {
 try { riwayat_ensure_columns($conn); } catch (Throwable $e) { /* hosting tanpa ALTER → lanjut tanpa target */ }
 $tw = 0;
 try { $tw = riwayat_target_width($conn); } catch (Throwable $e) { $tw = 0; }
@@ -267,6 +324,8 @@ if (!$saved) {
     $stmt->bind_param("issids", $user_id, $provider_order_id, $serviceName, $quantity, $price, $final_status);
     $stmt->execute();
     $stmt->close();
+}
+
 }
 
 // 6z. Sinkron status SEKETIKA setelah order tersimpan: 'pending' langsung mengikuti keadaan

@@ -37,6 +37,7 @@ export async function invokeProxy<T = unknown>(
   const server2Id = payload.id?.startsWith('S2-');
   const server3Id = payload.id?.startsWith('S3-');
   const server4Id = payload.id?.startsWith('S4-');
+  const v1Id = payload.id?.startsWith('V1-');
   if (server2Id && (payload.action === 'refill' || payload.action === 'refill_status')) {
     return { ok: false, status: 400, data: null, error: 'Refill Server 2 belum tersedia. Hubungi admin.' };
   }
@@ -46,6 +47,7 @@ export async function invokeProxy<T = unknown>(
       ? `${API_BASE_URL}/medanpedia_services.php`
       : payload.action === 'services' && payload.server === 4
         ? `${API_BASE_URL}/smmgen_services.php`
+      : payload.action === 'status' && v1Id ? `${API_BASE_URL}/v1pedia_status.php`
       : payload.action === 'status' && server2Id ? `${API_BASE_URL}/naizop_status.php`
         : payload.action === 'status' && server3Id ? `${API_BASE_URL}/medanpedia_status.php`
           : payload.action === 'status' && server4Id ? `${API_BASE_URL}/smmgen_status.php`
