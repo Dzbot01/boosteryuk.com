@@ -73,7 +73,7 @@ try {
   let selected, chatState; const onStatusChange = (state) => { chatState = state; }; root = createRoot(document.getElementById('root'));
   await act(async () => root.render(h(Chat, { services, server: 1, loading: false, open: true, onStatusChange, onClose: () => {}, onSelect: (item) => selected = item })));
   const button = (text) => [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === text);
-  assert.ok(document.body.textContent.includes('Kamu lagi cari layanan apa?')); assert.deepEqual(chatState, { open: true, fallback: false });
+  assert.ok(document.body.textContent.includes('Kamu lagi cari layanan apa?')); assert.match(document.body.textContent, /penyedia AI pihak ketiga/); assert.doesNotMatch(document.body.textContent, /openrouter/i); assert.deepEqual(chatState, { open: true, fallback: false });
   const input = document.querySelector('#smm-ai-input');
   await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, 'TikTok'); input.dispatchEvent(new window.Event('input', { bubbles: true })); });
   await act(async () => { button('Kirim').click(); await new Promise(setImmediate); });
@@ -91,12 +91,27 @@ try {
   globalThis.fetch = async () => new Response(fragmented(sse([{ choices: [{ delta: { content: 'Analisis belum selesai.\nPILIHAN:2' }, finish_reason: 'length' }] }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } });
   await act(async () => { button('Bandingkan').click(); await new Promise(setImmediate); });
   assert.match(document.body.textContent, /Analisis belum selesai/); assert.match(document.body.textContent, /Jawaban terpotong/); assert.equal(button('Pesan'), undefined, 'hasil terpotong tidak boleh dipesan');
-  let afterPartial; globalThis.fetch = async (_url, init) => { afterPartial = JSON.parse(init.body); return Response.json({ message: 'Rate limit exceeded', source: 'OpenRouter', upstream_status: 429 }, { status: 502 }); };
+  let afterPartial; globalThis.fetch = async (_url, init) => { afterPartial = JSON.parse(init.body); return Response.json({ message: 'Rate limit OpenRouter.ai exceeded', source: 'OpenRouter', upstream_status: 429 }, { status: 502 }); };
   await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, 'TikTok'); input.dispatchEvent(new window.Event('input', { bubbles: true })); });
   await act(async () => { button('Kirim').click(); await new Promise(setImmediate); });
   assert.ok(afterPartial.messages.every((m) => !m.content.includes('Analisis belum selesai')), 'jawaban parsial tidak menjadi riwayat');
-  assert.match(document.body.textContent, /AI sedang bermasalah/); assert.match(document.body.textContent, /OpenRouter \(HTTP 429\): Rate limit exceeded/); assert.deepEqual(chatState, { open: true, fallback: true });
+  assert.match(document.body.textContent, /AI sedang bermasalah/); assert.match(document.body.textContent, /penyedia AI \(HTTP 429\): Rate limit penyedia AI exceeded/); assert.doesNotMatch(document.body.textContent, /openrouter/i); assert.deepEqual(chatState, { open: true, fallback: true });
   assert.equal(button('Pesan'), undefined, 'rekomendasi lama tidak ditampilkan setelah kegagalan');
+  // Pesan error konfigurasi dan SSE, serta jawaban AI yang menyebut nama provider,
+  // disamarkan hanya di tampilan; kode/status tetap berguna untuk diagnostik.
+  async function sendUiResponse(response) {
+    globalThis.fetch = async () => response;
+    await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, 'tes'); input.dispatchEvent(new window.Event('input', { bubbles: true })); });
+    await act(async () => { button('Kirim').click(); await new Promise(setImmediate); });
+    assert.doesNotMatch(document.body.textContent, /openrouter/i);
+  }
+  await sendUiResponse(Response.json({ message: 'Secret OPENROUTER_API_KEY belum tersedia di Worker.', source: 'Worker' }, { status: 503 }));
+  assert.match(document.body.textContent, /kunci API penyedia AI belum tersedia/);
+  await sendUiResponse(new Response(fragmented(sse([{ error: { message: 'OpenRouter gagal', code: 503 } }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } }));
+  assert.match(document.body.textContent, /penyedia AI \(kode 503\): penyedia AI gagal/);
+  await sendUiResponse(new Response(fragmented(sse([{ choices: [{ delta: { content: 'Jawaban dari OpenRouter.ai' }, finish_reason: 'stop' }] }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } }));
+  assert.match(document.body.textContent, /Jawaban dari penyedia AI/);
+
   globalThis.fetch = async () => new Response(fragmented(sse([{ error: { message: 'Provider overloaded', code: 503 } }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } });
   await assert.rejects(streamSmmAi([{ role: 'user', content: 'tes' }], 'katalog', () => {}, new AbortController().signal), /OpenRouter \(kode 503\): Provider overloaded/);
   globalThis.fetch = async () => new Response(fragmented(sse([{ choices: [{ delta: {}, finish_reason: 'length' }] }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } });
