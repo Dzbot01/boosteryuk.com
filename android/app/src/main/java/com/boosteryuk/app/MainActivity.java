@@ -174,7 +174,7 @@ public class MainActivity extends BridgeActivity {
     Uri.Builder proxy = new Uri.Builder().scheme("https").authority("app.boosteryuk.com").path(path);
     if ("/api/site_settings.php".equals(path)) {
       if ("slide".equals(asset)) {
-        if (uri.getQueryParameters("index").size() != 1 || !uri.getQueryParameter("index").matches("[0-2]")) return null;
+        if (uri.getQueryParameters("index").size() != 1 || !uri.getQueryParameter("index").matches("[0-5]")) return null;
         proxy.appendQueryParameter("asset", "slide").appendQueryParameter("index", uri.getQueryParameter("index"));
       } else if ("hero".equals(asset)) {
         proxy.appendQueryParameter("asset", "hero");

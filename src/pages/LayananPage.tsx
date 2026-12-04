@@ -1,7 +1,7 @@
 import Seo from '../components/Seo';
 import { faqJsonLd, staticSeo } from '../seo/content';
 import SmmPanelInfo from '../components/SmmPanelInfo';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import Reveal from '../components/Reveal';
 import BuatPesananCard from '../components/BuatPesananCard';
@@ -14,10 +14,12 @@ export default function LayananPage() {
 
   const [index, setIndex] = useState(0);
   const paused = useRef(false);
+  const [ratios, setRatios] = useState<Record<string, number>>({});
+  const activeIndex = index % SLIDES.length;
 
   const next = useCallback(() => {
     setIndex((i) => (i + 1) % SLIDES.length);
-  }, []);
+  }, [SLIDES.length]);
 
   // Auto-advance the slider, pausing while the pointer is over it.
   useEffect(() => {
@@ -52,7 +54,9 @@ export default function LayananPage() {
       {/* ================= SLIDER (atas, ukuran lebih kecil) ================= */}
       <Reveal delay={40} className="lg:max-w-3xl">
         <div
-          className="relative mx-auto aspect-[16/9] w-full max-w-2xl overflow-hidden rounded-[22px] border border-slate-200 shadow-[0_18px_44px_-28px_rgba(15,23,42,0.5)] dark:border-slate-700/60 sm:aspect-[21/8] lg:!aspect-[21/7]"
+          className="relative mx-auto aspect-[16/9] w-full max-w-2xl overflow-hidden rounded-[22px] border border-slate-200 shadow-[0_18px_44px_-28px_rgba(15,23,42,0.5)] dark:border-slate-700/60 sm:aspect-[21/8] lg:![aspect-ratio:var(--slide-aspect)]"
+          style={{ '--slide-aspect': ratios[SLIDES[activeIndex].url] || 3 } as CSSProperties}
+          data-slider-layanan="true"
           onMouseEnter={() => (paused.current = true)}
           onMouseLeave={() => (paused.current = false)}
         >
@@ -61,7 +65,7 @@ export default function LayananPage() {
             className="flex h-full transition-transform duration-500 ease-out"
             style={{
               width: `${SLIDES.length * 100}%`,
-              transform: `translateX(-${index * (100 / SLIDES.length)}%)`,
+              transform: `translateX(-${activeIndex * (100 / SLIDES.length)}%)`,
             }}
           >
             {SLIDES.map((slide) => (
@@ -73,7 +77,11 @@ export default function LayananPage() {
                 <img
                   src={slide.url}
                   alt={slide.title}
-                  className="h-full w-full object-cover"
+                  className="h-full w-full object-cover lg:object-contain"
+                  onLoad={(event) => {
+                    const { naturalWidth, naturalHeight } = event.currentTarget;
+                    if (naturalWidth && naturalHeight) setRatios((old) => old[slide.url] === naturalWidth / naturalHeight ? old : { ...old, [slide.url]: naturalWidth / naturalHeight });
+                  }}
                   loading={slide.url === SLIDES[0].url ? 'eager' : 'lazy'}
                 />
               </div>
@@ -88,7 +96,7 @@ export default function LayananPage() {
                 onClick={() => setIndex(i)}
                 aria-label={`Slide ${i + 1}`}
                 className={`h-1.5 rounded-full transition-all duration-300 ${
-                  i === index ? 'w-6 bg-white dark:bg-slate-900' : 'w-1.5 bg-white/50 hover:bg-white/80 dark:bg-slate-900/50'
+                  i === activeIndex ? 'w-6 bg-white dark:bg-slate-900' : 'w-1.5 bg-white/50 hover:bg-white/80 dark:bg-slate-900/50'
                 }`}
               />
             ))}

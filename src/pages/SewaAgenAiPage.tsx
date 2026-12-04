@@ -82,6 +82,7 @@ export default function SewaAgenAiPage() {
   // slider
   const [index, setIndex] = useState(0);
   const paused = useRef(false);
+  const activeSlideIndex = index % SLIDES.length;
   const next = useCallback(() => setIndex((i) => (i + 1) % SLIDES.length), [SLIDES.length]);
   useEffect(() => {
     const t = window.setInterval(() => { if (!paused.current) next(); }, SLIDE_INTERVAL);
@@ -257,7 +258,7 @@ export default function SewaAgenAiPage() {
           onMouseEnter={() => (paused.current = true)}
           onMouseLeave={() => (paused.current = false)}
         >
-          <div className="flex h-full transition-transform duration-500 ease-out" style={{ width: `${SLIDES.length * 100}%`, transform: `translateX(-${index * (100 / SLIDES.length)}%)` }}>
+          <div className="flex h-full transition-transform duration-500 ease-out" style={{ width: `${SLIDES.length * 100}%`, transform: `translateX(-${activeSlideIndex * (100 / SLIDES.length)}%)` }}>
             {SLIDES.map((s) => (
               <div key={s.url} className="h-full" style={{ width: `${100 / SLIDES.length}%` }}>
                 <img src={s.url} alt={s.title} className="h-full w-full object-cover" loading="lazy" />
@@ -266,7 +267,7 @@ export default function SewaAgenAiPage() {
           </div>
           <div className="absolute bottom-4 right-5 flex items-center gap-1.5 sm:bottom-6 sm:right-8">
             {SLIDES.map((s, i) => (
-              <button key={s.url} onClick={() => setIndex(i)} aria-label={`Slide ${i + 1}`} className={`h-1.5 rounded-full transition-all duration-300 ${i === index ? 'w-6 bg-white dark:bg-slate-900' : 'w-1.5 bg-white/50 hover:bg-white/80 dark:bg-slate-900/50'}`} />
+              <button key={s.url} onClick={() => setIndex(i)} aria-label={`Slide ${i + 1}`} className={`h-1.5 rounded-full transition-all duration-300 ${i === activeSlideIndex ? 'w-6 bg-white dark:bg-slate-900' : 'w-1.5 bg-white/50 hover:bg-white/80 dark:bg-slate-900/50'}`} />
             ))}
           </div>
         </div>

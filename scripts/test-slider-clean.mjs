@@ -40,7 +40,8 @@ const CARD = 'className="relative mx-auto aspect-[16/9] w-full max-w-2xl overflo
 const pages = ['src/pages/LayananPage.tsx', 'src/pages/OrderVpsPage.tsx', 'src/pages/SewaAgenAiPage.tsx'];
 for (const f of pages) {
   const page = read(f);
-  assert.ok(page.includes(CARD), `${f}: card slider kembali ke markup asli (relative mx-auto max-w-2xl overflow-hidden)`);
+  const expectedCard = f.endsWith('/LayananPage.tsx') ? CARD.replace('lg:!aspect-[21/7]', 'lg:![aspect-ratio:var(--slide-aspect)]') : CARD;
+  assert.ok(page.includes(expectedCard), `${f}: card slider tetap tanpa wrapper 3D, dengan rasio desktop layanan sesuai gambar`);
   assert.ok(!page.includes('<div className="relative mx-auto w-full max-w-2xl">'), `${f}: wrapper tambahan untuk overlay 3D dihapus`);
   assert.ok(!/EmptyStateModel/.test(page), `${f}: tidak lagi memakai panggung 3D`);
   assert.match(page, /transition-transform duration-500 ease-out/, `${f}: track slider tetap ada`);

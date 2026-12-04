@@ -2,11 +2,11 @@
 
 ## Root admin → Pengaturan Website → Image Slider
 
-Three existing slide slots can each be replaced (JPG/PNG/WebP up to 2 MB, maximum 8192px on either side) or reset to their previous default image. Upload/reset saves immediately with loading/success/error feedback. Existing slide titles/subtitles and the number/order of slides stay unchanged.
+Tiga slide bawaan tetap ada dan dapat diganti atau direset. Admin dapat menambahkan sampai tiga gambar lagi, sehingga maksimal enam slide; gambar tambahan juga dapat diganti atau dihapus. Format JPG/PNG/WebP maksimal 2 MB dan 8192px per sisi. Penyimpanan dilakukan segera dan setiap perubahan memberi status berhasil atau gagal. Slot yang kosong dipakai kembali tanpa menggeser gambar lainnya.
 
-The shared `useSlides()` consumer covers Buat Pesanan (`LayananPage`), Sewa Agen AI and VPS (`OrderVpsPage`). Root changes do not override child-panel custom slides or child default slides.
+`useSlides()` dipakai bersama oleh Buat Pesanan, Sewa Agen AI, dan VPS, sehingga gambar tambahan tampil di ketiganya. Slider child panel tetap terpisah. Hanya slider desktop halaman Buat Pesanan yang mengikuti rasio asli masing-masing gambar tanpa pemotongan; ukuran mobile dan tablet tetap seperti sebelumnya.
 
-Assets live in separate `site_settings` rows `asset_slide_0..2`, not large base64 values inside the main settings JSON/localStorage. Public settings return small versioned refs; public image endpoint is `site_settings.php?asset=slide&index=N&v=HASH`. Saving requires existing session/admin DB verification; requests marked child-panel are rejected. Input index/type/bytes and decoded image MIME/dimensions are validated in PHP. SVG is not accepted. Each slot uses its own row, so updating one doesn't overwrite other slots. Reset removes the custom asset row and the old built-in image is used automatically. The existing table schema is sufficient.
+Gambar disimpan dalam baris `asset_slide_0..5` di `site_settings`, bukan di JSON utama atau localStorage. Pengaturan publik mengembalikan referensi berversi; gambar publik diakses melalui `site_settings.php?asset=slide&index=N&v=HASH`. Penyimpanan tetap memerlukan sesi admin dan menolak child panel. Validasi tipe, ukuran, isi dan dimensi tetap berjalan di PHP. Reset menghapus baris gambar kustom, lalu slot bawaan kembali ke gambar awal; hapus pada slot tambahan menghilangkan slide tersebut. Tidak ada migrasi tabel.
 
 ## Frontend
 
@@ -16,10 +16,10 @@ Assets live in separate `site_settings` rows `asset_slide_0..2`, not large base6
 
 ## Upload
 
-Update **`/api/site_settings.php`**, then build (`npm ci && npm run build`) and upload `dist/` including `images/top-service-google-maps.png`. No new PHP file, SQL migration, API key, or configdb.php change. Table `site_settings` is created by the existing endpoint if missing. Not deployed automatically.
+Upload **`php-api/site_settings.php` terbaru** ke `/api/site_settings.php` terlebih dahulu, lalu build (`npm ci && npm run build`) dan upload `dist/` termasuk `images/top-service-google-maps.png`. Tidak perlu file PHP baru, migrasi SQL, API key, atau perubahan configdb.php. Tabel `site_settings` dibuat oleh endpoint jika belum ada. File PHP tidak otomatis terpasang dari repo. Aplikasi Android memerlukan build baru agar slot 4–6 dapat dimuat lewat proxy aset.
 
 ## Tests
 
-`NODE_PATH=/tmp/root-slider-tests/node_modules node scripts/test-root-slider-settings.mjs`: PHP syntax parser/source auth-validation contracts, jsdom admin three defaults/reset/upload/invalid type, root/tenant guard and shared consumers, responsive Top Service placement. `node scripts/test-server-option-label.mjs`: labels/default/wrapping. Build passes including 24 SEO pages.
+`scripts/test-root-slider-settings.mjs` memeriksa sintaks PHP, validasi, tambah/hapus hingga enam slide, reset, isolasi panel, dan penggunaan bersama. `scripts/test-layanan-slider-six.mjs` menguji rasio gambar asli, rotasi enam slide, dan responsivitas di Chromium.
 
-No PHP CLI/MySQL production execution was available. Verify actual save/reset with an admin account, then open the three pages in a second browser after upload. Existing TypeScript baseline errors remain in DepositInvoicePage and PlaygroundPage; no new type errors from these changes.
+PHP/MySQL produksi dan aplikasi di perangkat nyata belum diverifikasi. Uji simpan, hapus, dan reset dengan akun admin, lalu buka halaman pemakai slider pada browser lain setelah upload.

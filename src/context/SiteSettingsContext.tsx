@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { SERVICE_SLIDES } from '../constants';
+import { rootSlides } from '../lib/rootSlides';
 import { LOGO_URL as DEFAULT_LOGO } from '../constants';
 import { applyRootBranding, ROOT_APPLE_ICON } from '../lib/rootBranding';
 import { MAIN_API, IS_CHILD_PANEL } from '../lib/apiBase';
@@ -530,11 +530,7 @@ export function SiteSettingsProvider({ children }: { children: ReactNode }) {
         tenant,
         slides: tenant?.config?.slides?.length
           ? tenant.config.slides.map((sl) => ({ ...sl, image: tenantAssetUrl(tenant, sl.image) })).filter((sl) => sl.image)
-          : !IS_CHILD_PANEL ? SERVICE_SLIDES.map((slide, index) => {
-              const ref = settings.rootSlideImages?.[index] || '';
-              const match = /^asset:slide:([0-2]):([a-f0-9]+)$/.exec(ref);
-              return {image: match && Number(match[1]) === index ? `${SETTINGS_API}?asset=slide&index=${index}&v=${match[2]}` : slide.url, title: slide.title, subtitle: slide.subtitle};
-            }) : null,
+          : !IS_CHILD_PANEL ? rootSlides(settings.rootSlideImages || [], SETTINGS_API) : null,
         // Panel: bawaan hanya sapaan (info reseller Boosteryuk tidak cocok untuk panel reseller).
         voiceMode: tenant ? tenant.config?.voice || 'welcome' : 'full',
         // Child panel: bawaan TANPA video; tampil hanya bila admin mengunggah/mengisi video.

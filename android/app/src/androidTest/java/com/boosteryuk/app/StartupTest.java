@@ -34,7 +34,9 @@ public class StartupTest {
             MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/site_settings.php?asset=slide&index=2&v=abc123&token=RAHASIA")).toString());
         assertNotNull(MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/site_settings.php?asset=hero&v=a1")));
         assertNotNull(MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/child_panel.php?asset=123-slide0&v=abc")));
-        assertNull(MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/site_settings.php?asset=slide&index=3")));
+        assertNotNull(MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/site_settings.php?asset=slide&index=3")));
+        assertNotNull(MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/site_settings.php?asset=slide&index=5")));
+        assertNull(MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/site_settings.php?asset=slide&index=6")));
         assertNull(MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/site_settings.php?asset=slide&asset=hero&index=0")));
         assertNull(MainActivity.publicAssetProxy(Uri.parse("https://boosteryuk.com/api/push.php?asset=hero")));
         assertNull(MainActivity.publicAssetProxy(Uri.parse("https://example.com/api/site_settings.php?asset=hero")));

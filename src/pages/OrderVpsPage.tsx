@@ -160,10 +160,11 @@ export default function App() {
   const SLIDES = useSlides();
   const [slideIndex, setSlideIndex] = useState(0);
   const paused = useRef(false);
+  const activeSlideIndex = slideIndex % SLIDES.length;
 
   const next = useCallback(() => {
     setSlideIndex((i) => (i + 1) % SLIDES.length);
-  }, []);
+  }, [SLIDES.length]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -255,7 +256,7 @@ export default function App() {
             className="flex h-full transition-transform duration-500 ease-out"
             style={{
               width: `${SLIDES.length * 100}%`,
-              transform: `translateX(-${slideIndex * (100 / SLIDES.length)}%)`,
+              transform: `translateX(-${activeSlideIndex * (100 / SLIDES.length)}%)`,
             }}
           >
             {SLIDES.map((slide) => (
@@ -282,7 +283,7 @@ export default function App() {
                 onClick={() => setSlideIndex(i)}
                 aria-label={`Slide ${i + 1}`}
                 className={`h-1.5 rounded-full transition-all duration-300 ${
-                  i === slideIndex ? 'w-6 bg-white dark:bg-slate-900' : 'w-1.5 bg-white/50 hover:bg-white/80 dark:bg-slate-900/50'
+                  i === activeSlideIndex ? 'w-6 bg-white dark:bg-slate-900' : 'w-1.5 bg-white/50 hover:bg-white/80 dark:bg-slate-900/50'
                 }`}
               />
             ))}

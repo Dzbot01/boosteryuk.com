@@ -108,7 +108,7 @@ function load_site($db) {
 /** Root slider assets are separate rows: no large image data in shared settings JSON. */
 function root_slide_refs($db) {
     $refs=[];
-    for($i=0;$i<3;$i++) {
+    for($i=0;$i<6;$i++) {
         $row=q_row($db, "SELECT MD5(setting_value) version FROM site_settings WHERE setting_key = ?", ['asset_slide_'.$i]);
         $refs[]=$row ? 'asset:slide:'.$i.':'.$row['version'] : '';
     }
@@ -116,7 +116,7 @@ function root_slide_refs($db) {
 }
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['asset'] ?? '') === 'slide') {
     $index=(string)($_GET['index']??'');
-    if(!preg_match('/^[0-2]$/',$index))out(['ok'=>false],400);
+    if(!preg_match('/^[0-5]$/',$index))out(['ok'=>false],400);
     $row=q_row($sdb,"SELECT setting_value FROM site_settings WHERE setting_key = ?",['asset_slide_'.$index]);
     if(!$row || !preg_match('#^data:(image/(?:jpeg|png|webp));base64,(.+)$#s',$row['setting_value'],$m))out(['ok'=>false],404);
     $bin=base64_decode($m[2],true);
@@ -192,7 +192,7 @@ $patch = is_array($in['settings'] ?? null) ? $in['settings'] : [];
 if (array_key_exists('slideImage', $patch)) {
     if(!empty($_SERVER['HTTP_X_CHILD_PANEL']))out(['ok'=>false,'message'=>'Pengaturan slider ini hanya untuk admin root.'],403);
     $slide=$patch['slideImage'];
-    if(!is_array($slide) || !isset($slide['index']) || !is_int($slide['index']) || $slide['index']<0 || $slide['index']>2 || !is_string($slide['data']??null))out(['ok'=>false,'message'=>'Slide tidak valid.'],400);
+    if(!is_array($slide) || !isset($slide['index']) || !is_int($slide['index']) || $slide['index']<0 || $slide['index']>5 || !is_string($slide['data']??null))out(['ok'=>false,'message'=>'Slide tidak valid.'],400);
     $key='asset_slide_'.$slide['index'];$img=$slide['data'];
     if($img==='')q_exec($sdb,"DELETE FROM site_settings WHERE setting_key = ?",[$key]);
     else {
