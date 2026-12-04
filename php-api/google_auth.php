@@ -9,6 +9,7 @@ header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type');
 header('Cache-Control: no-store, no-cache, must-revalidate');
+header('Referrer-Policy: no-referrer');
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
 
 function out($d, $s = 200) {
@@ -17,8 +18,21 @@ function out($d, $s = 200) {
     echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
+// Hanya tahap dan kode SQL yang aman dicatat; jangan log pesan exception,
+// query string, state, cookie, token, email, atau kredensial.
+function google_log_failure($stage, $e) {
+    $allowed = ['database', 'oauth_schema', 'oauth_start', 'oauth_callback', 'oauth_exchange', 'login'];
+    if (!in_array($stage, $allowed, true)) $stage = 'login';
+    $code = (string)$e->getCode();
+    if (!preg_match('/^(?:[0-9]{1,5}|[A-Z0-9]{5})$/D', $code)) $code = 'unknown';
+    error_log('[google_auth] tahap=' . $stage . ' kode=' . $code);
+}
+$GLOBALS['googleAuthStage'] = 'database';
 set_exception_handler(function ($e) {
-    if (!empty($GLOBALS['oauthExchange']) && isset($GLOBALS['sdb'])) oauth_rollback($GLOBALS['sdb']);
+    if (!empty($GLOBALS['oauthExchange']) && isset($GLOBALS['sdb'])) {
+        try { oauth_rollback($GLOBALS['sdb']); } catch (Throwable $ignored) { /* log tanpa data sesi */ }
+    }
+    google_log_failure($GLOBALS['googleAuthStage'] ?? 'login', $e);
     out(['ok'=>false,'message'=>'Login tidak dapat diproses. Coba ulang atau hubungi admin.'],500);
 });
 register_shutdown_function(function () {
@@ -114,9 +128,9 @@ function q_exec($db, $sql, $params = []) {
         return $st;
     }
     $st = $db->prepare($sql);
-    if (!$st) throw new Exception('Query gagal: ' . $db->error);
+    if (!$st) throw new Exception('Query gagal.', (int)$db->errno);
     if ($params) $st->bind_param(str_repeat('s', count($params)), ...$params);
-    if (!$st->execute()) throw new Exception('Query gagal.');
+    if (!$st->execute()) throw new Exception('Query gagal.', (int)$st->errno);
     return $st;
 }
 function q_row($db, $sql, $params = []) {

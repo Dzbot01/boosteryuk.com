@@ -15,14 +15,26 @@ function oauth_host_allowed($db, $host) {
 function oauth_begin($db) { if ($db instanceof PDO) $db->beginTransaction(); else $db->begin_transaction(); }
 function oauth_commit($db) { $db->commit(); }
 function oauth_rollback($db) { if ($db instanceof PDO) { if ($db->inTransaction()) $db->rollBack(); } else $db->rollback(); }
+// Jika tabel sudah ada, cek kolomnya tanpa CREATE. Banyak hosting mengizinkan
+// SELECT/INSERT/DELETE tetapi tidak memberi izin CREATE setelah migrasi admin.
+function oauth_ensure_table($db, $probe, $create) {
+    try { q_exec($db, $probe); return; }
+    catch (Throwable $e) {
+        $code = (string)$e->getCode();
+        $driverCode = $e instanceof PDOException ? (int)($e->errorInfo[1] ?? 0) : 0;
+        if ($code !== '1146' && $code !== '42S02' && $driverCode !== 1146) throw $e;
+    }
+    q_exec($db, $create);
+    q_exec($db, $probe);
+}
 function oauth_schema($db) {
-    q_exec($db, "CREATE TABLE IF NOT EXISTS google_oauth_states (
+    oauth_ensure_table($db, 'SELECT state_hash,browser_hash,return_host,challenge,nonce,verifier,expires_at FROM google_oauth_states LIMIT 0', "CREATE TABLE IF NOT EXISTS google_oauth_states (
         state_hash CHAR(64) PRIMARY KEY, browser_hash CHAR(64) NOT NULL,
         return_host VARCHAR(190) NOT NULL, challenge CHAR(43) NOT NULL,
         nonce CHAR(64) NOT NULL, verifier VARCHAR(128) NOT NULL,
         expires_at DATETIME NOT NULL, KEY idx_exp (expires_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    q_exec($db, "CREATE TABLE IF NOT EXISTS google_oauth_grants (
+    oauth_ensure_table($db, 'SELECT token_hash,user_id,return_host,challenge,expires_at FROM google_oauth_grants LIMIT 0', "CREATE TABLE IF NOT EXISTS google_oauth_grants (
         token_hash CHAR(64) PRIMARY KEY, user_id INT NOT NULL,
         return_host VARCHAR(190) NOT NULL, challenge CHAR(43) NOT NULL,
         expires_at DATETIME NOT NULL, KEY idx_exp (expires_at)
@@ -34,7 +46,13 @@ function oauth_challenge($verifier) { return rtrim(strtr(base64_encode(hash('sha
 $oauthAction = defined('GOOGLE_OAUTH_REQUEST_ACTION') ? GOOGLE_OAUTH_REQUEST_ACTION : ($_GET['action'] ?? ($in['action'] ?? ''));
 $oauthCallback = false; $oauthExchange = false;
 if (in_array($oauthAction, ['start','callback','exchange'], true)) {
-    oauth_schema($sdb);
+    $GLOBALS['googleAuthStage'] = 'oauth_schema';
+    try { oauth_schema($sdb); }
+    catch (Throwable $e) {
+        google_log_failure('oauth_schema', $e);
+        out(['ok'=>false,'message'=>'Database login Google belum siap. Admin perlu memeriksa tabel dan izin database.'],503);
+    }
+    $GLOBALS['googleAuthStage'] = 'oauth_' . $oauthAction;
     header('Referrer-Policy: no-referrer');
     if ($oauthAction === 'start') {
         if ($_SERVER['REQUEST_METHOD'] !== 'GET' || !empty($_SERVER['HTTP_X_CHILD_PANEL'])) out(['ok'=>false,'message'=>'Mulai login dari domain pusat.'],400);
