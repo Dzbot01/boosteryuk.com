@@ -1,0 +1,31 @@
+<?php
+require __DIR__ . '/../php-api/v1pedia_lib.php';
+require __DIR__ . '/../php-api/v1pedia_catalogue_log.php';
+function verify($condition, $message) { if (!$condition) { fwrite(STDERR, "FAIL: $message\n"); exit(1); } }
+$d = []; v1_debug_response($d, '{"response":false,"message":"invalid API key SECRET-TIDAK-BOLEH"}');
+verify($d['response'] === 'false' && $d['penolakan'] === 'autentikasi', 'penolakan diklasifikasi');
+verify(strpos(json_encode($d), 'SECRET-TIDAK-BOLEH') === false, 'tidak menyimpan pesan mentah');
+$d = []; v1_debug_response($d, 'bukan JSON'); verify($d['json'] === 'tidak_valid', 'respons bukan JSON');
+$d = []; v1_debug_response($d, false); verify($d['json'] === 'tidak_ada', 'koneksi gagal');
+$d = []; v1_debug_response($d, '{"response":true,"data":[]}'); verify($d['response'] === 'true' && $d['data'] === 'list', 'respons sukses');
+$valid = ['id'=>123, 'type'=>'Default', 'category_name'=>'Mobile Legend Squad Verifed', 'service_name'=>'rahasia-uji', 'price'=>50, 'rate'=>1, 'min'=>1, 'max'=>100];
+$plural = $valid; $plural['category_name'] = 'Mobile Legends Squad Verifed';
+$wrong = $valid; $wrong['rate'] = 0;
+$type = $valid; $type['type'] = 'Custom';
+$bad = $valid; $bad['id'] = 'abc';
+$rows = [$valid, $plural, $wrong, $type, $bad, ['category'=>'lain', 'secret_key'=>'RAHASIA']];
+$d=[]; v1_debug_catalogue($d, $rows); $accepted=v1_normalize_catalogue($rows);
+verify($d['total']===6 && $d['kategori_tepat']===4 && $d['kategori_legends']===1 && $d['kategori_mirip']===5, 'jumlah kategori');
+verify($d['tipe_default']===3 && $d['tipe_lain_atau_kosong']===1 && $d['gagal_id_nama']===1 && $d['gagal_batas']===1 && count($accepted)===1, 'jumlah penolakan sesuai filter');
+verify(strpos(json_encode($d), 'rahasia-uji')===false && strpos(json_encode($d), 'RAHASIA')===false, 'tidak menyimpan isi layanan');
+$root = __DIR__ . '/../.v1pedia-log-test/public_html';
+@mkdir($root, 0700, true); $_SERVER['DOCUMENT_ROOT'] = $root;
+$d['tahap']='selesai'; $d['diterima']=count($accepted);
+verify(v1_debug_write($d), 'file log dapat ditulis');
+$file=dirname(realpath($root)) . '/v1pedia-private-logs/catalogue.log';
+verify(is_file($file) && strpos(realpath($file), realpath($root) . DIRECTORY_SEPARATOR)!==0, 'log di luar document root');
+$line=json_decode(trim(file_get_contents($file)),true);
+verify($line['diterima']===1 && $line['kategori_legends']===1, 'file berisi diagnosis');
+unlink($file); rmdir(dirname($file)); rmdir($root); rmdir(dirname($root));
+$_SERVER['DOCUMENT_ROOT']=''; verify(v1_debug_write($d)===false, 'gagal tertutup jika document root tidak diketahui');
+echo "PASS log katalog privat, diagnosis dan sanitasi.\n";
