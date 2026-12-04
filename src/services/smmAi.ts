@@ -57,7 +57,7 @@ export async function streamSmmAi(messages: AiMessage[], catalog: string, onText
       const error = parsed.error || parsed.choices?.[0]?.error;
       const message = typeof error?.message === 'string' ? error.message.slice(0, 500) : 'Provider tidak memberikan detail error.';
       const code = typeof error?.code === 'number' || typeof error?.code === 'string' ? ` (kode ${error.code})` : '';
-      streamError = `OpenRouter${code}: ${message}`; return;
+      streamError = error?.code === 429 || error?.code === '429' ? `OpenRouter${code}: Layanan AI sedang ramai atau kuotanya sedang terbatas. Coba lagi beberapa saat.` : `OpenRouter${code}: ${message}`; return;
     }
     if (typeof parsed.choices?.[0]?.finish_reason === 'string' && finishReason !== 'length') finishReason = parsed.choices[0].finish_reason;
     const delta = parsed.choices?.[0]?.delta;

@@ -20,7 +20,7 @@ for (const [t,b] of [
 assert.match(card,/function OrderGuideCard\(\) \{\n  const \[open, setOpen\] = useState\(false\);/,'panduan default tertutup');
 assert.match(card,/aria-expanded=\{open\}/);assert.match(card,/aria-controls="panduan-pemesanan-isi"/);
 assert.match(card,/aria-label=\{open \? 'Tutup panduan pemesanan' : 'Buka panduan pemesanan'\}/,'tombol buka/tutup berlabel');
-assert.match(card,/\{!open && \([\s\S]*?src="\/guides\/ayo-membaca-transparan\.webp"/,'animasi tampil saat panduan tertutup');assert.match(card,/\{open && \(/,'isi hanya saat terbuka');
+assert.doesNotMatch(card,/sm:hidden[^\n]*ayo-membaca/,'animasi mobile di dalam card dihapus');assert.match(card,/\{open && \(/,'isi hanya saat terbuka');
 assert.ok(!card.includes('Langkah pemesanan & catatan wajib (target public, followers Instagram). Ketuk tombol di pojok kanan untuk membuka.'),'deskripsi saat tertutup dihapus');
 assert.ok(fs.existsSync('public/guides/ayo-membaca-transparan.webp'),'aset animasi panduan ada');
 assert.match(card,/className="ml-auto flex h-8 w-8/,'tombol di pojok kanan header');
@@ -56,8 +56,9 @@ const con=fs.readFileSync('src/constants.ts','utf8');
 for (const slug of ['audiomack','deezer','mixcloud','soundcloud','medium','tumblr','steam','trustpilot','tripadvisor','imdb','vk','reddit','kick','rumble','quora','vimeo','dailymotion']) assert.ok(con.includes(`{ slug: '${slug}'`),`brand kategori ${slug}`);
 assert.ok(con.includes("slug: 'website'")&&con.includes('/brands/website.svg'),'ikon globe untuk kategori website');
 assert.ok(fs.existsSync('public/brands/website.svg'),'aset website.svg ada');
-assert.match(card,/if \(!brand\) \{/,'BrandBadge punya fallback');
-assert.match(card,/font-display text-\[8px\] font-extrabold text-white">\{initials\}/,'fallback inisial nama kategori');
+const select=fs.readFileSync('src/components/CustomSelect.tsx','utf8');
+assert.match(select,/if \(!brand\) \{/,'BrandBadge punya fallback');
+assert.match(select,/font-display text-\[8px\] font-extrabold text-white">\{initials\}/,'fallback inisial nama kategori');
 // Pengelompokan kategori: kunci ternormalisasi, varian huruf/spasi tidak memecah kelompok.
 assert.match(card,/function normCategory/);assert.match(card,/normCategory\(s\.category\) === category/);assert.match(card,/setCategory\(normCategory\(pre\.category\)\)/);
 console.log('PASS Panduan Pemesanan (grid landscape, urutan card), label Server 1/3 baru, ikon kategori + fallback, pengelompokan kategori stabil.');

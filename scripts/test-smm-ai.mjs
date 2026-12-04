@@ -39,6 +39,17 @@ try {
   assert.equal((await handleSmmAi(request(multi), env)).status, 400, 'batas reasoning tetap ditegakkan');
   globalThis.fetch = async () => new Response(new ReadableStream({ start(c) { const data = new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { reasoning_details: [{ type: 'reasoning.text', text: 'r'.repeat(80000) }] } }] })}\n\n`); for (let i = 0; i < data.length; i += 4096) c.enqueue(data.slice(i, i + 4096)); c.close(); } }), { headers: { 'content-type': 'text/event-stream' } });
   res = await handleSmmAi(request(valid), env); assert.match(await res.text(), /reasoning.text/, 'SSE terfragmentasi lebih dari 64 KiB tetap diteruskan');
+  let attempts = 0;
+  globalThis.fetch = async () => ++attempts < 3 ? new Response('limited', { status: 429, headers: { 'Retry-After': '0' } }) : new Response('data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
+  res = await handleSmmAi(request(valid), env); assert.equal(res.status, 200); assert.equal(attempts, 3); await res.text();
+  attempts = 0; globalThis.fetch = async () => { attempts++; return new Response('limited', { status: 429, headers: { 'Retry-After': '60' } }); };
+  res = await handleSmmAi(request(valid), env); assert.equal(attempts, 1); assert.equal(res.status, 502); assert.match((await res.json()).message, /Coba lagi/);
+  attempts = 0; globalThis.fetch = async () => { attempts++; return new Response('limited', { status: 429, headers: { 'Retry-After': '0' } }); };
+  res = await handleSmmAi(request(valid), env); assert.equal(attempts, 3); assert.equal((await res.json()).upstream_status, 429);
+  const abort = new AbortController(); attempts = 0;
+  globalThis.fetch = async () => { attempts++; setTimeout(() => abort.abort(), 10); return new Response('limited', { status: 429, headers: { 'Retry-After': '2' } }); };
+  const abortedRequest = new Request(request(valid), { signal: abort.signal });
+  await handleSmmAi(abortedRequest, env); assert.equal(attempts, 1, 'pembatalan mencegah retry');
   globalThis.fetch = async () => new Response('data: {\"error\":{\"message\":\"Rate limit exceeded: test-secret-not-real\",\"code\":429}}\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
   res = await handleSmmAi(request(valid), env); const streamedError = await res.text(); assert.match(streamedError, /Rate limit exceeded/); assert.match(streamedError, /429/); assert.doesNotMatch(streamedError, /test-secret-not-real/);
   globalThis.fetch = async () => Response.json({ error: { message: 'Insufficient credits; key test-secret-not-real; Bearer abcdef; token=abcdef; https://x.test/?key=hidden', code: 402 } }, { status: 402 });
@@ -69,7 +80,7 @@ try {
   const first = sse([{ choices: [{ delta: { reasoning_details: [{ type: 'reasoning.text', index: 0, text: 'pikir' }] } }] }, { choices: [{ delta: { reasoning_details: [{ type: 'reasoning.text', index: 0, text: ' lagi', signature: 'abc' }], content: 'TikTok bagus' } }] }, '[DONE]']);
   const second = sse([{ choices: [{ delta: { content: 'Pilihan kedua sesuai kebutuhan.\nPILIHAN:2' } }] }, '[DONE]']);
   let calls = []; globalThis.fetch = async (_url, init) => { calls.push(JSON.parse(init.body)); return new Response(fragmented(calls.length === 1 ? first : second), { headers: { 'content-type': 'text/event-stream' } }); };
-  const services = [ { id: '1', category: 'TikTok Views', name: 'TikTok Views A', rate: 100, min: 10, max: 1000, refill: false, description: 'A' }, { id: '2', category: 'TikTok Views', name: 'TikTok Views B', rate: 200, min: 10, max: 2000, refill: true, description: 'B' } ];
+  const services = [ { id: '1', category: 'TikTok Views', name: 'TikTok Views A', rate: 100, min: 10, max: 1000, refill: false, description: 'A' }, { id: '2', category: 'TikTok Views', name: 'TikTok Views B', rate: 200, min: 10, max: 2000, refill: true, description: 'B' }, { id: '3', category: 'Instagram Likes', name: 'Instagram Likes A', rate: 300, min: 10, max: 1000, refill: false, description: 'C' } ];
   let selected, chatState; const onStatusChange = (state) => { chatState = state; }; root = createRoot(document.getElementById('root'));
   await act(async () => root.render(h(Chat, { services, server: 1, loading: false, open: true, onStatusChange, onClose: () => {}, onSelect: (item) => selected = item })));
   const button = (text) => [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === text);
@@ -79,9 +90,19 @@ try {
   await act(async () => { button('Kirim').click(); await new Promise(setImmediate); });
   assert.match(document.body.textContent, /TikTok bagus/); assert.match(calls[0].catalog, /TikTok Views A/);
   await act(async () => button('Bandingkan layanan').click());
-  const selects = document.querySelectorAll('select'); assert.equal(selects.length, 4);
-  async function change(el, value) { await act(async () => { el.value = value; el.dispatchEvent(new window.Event('change', { bubbles: true })); }); }
-  await change(selects[0], 'tiktok views'); await change(selects[1], '1'); await change(selects[2], 'tiktok views'); await change(selects[3], '2');
+  assert.equal(document.querySelectorAll('select').length, 0);
+  async function choose(label, option) {
+    await act(async () => document.querySelector(`[aria-label="${label}"]`).click());
+    const list = document.querySelector('[role="listbox"]');
+    const item = [...list.querySelectorAll('[role="option"]')].find((el) => el.textContent.includes(option));
+    assert.ok(item, `${label}: ${option}`); await act(async () => item.click());
+  }
+  await choose('Kategori 1', 'TikTok Views'); await choose('Layanan 1', 'TikTok Views A');
+  await choose('Kategori 1', 'Instagram Likes');
+  assert.match(document.querySelector('[aria-label="Layanan 1"]').textContent, /Pilih layanan/);
+  assert.equal(button('Bandingkan').disabled, true);
+  await choose('Kategori 1', 'TikTok Views'); await choose('Layanan 1', 'TikTok Views A');
+  await choose('Kategori 2', 'TikTok Views'); await choose('Layanan 2', 'TikTok Views B');
   await act(async () => { button('Bandingkan').click(); await new Promise(setImmediate); });
   assert.match(document.body.textContent, /Pilihan kedua sesuai kebutuhan/); assert.doesNotMatch(document.body.textContent, /PILIHAN:2/);
   assert.deepEqual(calls[1].messages[1].reasoning_details, [{ type: 'reasoning.text', index: 0, text: 'pikir lagi', signature: 'abc' }]);
@@ -95,7 +116,7 @@ try {
   await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, 'TikTok'); input.dispatchEvent(new window.Event('input', { bubbles: true })); });
   await act(async () => { button('Kirim').click(); await new Promise(setImmediate); });
   assert.ok(afterPartial.messages.every((m) => !m.content.includes('Analisis belum selesai')), 'jawaban parsial tidak menjadi riwayat');
-  assert.match(document.body.textContent, /AI sedang bermasalah/); assert.match(document.body.textContent, /layanan AI \(HTTP 429\): Rate limit layanan AI exceeded/); assert.doesNotMatch(document.body.textContent, /openrouter|penyedia AI pihak ketiga/i); assert.deepEqual(chatState, { open: true, fallback: true });
+  assert.match(document.body.textContent, /AI sedang ramai/); assert.match(document.body.textContent, /layanan AI \(HTTP 429\): Rate limit layanan AI exceeded/); assert.doesNotMatch(document.body.textContent, /openrouter|penyedia AI pihak ketiga/i); assert.deepEqual(chatState, { open: true, fallback: true });
   assert.equal(button('Pesan'), undefined, 'rekomendasi lama tidak ditampilkan setelah kegagalan');
   // Pesan error konfigurasi dan SSE, serta jawaban AI yang menyebut nama provider,
   // disamarkan hanya di tampilan; kode/status tetap berguna untuk diagnostik.
@@ -107,6 +128,8 @@ try {
   }
   await sendUiResponse(Response.json({ message: 'Secret OPENROUTER_API_KEY belum tersedia di Worker.', source: 'Worker' }, { status: 503 }));
   assert.match(document.body.textContent, /kunci API AI belum tersedia/);
+  await sendUiResponse(new Response(fragmented(sse([{ error: { message: 'Rate limit', code: 429 } }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } }));
+  assert.match(document.body.textContent, /layanan AI \(kode 429\): Layanan AI sedang ramai/);
   await sendUiResponse(new Response(fragmented(sse([{ error: { message: 'OpenRouter gagal', code: 503 } }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } }));
   assert.match(document.body.textContent, /layanan AI \(kode 503\): layanan AI gagal/);
   await sendUiResponse(new Response(fragmented(sse([{ error: { code: 503 } }, '[DONE]'])), { headers: { 'content-type': 'text/event-stream' } }));

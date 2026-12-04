@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Gamepad2, Search, SearchX, Zap } from 'lucide-react';
 import Seo from '../components/Seo';
+import TopupSlider from '../components/TopupSlider';
 import { filterByName } from '../data/topupGames';
 import { TOPUP_GAME_DIBULATKAN, TOPUP_GAME_TOTAL_PRODUK, TOPUP_KATALOG_GAME } from '../data/topupKatalog';
 
@@ -103,8 +104,9 @@ export default function TopupGamePage() {
         description={`Top up game di Boosteryuk: ${ANGKA(JUMLAH_JUDUL)}+ judul game populer dan ${ANGKA(JUMLAH_VARIAN)}+ varian nominal — diamond, UC, crystal, dan mata uang in-game lainnya. Bayar pakai saldo, harga tampil sebelum bayar, proses otomatis 24 jam, langsung masuk ke akun.`}
       />
       <div className="mx-auto max-w-[1900px]">
-        <header className="mb-5">
-          <h1 className="font-display text-[22px] font-extrabold tracking-tight text-[#14143c] sm:text-[26px]">Topup Game</h1>
+        <TopupSlider />
+        <header className="mb-5 mt-6">
+          <h1 className="sr-only">Topup Game</h1>
           <p data-deskripsi-topup className="mt-1 max-w-3xl text-[13px] leading-relaxed text-slate-600 sm:text-[14px]">
             Diamond, UC, crystal, sampai voucher game favoritmu ada di sini — bayar pakai saldo, tanpa ribet, dan
             langsung masuk ke akun dalam hitungan detik.
