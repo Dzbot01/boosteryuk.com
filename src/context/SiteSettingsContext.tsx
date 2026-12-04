@@ -309,11 +309,11 @@ export function SiteSettingsProvider({ children }: { children: ReactNode }) {
         const hero = (j.settings as Partial<SiteSettings>).heroImageUrl;
         if (typeof hero === 'string') (remote as Partial<SiteSettings>).heroImageUrl = hero;
         // buang field kosong agar default tetap dipakai
-        for (const k of Object.keys(remote) as (SharedKey | 'heroImageUrl')[]) {
+        for (const k of Object.keys(remote) as (SharedKey | 'heroImageUrl' | 'rootSlideImages')[]) {
           const v = remote[k];
           // Kunci tema: '' berarti "kembali ke bawaan" -> tetap dipakai agar cache lama tertimpa.
           const themeKey = (THEME_KEYS as readonly string[]).includes(k);
-          if ((v === '' && !themeKey) || v === null || (Array.isArray(v) && k !== 'infoItems' && k !== 'closedServers' && v.length === 0)) delete remote[k];
+          if ((v === '' && !themeKey) || v === null || (Array.isArray(v) && k !== 'infoItems' && k !== 'closedServers' && k !== 'rootSlideImages' && v.length === 0)) delete remote[k];
         }
         if (Object.keys(remote).length) setSettings((s) => ({ ...s, ...remote }));
       })
@@ -510,6 +510,9 @@ export function SiteSettingsProvider({ children }: { children: ReactNode }) {
   const resetMusic = () => setSettings((s) => ({ ...s, musicUrl: __MUSIC_URL__ }));
   const resetLogo = () => setSettings((s) => ({ ...s, logoUrl: DEFAULT_LOGO }));
 
+  // Slider khusus panel tetap diprioritaskan; panel tanpa slider mewarisi slider root.
+  const tenantSlides = tenant?.config?.slides?.map((sl) => ({ ...sl, image: tenantAssetUrl(tenant, sl.image) })).filter((sl) => sl.image) || [];
+
   return (
     <SiteContext.Provider
       value={{
@@ -528,9 +531,7 @@ export function SiteSettingsProvider({ children }: { children: ReactNode }) {
         saveHeroImage,
         heroImageSrc,
         tenant,
-        slides: tenant?.config?.slides?.length
-          ? tenant.config.slides.map((sl) => ({ ...sl, image: tenantAssetUrl(tenant, sl.image) })).filter((sl) => sl.image)
-          : !IS_CHILD_PANEL ? rootSlides(settings.rootSlideImages || [], SETTINGS_API) : null,
+        slides: tenantSlides.length ? tenantSlides : rootSlides(settings.rootSlideImages || [], SETTINGS_API),
         // Panel: bawaan hanya sapaan (info reseller Boosteryuk tidak cocok untuk panel reseller).
         voiceMode: tenant ? tenant.config?.voice || 'welcome' : 'full',
         // Child panel: bawaan TANPA video; tampil hanya bila admin mengunggah/mengisi video.

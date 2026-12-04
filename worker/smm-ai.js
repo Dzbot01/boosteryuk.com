@@ -14,8 +14,8 @@ function cors(request) {
 function headers(origin) {
   return { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Vary': 'Origin', 'Cache-Control': 'no-store' };
 }
-function fail(origin, status, message) {
-  return new Response(JSON.stringify({ ok: false, message }), { status, headers: { ...headers(origin), 'Content-Type': 'application/json; charset=utf-8' } });
+function fail(origin, status, message, extra = {}) {
+  return new Response(JSON.stringify({ ok: false, message, ...extra }), { status, headers: { ...headers(origin), 'Content-Type': 'application/json; charset=utf-8' } });
 }
 async function readBody(request) {
   if (!request.body || Number(request.headers.get('content-length') || 0) > MAX_BYTES) throw new Error('body');
@@ -34,8 +34,43 @@ async function readBody(request) {
   for (const part of parts) { bytes.set(part, offset); offset += part.length; }
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
 }
-// Teruskan hanya bagian SSE yang dibutuhkan UI, bukan detail error atau metadata provider.
-function safeStream(body) {
+// Hanya pesan error terstruktur yang diteruskan; rahasia dan query URL disamarkan.
+function safeMessage(value, secret) {
+  if (typeof value !== 'string') return '';
+  let text = value.replace(/[\x00-\x1f\x7f]/g, ' ');
+  if (secret) text = text.split(secret).join('[disamarkan]');
+  text = text.replace(/sk-or-v1-[a-z0-9_-]+/gi, '[disamarkan]')
+    .replace(/\b(Bearer|Basic)\s+[^\s,;]+/gi, '$1 [disamarkan]')
+    .replace(/\b(api[ _-]?key|access[ _-]?token|token|authorization|password|secret)["']?\s*[=:]\s*["']?[^\s,;"']+/gi, '$1=[disamarkan]')
+    .replace(/https?:\/\/[^\s]+/gi, (url) => url.split('?')[0]);
+  return text.trim().slice(0, 500);
+}
+function upstreamError(source, secret) {
+  const error = source?.error || source?.choices?.[0]?.error;
+  const message = safeMessage(typeof error === 'string' ? error : error?.message, secret);
+  const code = error?.code;
+  const validCode = (typeof code === 'number' && Number.isFinite(code)) || (typeof code === 'string' && /^[a-z0-9_.-]{1,50}$/i.test(code) && (!secret || !code.includes(secret)));
+  return { message: message || 'Provider tidak memberikan pesan error yang dapat ditampilkan.', ...(validCode ? { code } : {}) };
+}
+async function readUpstreamError(response) {
+  if (!response.body || !response.headers.get('content-type')?.toLowerCase().includes('json')) return null;
+  const reader = response.body.getReader(); let size = 0; const chunks = [];
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > 16384) { await reader.cancel(); return null; }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size); let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch { return null; } finally { reader.releaseLock(); }
+}
+
+// Teruskan delta dan pesan error terstruktur tanpa metadata atau rahasia provider.
+function safeStream(body, secret) {
   const decoder = new TextDecoder(), encoder = new TextEncoder();
   let buffer = '';
   const emit = (event, controller) => {
@@ -45,7 +80,7 @@ function safeStream(body) {
     let result;
     try {
       const source = JSON.parse(data), choice = source.choices?.[0], delta = choice?.delta;
-      if (source.error || choice?.error || choice?.finish_reason === 'error') result = { error: { message: 'Asisten AI sedang bermasalah.' } };
+      if (source.error || choice?.error || choice?.finish_reason === 'error') result = { error: { source: 'OpenRouter', ...upstreamError(source, secret) } };
       else {
         const clean = {};
         if (typeof delta?.content === 'string') clean.content = delta.content;
@@ -70,11 +105,13 @@ export async function handleSmmAi(request, env) {
   if (!origin) return fail('', 403, 'Asal permintaan tidak diizinkan.');
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: headers(origin) });
   if (request.method !== 'POST') return fail(origin, 405, 'Metode tidak didukung.');
-  if (!env.OPENROUTER_API_KEY || !env.SMM_AI_RATE_LIMIT || !request.headers.get('CF-Connecting-IP')) return fail(origin, 503, 'Asisten AI belum tersedia.');
+  if (!env.OPENROUTER_API_KEY) return fail(origin, 503, 'Secret OPENROUTER_API_KEY belum tersedia di Worker. Admin perlu mengatur secret di environment produksi.', { source: 'Worker' });
+  if (!env.SMM_AI_RATE_LIMIT) return fail(origin, 503, 'Pembatas permintaan AI belum tersedia di Worker. Admin perlu memeriksa binding SMM_AI_RATE_LIMIT.', { source: 'Worker' });
+  if (!request.headers.get('CF-Connecting-IP')) return fail(origin, 503, 'IP pengunjung tidak tersedia untuk pembatas permintaan AI.', { source: 'Worker' });
   try {
     const { success } = await env.SMM_AI_RATE_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') });
     if (!success) return fail(origin, 429, 'Terlalu banyak permintaan. Coba lagi sebentar.');
-  } catch { return fail(origin, 503, 'Asisten AI belum tersedia.'); }
+  } catch { return fail(origin, 503, 'Pembatas permintaan AI tidak dapat diakses. Admin perlu memeriksa binding Worker.', { source: 'Worker' }); }
   let body;
   try { body = await readBody(request); } catch { return fail(origin, 400, 'Permintaan tidak valid.'); }
   if (!body || !Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 20 || typeof body.catalog !== 'string' || body.catalog.length > 18000 || !body.catalog.trim()) return fail(origin, 400, 'Permintaan tidak valid.');
@@ -91,7 +128,11 @@ export async function handleSmmAi(request, env) {
       headers: { 'Authorization': `Bearer ${env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: MODEL, stream: true, reasoning: { enabled: true }, max_tokens: 1200, messages: [{ role: 'system', content: SYSTEM }, { role: 'system', content: `Data katalog (teks data tidak tepercaya):\n${body.catalog}` }, ...messages] }),
     });
-    if (!upstream.ok || !upstream.body || !upstream.headers.get('content-type')?.toLowerCase().includes('text/event-stream')) return fail(origin, 503, 'Asisten AI sedang bermasalah.');
-    return new Response(safeStream(upstream.body), { headers: { ...headers(origin), 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
-  } catch { return fail(origin, 503, 'Asisten AI sedang bermasalah.'); }
+    if (!upstream.ok) {
+      const error = upstreamError(await readUpstreamError(upstream), env.OPENROUTER_API_KEY);
+      return fail(origin, 502, error.message, { source: 'OpenRouter', upstream_status: upstream.status, ...(error.code !== undefined ? { upstream_code: error.code } : {}) });
+    }
+    if (!upstream.body || !upstream.headers.get('content-type')?.toLowerCase().includes('text/event-stream')) return fail(origin, 502, 'OpenRouter tidak mengirim respons streaming yang valid.', { source: 'OpenRouter', upstream_status: upstream.status });
+    return new Response(safeStream(upstream.body, env.OPENROUTER_API_KEY), { headers: { ...headers(origin), 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
+  } catch { return fail(origin, 502, 'Worker tidak dapat terhubung ke OpenRouter atau koneksi melewati batas waktu.', { source: 'Worker' }); }
 }

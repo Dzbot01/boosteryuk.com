@@ -66,14 +66,15 @@ export default function SmmAiChat({ services, loading, plusActive, server, onSel
       setHistory([...next, answer].slice(-20));
       if (items && match) setRecommendation(items[Number(match[1]) - 1]);
       else if (items) setEntries((v) => [...v, { role: 'assistant', content: 'Aku belum bisa memastikan pilihan. Coba bandingkan lagi, ya.' }]);
-    } catch {
+    } catch (error) {
       if (controller.signal.aborted) return;
       // Pesan pendamping lama tetap berjalan; chat memberi bantuan sederhana tanpa mengarang analisis.
       setFallback(true);
       const fallbackMessage = data.length && !items
         ? `AI sedang bermasalah. Aku menemukan ${data.length} layanan terkait di server ini. Pilih kategori dan layanan di formulir, atau coba lagi nanti.`
         : 'AI sedang bermasalah. Kamu tetap bisa memilih kategori dan layanan di formulir, lalu coba lagi nanti.';
-      setEntries((v) => [...v.slice(0, -1), { role: 'assistant', content: fallbackMessage }]);
+      const detail = error instanceof Error ? error.message : 'Terjadi kesalahan yang tidak diketahui.';
+      setEntries((v) => [...v.slice(0, -1), { role: 'assistant', content: `${fallbackMessage}\n\nDetail: ${detail}` }]);
     } finally { if (abortRef.current === controller) { abortRef.current = null; setBusy(false); } }
   };
   return <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-700">
