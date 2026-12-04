@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatRate, type ServiceItem } from '../services/servicesApi';
 import { streamSmmAi, type AiMessage } from '../services/smmAi';
+import { CustomSelect } from './CustomSelect';
 
 type Props = { services: ServiceItem[]; loading: boolean; plusActive?: boolean; server: number; open: boolean; onSelect: (service: ServiceItem) => void; onClose: () => void; onStatusChange?: (state: { open: boolean; fallback: boolean }) => void };
 type ChatEntry = { role: 'user' | 'assistant'; content: string };
@@ -74,7 +75,8 @@ export default function SmmAiChat({ services, loading, plusActive, server, open,
       if (controller.signal.aborted) return;
       // Pesan pendamping lama tetap berjalan; chat memberi bantuan sederhana tanpa mengarang analisis.
       setFallback(true);
-      const fallbackMessage = data.length && !items
+      const isRateLimit = error instanceof Error && /(?:HTTP|kode) 429\b/.test(error.message);
+      const fallbackMessage = isRateLimit ? 'AI sedang ramai. Coba lagi beberapa saat, ya.' : data.length && !items
         ? `AI sedang bermasalah. Aku menemukan ${data.length} layanan terkait di server ini. Pilih kategori dan layanan di formulir, atau coba lagi nanti.`
         : 'AI sedang bermasalah. Kamu tetap bisa memilih kategori dan layanan di formulir, lalu coba lagi nanti.';
       const detail = (error instanceof Error ? error.message : 'Terjadi kesalahan yang tidak diketahui.').replace(/\bprovider\b/gi, 'layanan AI');
@@ -95,8 +97,8 @@ export default function SmmAiChat({ services, loading, plusActive, server, open,
       {compare && <div className="mt-3 space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
         <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">Layanan apa yang ingin kamu bandingkan?</p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{[0, 1].map((i) => <div className="space-y-2" key={i}>
-          <label className="block text-xs text-slate-600 dark:text-slate-300">Kategori {i + 1}<select className={`${selectClass} mt-1`} value={categories[i]} disabled={loading || busy} onChange={(e) => { setCategories((v) => v.map((x, n) => n === i ? e.target.value : x)); setIds((v) => v.map((x, n) => n === i ? '' : x)); setRecommendation(null); }}><option value="">Pilih kategori</option>{categoriesList.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-          <label className="block text-xs text-slate-600 dark:text-slate-300">Layanan {i + 1}<select className={`${selectClass} mt-1`} value={ids[i]} disabled={!categories[i] || loading || busy} onChange={(e) => { setIds((v) => v.map((x, n) => n === i ? e.target.value : x)); setRecommendation(null); }}><option value="">Pilih layanan</option>{services.filter((s) => categoryKey(s.category) === categories[i]).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <div className="text-xs text-slate-600 dark:text-slate-300"><span className="mb-1 block">Kategori {i + 1}</span><CustomSelect id={`smm-ai-kategori-${i}`} ariaLabel={`Kategori ${i + 1}`} value={categories[i]} options={categoriesList.map(([value, label]) => ({ value, label }))} disabled={loading || busy} placeholder="Pilih kategori" searchable searchPlaceholder="Cari kategori..." showBrand server2Icons={server === 2} onChange={(value) => { setCategories((v) => v.map((x, n) => n === i ? value : x)); setIds((v) => v.map((x, n) => n === i ? '' : x)); setRecommendation(null); }} /></div>
+          <div className="text-xs text-slate-600 dark:text-slate-300"><span className="mb-1 block">Layanan {i + 1}</span><CustomSelect id={`smm-ai-layanan-${i}`} ariaLabel={`Layanan ${i + 1}`} value={ids[i]} options={services.filter((s) => categoryKey(s.category) === categories[i]).map((s) => ({ value: s.id, label: s.name }))} disabled={!categories[i] || loading || busy} placeholder="Pilih layanan" searchable searchPlaceholder="Cari layanan..." wrapText showBrand={server === 2 || server === 4} server2Icons={server === 2} onChange={(value) => { setIds((v) => v.map((x, n) => n === i ? value : x)); setRecommendation(null); }} /></div>
         </div>)}</div>
         <button type="button" className={buttonClass} disabled={busy || !choices[0] || !choices[1] || choices[0].id === choices[1].id} onClick={() => { if (choices[0] && choices[1]) void request('Bandingkan kedua layanan ini sesuai kebutuhan dari percakapan dan pilih yang paling sesuai.', [choices[0], choices[1]]); }}>Bandingkan</button>
         {recommendation && <div className="rounded-lg bg-cyan-50 p-3 text-[13px] text-slate-800 dark:bg-cyan-950 dark:text-slate-100"><p className="font-semibold">{recommendation.category} · {recommendation.name}</p><p className="mt-2">Apakah ingin melanjutkan pemesanan untuk hasil perbandingan ini?</p><button type="button" className={`${buttonClass} mt-2`} disabled={loading || !services.some((s) => s.id === recommendation.id && categoryKey(s.category) === categoryKey(recommendation.category))} onClick={() => onSelect(recommendation)}>Pesan</button></div>}

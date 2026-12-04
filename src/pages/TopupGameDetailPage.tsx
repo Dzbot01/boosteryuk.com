@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { tvCekAkun, tvCekStatus, tvPricelist, tvStatus, tvTransaksi } from '../services/tokovoucherApi';
 import type { TvPricelistItem } from '../services/tokovoucherApi';
 import { TOPUP_GAMES, hargaJual, rupiah, type TopupProduk } from '../data/topupGames';
+import { TOPUP_KATALOG_GAME } from '../data/topupKatalog';
 import { namaWilayahJenis, rapihkanKatalog } from '../lib/topupDisplayName';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { markupTopupPct } from '../lib/panelMarkup';
@@ -29,6 +30,9 @@ export default function TopupGameDetailPage() {
    * mengikuti rute asal supaya user tidak dilempar ke halaman yang salah.
    */
   const dariVoucher = pathname.startsWith('/ppob/voucher');
+  const logoGame = !dariVoucher && slug !== 'free-fire' ? TOPUP_KATALOG_GAME.find((item) => item.slug === slug)?.logo : undefined;
+  const [failedLogo, setFailedLogo] = useState('');
+  const tampilLogo = logoGame && failedLogo !== logoGame;
   const ruteKembali = dariVoucher ? '/ppob/voucher' : '/topup';
   const labelKembali = dariVoucher ? 'Voucher Game' : 'Topup Game';
   const { tenant } = useSiteSettings();
@@ -368,11 +372,15 @@ export default function TopupGameDetailPage() {
               : { background: `linear-gradient(140deg, hsl(${game.hue} 45% 32%) 0%, hsl(${game.hue} 55% 17%) 55%, #14143c 100%)` }
           }
         >
-          {BANNER_PER_SLUG[slug] ? null : (
+          {tampilLogo && <>
+            <img key={logoGame} src={logoGame} alt="" onError={() => setFailedLogo(logoGame)} className="absolute inset-0 h-full w-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#09092c]/95 via-[#09092c]/80 to-[#09092c]/55" />
+          </>}
+          {!BANNER_PER_SLUG[slug] && !tampilLogo && (
             <Gamepad2 className="absolute -right-6 -top-6 h-40 w-40 text-white/10" strokeWidth={1.2} />
           )}
-          <h1 className="font-display text-[24px] font-extrabold tracking-tight text-white md:text-[30px]">{game.nama}</h1>
-          <p className="mt-1 text-[13px] text-white/75">{game.tagline} · proses otomatis 1–5 menit</p>
+          <h1 className="relative font-display text-[24px] font-extrabold tracking-tight text-white md:text-[30px]">{game.nama}</h1>
+          <p className="relative mt-1 text-[13px] text-white/75">{game.tagline} · proses otomatis 1–5 menit</p>
         </div>
 
         {configured === false && (

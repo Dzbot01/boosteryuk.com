@@ -27,6 +27,10 @@ try {
     assert.equal(await dialog.getByRole('button', { name: 'Bandingkan layanan' }).count(), 1);
     const bounds = await dialog.boundingBox(); assert(bounds.x >= 0 && bounds.x + bounds.width <= width + 1, 'floating tidak keluar layar');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await dialog.getByRole('button', { name: 'Bandingkan layanan' }).click();
+    const category = dialog.getByRole('button', { name: 'Kategori 1' });
+    await category.click(); assert.equal(await category.getAttribute('aria-expanded'), 'true');
+    await page.keyboard.press('Escape'); assert.equal(await category.getAttribute('aria-expanded'), 'false'); assert.equal(await dialog.count(), 1, 'Escape menutup daftar dahulu, bukan chat');
     await dialog.getByLabel('Pesan untuk AI').fill('Halo'); await dialog.getByRole('button', { name: 'Kirim' }).click();
     await dialog.getByText('Halo, siap membantu.').waitFor();
     await dialog.getByRole('button', { name: 'Tutup', exact: true }).click();
