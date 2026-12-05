@@ -7,7 +7,7 @@ try {
   server=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});await server.listen();
   const origin=`http://127.0.0.1:${server.httpServer.address().port}`;
   browser=await chromium.launch({headless:true,executablePath:await executable.executablePath(),args:executable.args});
-  for(const width of [320,375,768,1280]){
+  for(const width of [280,320,360,375,414,640,768,1024,1280,1920]){
     const page=await browser.newPage({viewport:{width,height:900}});
     await page.route('**/*',route=>{
       const u=new URL(route.request().url());
@@ -25,6 +25,8 @@ try {
     for (const heading of ['Wajib Dibaca!', 'Rules Pemesanan:', 'Penting!']) assert.equal(await guide.getByRole('heading', {name:heading, exact:true}).count(), 1);
     assert.equal(await guide.locator('section[aria-label="Wajib Dibaca"] img').getAttribute('src'), '/guides/instagram-flag-for-review.png');
     assert.equal(await guide.locator('svg').count(), 0);
+    assert.equal(await guide.locator('a[href]').count(), 0);
+    assert.ok((await guide.locator('section[aria-label="Wajib Dibaca"]').innerText()).includes('dapat kamu lihat pada gambar di bawah ini.'));
     if (width < 1280) await guide.getByRole('button', {name:'Tutup panduan pemesanan'}).click();
     const grid=page.getByRole('group',{name:'Filter kategori berdasarkan platform'});await grid.waitFor({state:'visible'});
     const all=grid.getByRole('button',{name:'Semua',exact:true});await all.waitFor({state:'visible'});assert.equal(await all.getAttribute('aria-pressed'),'true');
@@ -38,7 +40,19 @@ try {
       await icon.waitFor();
       await page.waitForFunction(el => el.complete && el.naturalWidth > 0, await icon.elementHandle());
     }
-    assert.equal(await grid.getByRole('button',{name:'Instagram'}).evaluate(el => getComputedStyle(el).borderWidth), '0px');
+    for (const button of await grid.getByRole('button').all()) {
+      const dims = await button.evaluate(el => {
+        const label = el.lastElementChild, icon = el.firstElementChild;
+        const rect = el.getBoundingClientRect(), text = label.getBoundingClientRect(), mark = icon.getBoundingClientRect();
+        return { border: parseFloat(getComputedStyle(el).borderLeftWidth), whitespace: getComputedStyle(label).whiteSpace,
+          fits: text.left >= rect.left && text.right <= rect.right + 0.5 && text.width + 1 >= label.scrollWidth,
+          aligned: mark.right <= text.left && Math.abs((mark.top+mark.bottom)/2 - (text.top+text.bottom)/2) < 1,
+          width: rect.width, height: rect.height, textWidth: text.width, scrollWidth: label.scrollWidth, iconWidth: mark.width, textLeft: text.left, textRight: text.right, rectRight: rect.right, name: label.textContent };
+      });
+      assert.ok(dims.border > 0 && dims.width > dims.height, `card persegi panjang ${dims.name} ${width}`);
+      assert.equal(dims.whitespace, 'nowrap', `${dims.name} satu baris ${width}`);
+      assert.ok(dims.fits && dims.aligned, `${dims.name} muat dan di samping ikon pada ${width}: ${JSON.stringify(dims)}`);
+    }
     await page.locator('#buat-pesanan-layanan').click();await page.getByRole('option',{name:'Squad A'}).click();
     assert.equal(await page.getByLabel('Nama Squad').isVisible(),true);
     assert.deepEqual(await page.getByLabel('Nama Squad').locator('option').allTextContents(), ['Pilih nama squad...', 'RRQ (RRQ Academy)', '#1 (Nevermind)', 'ig (Imperial Glory)', 'ONIC (Onic Esports)', 'TLID (EAM LIQUID)']);
