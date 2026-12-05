@@ -18,6 +18,8 @@ export interface Article {
   description: string;
   excerpt: string;
   thumbnail: string;
+  thumbnailWidth?: number;
+  thumbnailHeight?: number;
   thumbAlt: string;
   published: string;
   updated: string;

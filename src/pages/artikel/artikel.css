@@ -184,3 +184,7 @@
 .bk-lead h2 { font-family: var(--serif); font-weight: 700; text-wrap: balance; font-size: clamp(26px, 3vw, 34px); line-height: 1.18; margin: 0; }
 .bk-lead .bk-card p { font-size: 17px; }
 .bk-list { padding: 36px 0 72px; }
+
+/* Gambar artikel topup tetap utuh tanpa memotong teks pada banner. */
+.bk-card img[src="/artikel/panduan-topup-game.png"],
+.bk-figure img[src="/artikel/panduan-topup-game.png"] { object-fit: contain; background: #141a29; }

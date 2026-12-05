@@ -29,8 +29,8 @@ export function seoPages() {
   const art = JSON.parse(readFileSync(join(ROOT, 'src/content/articles.json'), 'utf8'));
   const latest = art.articles.reduce((m, a) => (a.updated > m ? a.updated : m), '0000-00-00');
   pages.push({ kind: 'article-index', path: '/artikel', updated: latest, articles: art.articles,
-    title: 'Artikel & Panduan SMM Panel, Media Sosial, dan Agen AI',
-    description: 'Kumpulan artikel Boosteryuk: panduan SMM panel, cara menumbuhkan akun TikTok, child panel untuk reseller, dasar VPS, dan agen AI WhatsApp — ditulis dari pengalaman operasional.' });
+    title: 'Artikel & Panduan SMM Panel, Topup Game, dan Agen AI',
+    description: 'Kumpulan artikel Boosteryuk: panduan SMM panel, topup game, cara menumbuhkan akun TikTok, child panel untuk reseller, dasar VPS, dan agen AI WhatsApp — ditulis dari pengalaman operasional.' });
   for (const a of art.articles) {
     pages.push({ kind: 'article', path: `/artikel/${a.slug}`, updated: a.updated, title: a.seoTitle, description: a.description,
       image: a.thumbnail, article: a, author: art.author });
@@ -73,7 +73,7 @@ function articleHtml(a, author) {
 
 function articleIndexHtml(list) {
   const o = ['<main style="max-width:860px;margin:0 auto;padding:96px 16px 40px;font-family:Georgia,serif;color:#1d1f22">',
-    '<h1>Artikel &amp; Panduan</h1><p>Penjelasan praktis seputar SMM panel, pertumbuhan media sosial, bisnis reseller, server, dan agen AI.</p><ul>'];
+    '<h1>Artikel &amp; Panduan</h1><p>Penjelasan praktis seputar SMM panel, pertumbuhan media sosial, topup game, bisnis reseller, server, dan agen AI.</p><ul>'];
   for (const a of list) o.push(`<li><h2><a href="/artikel/${a.slug}">${esc(a.title)}</a></h2><p>${esc(a.excerpt)}</p><p><time datetime="${a.published}">${a.published}</time></p></li>`);
   o.push('</ul></main>');
   return o.join('');
@@ -138,7 +138,16 @@ export function renderPage(template, page, all, siteUrl) {
     html = set(html, /(<meta property="og:image"[^>]*content=")[^"]*(")/, img);
     html = set(html, /(<meta property="og:image:secure_url"[^>]*content=")[^"]*(")/, img);
     html = set(html, /(<meta name="twitter:image"[^>]*content=")[^"]*(")/, img);
-    if (page.article) html = set(html, /(<meta property="og:image:alt"[^>]*content=")[^"]*(")/, page.article.thumbAlt);
+    if (page.article) {
+      html = set(html, /(<meta property="og:image:alt"[^>]*content=")[^"]*(")/, page.article.thumbAlt);
+      if (page.article.thumbnailWidth && page.article.thumbnailHeight) {
+        // Gambar artikel ini berbeda ukuran dan format dari gambar OG bawaan.
+        html = set(html, /(<meta property="og:image" content=")[^"]*(")/, img);
+        html = set(html, /(<meta property="og:image:type"[^>]*content=")[^"]*(")/, /\.png$/i.test(page.image) ? 'image/png' : 'image/jpeg');
+        html = set(html, /(<meta property="og:image:width"[^>]*content=")[^"]*(")/, page.article.thumbnailWidth);
+        html = set(html, /(<meta property="og:image:height"[^>]*content=")[^"]*(")/, page.article.thumbnailHeight);
+      }
+    }
   }
   if (page.kind === 'article') {
     html = set(html, /(<meta property="og:type"[^>]*content=")[^"]*(")/, 'article');
