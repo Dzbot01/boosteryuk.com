@@ -74,7 +74,11 @@ assert.ok(card.indexOf('</div>', iGuide) < card.indexOf('data-kartu-form="buat-p
 assert.ok(!fs.existsSync('src/components/GabutModelStage.tsx'), 'komponen panggung karakter 3D gabut dihapus dari repo');
 assert.ok(!/GabutModelStage|data-model-gabut|data-baris-slider-gabut/.test(page), 'halaman layanan tidak lagi merender model 3D apa pun');
 assert.ok(!/EmptyStateModel/.test(page), 'halaman layanan tidak memakai panggung 3D (slider bersih tanpa overlay)');
-assert.match(page, /<Reveal delay=\{40\} className="lg:max-w-3xl">/, 'baris slider kembali ke lebar semula setelah stage dihapus');
+assert.match(page, /<Reveal delay=\{40\} className="lg:hidden">/, 'slider disembunyikan di desktop tanpa mengubah mobile/tablet');
+assert.match(page, /<Reveal delay=\{120\} className="mt-8 lg:mt-0">/, 'jarak bekas slider tidak tersisa di desktop');
+const aside = card.slice(card.indexOf('data-panduan-samping="true"'), card.indexOf('</aside>', card.indexOf('data-panduan-samping="true"')));
+assert.doesNotMatch(aside, /ayo-membaca-transparan|<img/, 'animasi di atas panduan desktop dihapus');
+assert.match(aside, /<OrderGuidePanel \/>/, 'panel panduan desktop tetap ada');
 /* Aset GLB lokal boleh tetap ada untuk pemakaian lain, tetapi wajib di bawah
    batas 25 MiB per aset Cloudflare supaya build Workers tidak gagal lagi. */
 if (fs.existsSync('public/models/gabut.glb')) {
@@ -82,4 +86,4 @@ if (fs.existsSync('public/models/gabut.glb')) {
   assert.ok(ukuranGlb < 25 * 1024 * 1024, `gabut.glb harus di bawah batas 25 MiB per aset Cloudflare (nyata: ${(ukuranGlb / 1048576).toFixed(2)} MiB)`);
 }
 
-console.log('PASS /layanan desktop: konten rata kiri; card vertikal panduan pemesanan kini BESAR - kolom kanan dilebarkan 336px menjadi 460px (card form Buat Pesanan otomatis menyempit) dan panel merentang baris 1-2 dari sejajar card AI sampai dasar card form tanpa slot kosong (stretch + inset-0, isi digulir di dalam card); teks panduan satu sumber; TIDAK ada model 3D di halaman ini lagi (stage gabut + semua referensinya dihapus total, markup slider pulih seperti semula, aset glb lokal dijaga tetap di bawah 25 MiB); mobile tidak berubah.');
+console.log('PASS /layanan desktop: konten rata kiri; card vertikal panduan pemesanan kini BESAR - kolom kanan dilebarkan 336px menjadi 460px (card form Buat Pesanan otomatis menyempit) dan panel merentang baris 1-2 dari sejajar card AI sampai dasar card form tanpa slot kosong (stretch + inset-0, isi digulir di dalam card); teks panduan satu sumber; TIDAK ada model 3D di halaman ini lagi (stage gabut + semua referensinya dihapus total, slider disembunyikan di desktop, aset glb lokal dijaga tetap di bawah 25 MiB); mobile tidak berubah.');

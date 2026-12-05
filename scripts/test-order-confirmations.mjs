@@ -34,7 +34,7 @@ const tabletImage=mobileGuide.querySelector(':scope > img[src="/guides/ayo-memba
 assert.ok(tabletImage && tabletImage.className.includes('hidden') && tabletImage.className.includes('sm:block'),'tablet mempertahankan animasi di luar card');
 assert.ok(!mobileGuide.textContent.includes('Ketuk tombol di pojok kanan'));
 const desktopImage=desktopGuide.querySelector('img[src="/guides/ayo-membaca-transparan.webp"]');
-assert.ok(desktopImage.className.includes('xl:bottom-full'),'animasi tepat di atas panel desktop');
+assert.equal(desktopImage,null,'animasi di atas panel desktop dihapus');
 assert.ok(desktopGuide.querySelector('[data-panduan-vertikal="true"]'));
 await act(async()=>toggle.click());
 assert.equal(toggle.getAttribute('aria-expanded'),'true');

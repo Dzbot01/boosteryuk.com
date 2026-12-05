@@ -965,13 +965,6 @@ const handleOrder = async () => {
       data-panduan-samping="true"
       aria-label="Panel panduan pemesanan desktop"
     >
-      <img
-        src="/guides/ayo-membaca-transparan.webp"
-        alt="Ayo Membaca! Panduan Pemesanan"
-        width="398"
-        height="482"
-        className="pointer-events-none hidden xl:absolute xl:bottom-full xl:left-1/2 xl:block xl:w-[200px] xl:-translate-x-1/2"
-      />
       <OrderGuidePanel />
     </aside>
   </div>
