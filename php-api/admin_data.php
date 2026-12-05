@@ -171,6 +171,31 @@ if ($action === 'order_id') {
     } catch (Throwable $e) { $conn->rollback(); ad_out(['ok'=>false,'message'=>'Gagal mengganti ID. Pastikan ID belum digunakan dan tabel mendukung transaksi.'],409); }
 }
 
+// Hanya admin domain utama dapat melihat catatan squad; detail tidak dikirim ke provider.
+if ($action === 'squad_verified_orders') {
+    if (!empty($_SERVER['HTTP_X_CHILD_PANEL'])) ad_out(['ok'=>false,'message'=>'Hanya domain utama.'],403);
+    $columns = ad_cols($conn, 'riwayat_pesanan');
+    if (!isset($columns['detail'])) ad_out(['ok'=>true,'orders'=>[],'total'=>0,'page'=>1,'per_page'=>AD_PAGE]);
+    try {
+    $prefix = '{"kind":"v1_squad_verified",';
+    $page = min(100000, max(1, (int)($in['page'] ?? 1))); $off = ($page - 1) * AD_PAGE;
+    $where = 'LEFT(r.detail, LENGTH(?)) = ?';
+    $st = cp_q($conn, "SELECT COUNT(*) n FROM riwayat_pesanan r WHERE $where", 'ss', $prefix, $prefix);
+    $total = (int)$st->get_result()->fetch_assoc()['n']; $st->close();
+    $targetSel = isset($columns['target']) ? 'r.target' : 'NULL';
+    $usernameSel = isset(ad_cols($conn, 'users')['username']) ? 'u.username' : 'NULL';
+    $st = cp_q($conn, "SELECT r.id, r.order_id, r.user_id, r.service_name, r.quantity, r.price, r.status, r.detail, $targetSel AS target, UNIX_TIMESTAMP(r.created_at)*1000 AS created_at, u.name AS user_name, $usernameSel AS username FROM riwayat_pesanan r LEFT JOIN users u ON u.id=r.user_id WHERE $where ORDER BY r.id DESC LIMIT " . AD_PAGE . " OFFSET $off", 'ss', $prefix, $prefix);
+    $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC); $st->close();
+    foreach ($rows as &$row) {
+        $detail = json_decode((string)$row['detail'], true); unset($row['detail']);
+        $row['squad_name'] = is_array($detail) && ($detail['kind'] ?? '') === 'v1_squad_verified' ? (string)($detail['squad_name'] ?? '') : '';
+        $row['id'] = (int)$row['id']; $row['user_id'] = (int)$row['user_id']; $row['quantity'] = (int)$row['quantity']; $row['price'] = (float)$row['price']; $row['created_at'] = (int)$row['created_at'];
+    }
+    unset($row);
+    ad_out(['ok'=>true,'orders'=>$rows,'total'=>$total,'page'=>$page,'per_page'=>AD_PAGE]);
+    } catch (Throwable $e) { ad_out(['ok'=>false,'message'=>'Data pesanan squad belum dapat dimuat.'],503); }
+}
+
 /* ===================== PESANAN ===================== */
 if ($action === 'orders') {
     $where = ['1=1']; $types = ''; $args = [];

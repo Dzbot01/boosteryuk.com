@@ -206,6 +206,7 @@ export const ADMIN_MENU = [
   { id: 'ppob' as const, icon: Zap, label: 'PPOB', desc: 'Pulsa, paket data, e-money & bayar tagihan', path: '/ppob' },
   { id: 'events' as const, icon: Gift, label: 'Kelola Event', desc: 'Jadwal & status event', path: '/admin/events' },
   { id: 'orders' as const, icon: ClipboardList, label: 'Data Pesanan', desc: 'Pesanan semua user', path: '/admin/orders' },
+  { id: 'squad-verified-ml' as const, icon: ClipboardList, label: 'Squad Verified ML Order', desc: 'Pesanan squad Mobile Legend', path: '/admin/squad-verified-ml' },
   { id: 'users' as const, icon: Users, label: 'Data User', desc: 'Saldo & data user', path: '/admin/users' },
   { id: 'deposits' as const, icon: Wallet, label: 'Data Deposit', desc: 'Deposit terbaru', path: '/admin/deposit' },
   { id: 'childpanel' as const, icon: Globe, label: 'Child Panel', desc: 'Subdomain reseller', path: '/admin/child-panel' },
@@ -276,7 +277,7 @@ export function getUserMenuItems(signedIn: boolean, isAdmin: boolean, child: boo
 }
 
 export function getAdminMenuItems(child: boolean) {
-  return ADMIN_MENU.filter(item => !['withdraw','events'].includes(item.id) || !child);
+  return ADMIN_MENU.filter(item => !['withdraw','events','squad-verified-ml'].includes(item.id) || !child);
 }
 
 const rupiah = (n?: number | null) =>

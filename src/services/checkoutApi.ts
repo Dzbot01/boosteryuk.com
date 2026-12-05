@@ -8,6 +8,7 @@ export interface OrderRequest {
   quantity: number;
   price: number; // WAJIB: total harga buat potong saldo profil
   comments?: string;
+  squadName?: string;
 }
 
 export interface OrderResponse {
@@ -39,6 +40,7 @@ export async function placeOrder(req: OrderRequest): Promise<OrderResponse> {
     quantity: req.quantity,
     price: req.price, // KIRIM KE PHP
     ...(req.comments ? { comments: req.comments } : {}),
+    ...(req.squadName ? { squadName: req.squadName } : {}),
   });
 
   if (edge.error) {

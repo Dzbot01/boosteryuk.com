@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { createServer } from 'vite';
+const require=createRequire(import.meta.url), {chromium}=require('playwright'), executable=require('@sparticuz/chromium').default;
+let server,browser;
+try {
+  server=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});await server.listen();
+  const origin=`http://127.0.0.1:${server.httpServer.address().port}`;
+  browser=await chromium.launch({headless:true,executablePath:await executable.executablePath(),args:executable.args});
+  for(const width of [320,375,768,1280]){
+    const page=await browser.newPage({viewport:{width,height:900}});
+    await page.route('**/*',route=>{
+      const u=new URL(route.request().url());
+      if(u.pathname.endsWith('/services.php'))return route.fulfill({json:[{id:1,name:'Instagram Likes',category:'Instagram',rate:1000,min:1,max:1000}],headers:{'access-control-allow-origin':'*'}});
+      if(u.pathname.endsWith('/v1pedia_services.php'))return route.fulfill({json:{ok:true,services:[{id:17,name:'Squad A',category:'Mobile Legend Squad Verified',type:'Default',rate:1000,min:1,max:1000}]},headers:{'access-control-allow-origin':'*'}});
+      if(u.pathname.endsWith('/medanpedia_services.php'))return route.fulfill({json:{ok:true,services:[]},headers:{'access-control-allow-origin':'*'}});
+      if(u.pathname.startsWith('/api/'))return route.fulfill({json:{},headers:{'access-control-allow-origin':'*'}});
+      return u.origin===origin?route.continue():route.abort();
+    });
+    await page.mouse.move(width - 10, 20);
+    await page.goto(`${origin}/layanan`,{waitUntil:'domcontentloaded'});
+    const grid=page.getByRole('group',{name:'Filter kategori berdasarkan platform'});await grid.waitFor({state:'visible'});
+    const all=grid.getByRole('button',{name:'Semua',exact:true});await all.waitFor({state:'visible'});assert.equal(await all.getAttribute('aria-pressed'),'true');
+    const ml=grid.getByRole('button',{name:'Mobile Legend',exact:true});await ml.scrollIntoViewIfNeeded();await page.mouse.move(width - 10, 20);await page.keyboard.press('Escape');await ml.click({timeout:15000});assert.equal(await ml.getAttribute('aria-pressed'),'true');
+    await page.locator('#buat-pesanan-kategori').click();await page.getByRole('option',{name:'Mobile Legend Squad Verified'}).click();
+    await page.locator('#buat-pesanan-layanan').click();await page.getByRole('option',{name:'Squad A'}).click();
+    assert.equal(await page.getByLabel('Nama Squad').isVisible(),true);
+    await grid.getByRole('button',{name:'Instagram',exact:true}).click();assert.equal(await page.getByLabel('Nama Squad').count(),0);
+    await page.locator('#buat-pesanan-kategori').click();assert.equal(await page.getByRole('option',{name:'Instagram',exact:true}).count(),1);assert.equal(await page.getByRole('option',{name:'Mobile Legend Squad Verified'}).count(),0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`tanpa overflow ${width}`);
+    await page.close();
+  }
+  console.log('PASS browser: grid dan filter kategori, Nama Squad, mobile hingga desktop tanpa overflow.');
+} finally {if(browser)await browser.close();if(server)await server.close();}

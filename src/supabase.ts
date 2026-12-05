@@ -9,6 +9,7 @@ export interface EdgePayload {
   quantity?: number;
   price?: number;
   comments?: string;
+  squadName?: string;
   token?: string; 
 }
 export interface EdgeResponse<T = unknown> {
@@ -68,6 +69,7 @@ if (payload.action === 'order') {
   body.quantity = payload.quantity;
   body.price = payload.price;
   if (payload.comments) body.comments = payload.comments;
+  if (payload.squadName) body.squadName = payload.squadName;
 } else {
       body.id = payload.id;
     }
