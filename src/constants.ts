@@ -348,6 +348,7 @@ export const CATEGORY_BRAND_ICONS: BrandIcon[] = [
   { slug: 'tokopedia', color: '42B549', keywords: ['tokopedia'] },
   { slug: 'linkedin', color: '0A66C2', keywords: ['linkedin'] },
   { slug: 'roblox', color: 'E2231A', keywords: ['roblox'] },
+  { slug: 'mobile-legends', color: '123147', keywords: ['mobile legends', 'mobile legend'], asset: '/brands/mobile-legends.png', fullColor: true },
   { slug: 'youtubemusic', color: 'FF0000', keywords: ['youtube music'] },
   { slug: 'snapchat', color: 'FFFC00', keywords: ['snapchat'] },
   { slug: 'twitch', color: '9146FF', keywords: ['twitch'] },

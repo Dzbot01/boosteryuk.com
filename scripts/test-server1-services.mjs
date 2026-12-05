@@ -107,7 +107,7 @@ globalThis.fetch = async (url, opts) => {
   const body = opts?.body ? JSON.parse(opts.body) : null;
   requests.push({ url: String(url), body });
   const u = String(url);
-  if (u.endsWith('v1pedia_services.php')) return new Response(JSON.stringify({ok:true,services:[{id: '17', name: 'Squad', category: 'Mobile Legend Squad Verifed', type: 'Default', rate: 50000, min: 100, max: 200000}]}));
+  if (u.endsWith('v1pedia_services.php')) return new Response(JSON.stringify({ok:true,services:[{id: '17', name: 'Squad', category: 'Mobile Legend Squad Verified', type: 'Default', rate: 50000, min: 100, max: 200000}]}));
   if (u.endsWith('medanpedia_services.php')) return jawab.gm();
   if (u.endsWith('naizop_services.php')) return jawab.naizop();
   if (u.endsWith('smmgen_services.php')) return jawab.smmgen();

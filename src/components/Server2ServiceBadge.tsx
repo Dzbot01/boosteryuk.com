@@ -10,7 +10,8 @@ export default function Server2ServiceBadge({ name }: { name: string }) {
   const [failedSrc, setFailedSrc] = useState('');
   const Icon = GLYPHS[serviceGlyph(name)];
   const full = Boolean(brand?.fullColor);
-  return <span aria-hidden className={`flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden ${full ? '' : 'rounded-full ring-1 ring-black/5'}`} style={full ? undefined : {background: brand ? `#${brand.color}` : '#0284c7'}}>
-    {src && failedSrc !== src ? <img src={src} alt="" loading="lazy" className={full ? 'h-4 w-4 object-contain' : 'h-3 w-3 object-contain'} onError={() => setFailedSrc(src)} /> : <Icon className="h-3 w-3 text-white" strokeWidth={2.2} />}
+  const wide = brand?.slug === 'mobile-legends';
+  return <span aria-hidden className={`flex h-5 ${wide ? 'w-8' : 'w-5'} shrink-0 items-center justify-center overflow-hidden ${full ? '' : 'rounded-full ring-1 ring-black/5'}`} style={full ? undefined : {background: brand ? `#${brand.color}` : '#0284c7'}}>
+    {src && failedSrc !== src ? <img src={src} alt="" loading="lazy" className={wide ? 'h-5 w-8 object-contain' : full ? 'h-4 w-4 object-contain' : 'h-3 w-3 object-contain'} onError={() => setFailedSrc(src)} /> : <Icon className="h-3 w-3 text-white" strokeWidth={2.2} />}
   </span>;
 }

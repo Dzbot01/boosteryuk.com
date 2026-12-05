@@ -28,24 +28,30 @@ try {
     const slider = page.locator('[data-slider-layanan]');
     await page.waitForFunction(() => document.querySelectorAll('[data-slider-layanan] button').length === 6);
     await page.addStyleTag({ content: '*{transition:none!important;animation:none!important}' });
-    if (width === 1280) {
-      // Awalnya hook memuat tiga gambar bawaan, lalu menerima enam gambar dari API.
-      // Pastikan timer tidak tetap memakai panjang daftar lama.
-      await page.mouse.move(0, 0);
-      await page.waitForFunction(() => document.querySelector('[data-slider-layanan] button[aria-label="Slide 4"]')?.className.includes('w-6'), null, { timeout: 20000 });
-    }
-    for (const [num, ratio] of [[1, 3], [2, 0.75], [6, 1600 / 900]]) {
-      await slider.getByRole('button', { name: `Slide ${num}`, exact: true }).click();
-      await page.waitForFunction(({ num, ratio }) => {
-        const box = document.querySelector('[data-slider-layanan]'), image = box.querySelectorAll('img')[num - 1];
-        return image.complete && image.naturalHeight && Math.abs(image.naturalWidth / image.naturalHeight - ratio) < .01 && (innerWidth < 1024 || Math.abs(parseFloat(box.style.getPropertyValue('--slide-aspect')) - ratio) < .01);
-      }, { num, ratio });
-      const r = await slider.evaluate(el => ({ w: el.clientWidth, h: el.clientHeight, aspect: getComputedStyle(el).aspectRatio, overflow: document.documentElement.scrollWidth > innerWidth }));
-      if (width >= 1024) assert(Math.abs(r.w / r.h - ratio) < .02, `desktop ${width} slide ${num} sesuai rasio asli: ${JSON.stringify(r)}`);
-      else assert(Math.abs(r.w / r.h - (width < 640 ? 16 / 9 : 21 / 8)) < .02, `mobile/tablet ${width} tidak berubah`);
-      assert.equal(r.overflow, false);
+    const desktop = width >= 1024;
+    if (desktop) {
+      assert.equal(await slider.isVisible(), false, `slider tersembunyi di desktop ${width}`);
+      assert.equal(await page.locator('[data-panduan-samping] img[alt="Ayo Membaca! Panduan Pemesanan"]').count(), 0, 'animasi desktop di atas panduan dihapus');
+      if (width >= 1280) await page.locator('[data-panduan-vertikal]').waitFor({ state: 'visible' });
+    } else {
+      assert.equal(await slider.isVisible(), true, `slider mobile/tablet tetap seperti sebelumnya ${width}`);
+      if (width === 768) {
+        // Timer mengikuti enam gambar yang diterima dari API, bukan jumlah awal.
+        await page.mouse.move(0, 0);
+        await page.waitForFunction(() => document.querySelector('[data-slider-layanan] button[aria-label="Slide 4"]')?.className.includes('w-6'), null, { timeout: 20000 });
+      }
+      for (const [num, ratio] of [[1, 3], [2, 0.75], [6, 1600 / 900]]) {
+        await slider.getByRole('button', { name: `Slide ${num}`, exact: true }).click();
+        await page.waitForFunction(({ num, ratio }) => {
+          const image = document.querySelector('[data-slider-layanan]').querySelectorAll('img')[num - 1];
+          return image.complete && image.naturalHeight && Math.abs(image.naturalWidth / image.naturalHeight - ratio) < .01;
+        }, { num, ratio });
+        const r = await slider.evaluate(el => ({ w: el.clientWidth, h: el.clientHeight, overflow: document.documentElement.scrollWidth > innerWidth }));
+        assert(Math.abs(r.w / r.h - (width < 640 ? 16 / 9 : 21 / 8)) < .02, `mobile/tablet ${width} tidak berubah`);
+        assert.equal(r.overflow, false);
+      }
     }
     await page.close();
   }
-  console.log('PASS Chromium: enam slide, rasio asli desktop landscape/portrait, mobile/tablet tetap dan tanpa overflow.');
+  console.log('PASS Chromium: slider tersembunyi dan animasi di atas panduan dihapus pada desktop; enam slide mobile/tablet tetap berfungsi.');
 } finally { if (browser) await browser.close(); if (server) await server.close(); }
