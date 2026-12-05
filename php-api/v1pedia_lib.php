@@ -26,6 +26,12 @@ function v1_call($path, array $fields = [], &$diagnostic = null) {
     curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post), CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 15, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
         CURLOPT_FOLLOWLOCATION => false, CURLOPT_HTTPHEADER => ['Accept: application/json']]);
+    if (is_array($diagnostic)) {
+        curl_setopt($ch, CURLOPT_HEADERFUNCTION, function ($curl, $header) use (&$diagnostic) {
+            try { v1_debug_header($diagnostic, $header); } catch (Throwable $ignored) { $diagnostic['diagnostik'] = 'gagal'; }
+            return strlen($header);
+        });
+    }
     $raw = curl_exec($ch); $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     if (is_array($diagnostic)) {
         $diagnostic['http'] = $status;
