@@ -105,7 +105,7 @@ function OrderGuideContent() {
       <section aria-label="Wajib Dibaca">
         <h3 className="mb-2 text-[13px] font-bold" style={{ color: COLOR.dark }}>Wajib Dibaca!</h3>
         <ul className="list-disc space-y-2 pl-4">
-          <li>Sebelum melakukan pemesanan Instagram Followers, pastikan fitur "Laporkan untuk Ditinjau" pada akun Instagram target sudah dinonaktifkan. Cara menonaktifkan fitur tersebut dapat kamu baca <a href="https://v1pedia.com/blog/cara-mematikan-fitur-laporkan-untuk-ditinjau-pada-akun-instagram" target="_blank" rel="noopener noreferrer" className="font-semibold text-cyan-700 underline dark:text-cyan-300">di sini</a>
+          <li>Sebelum melakukan pemesanan Instagram Followers, pastikan fitur "Laporkan untuk Ditinjau" pada akun Instagram target sudah dinonaktifkan. Cara menonaktifkan fitur tersebut dapat kamu lihat pada gambar di bawah ini.
             <img src="/guides/instagram-flag-for-review.png" alt="Contoh pengaturan Instagram untuk menonaktifkan fitur Laporkan untuk Ditinjau" loading="lazy" className="mx-auto mt-3 w-full rounded-xl border border-slate-200 dark:border-slate-700 sm:w-[380px] sm:max-w-full" />
           </li>
           <li>Kami tidak bertanggung jawab apabila pesanan gagal karena fitur "Laporkan untuk Ditinjau" tidak dinonaktifkan pada akun Instagram target</li>
