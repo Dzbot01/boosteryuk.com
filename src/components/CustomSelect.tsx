@@ -23,10 +23,11 @@ function BrandBadge({ name }: { name: string }) {
     );
   }
   const full = Boolean(brand.fullColor);
+  const wide = brand.slug === 'mobile-legends';
 
   return (
     <span
-      className={`flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden ${full ? '' : 'rounded-full ring-1 ring-black/5'}`}
+      className={`flex h-5 ${wide ? 'w-8' : 'w-5'} shrink-0 items-center justify-center overflow-hidden ${full ? '' : 'rounded-full ring-1 ring-black/5'}`}
       style={full ? undefined : { background: `#${brand.color}` }}
       aria-hidden
     >
@@ -36,7 +37,7 @@ function BrandBadge({ name }: { name: string }) {
         <img
           src={brandIconUrl(brand, 'ffffff')}
           alt=""
-          className={full ? 'h-4 w-4 object-contain' : 'h-3 w-3 object-contain'}
+          className={wide ? 'h-5 w-8 object-contain' : full ? 'h-4 w-4 object-contain' : 'h-3 w-3 object-contain'}
           loading="lazy"
           onError={() => setFailed(true)}
         />
