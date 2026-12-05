@@ -66,6 +66,7 @@ function v1_debug_catalogue(&$diag, $rows) {
 /** File PHP hanya berisi angka/label yang diizinkan dan berhenti saat dibuka lewat web. */
 function v1_debug_write($diag) {
     $allowed = [
+        'percobaan_format' => ['form','json'],
         'tahap' => ['memuat_library','konfigurasi','koneksi','respons','filter','selesai'],
         'gagal' => ['ditolak_provider','kesalahan'], 'konfigurasi' => ['file_tidak_ada','tidak_lengkap','gagal_dimuat'],
         'json' => ['tidak_ada','tidak_valid','bukan_objek','valid'], 'response' => ['true','false','lain_atau_tidak_ada'],
