@@ -934,6 +934,166 @@
         "apa-itu-child-panel",
         "panduan-vps-untuk-pemula"
       ]
+    },
+    {
+      "slug": "panduan-topup-game-di-boosteryuk",
+      "category": "Topup Game",
+      "title": "Panduan Topup Game di Boosteryuk: Cara Pesan dan Tips Memilih Layanan",
+      "seoTitle": "Panduan Topup Game di Boosteryuk: Cara dan Tips Memilih",
+      "description": "Panduan topup game di Boosteryuk: pilih game dan nominal, isi Player ID, cek harga dan status, serta bandingkan layanan sebelum membeli.",
+      "excerpt": "Pelajari cara topup game, cek Player ID dan harga, pahami status pesanan, serta bandingkan layanan sebelum membeli.",
+      "thumbnail": "/artikel/panduan-topup-game.png",
+      "thumbnailWidth": 1366,
+      "thumbnailHeight": 768,
+      "thumbAlt": "Banner topup game Boosteryuk dengan ilustrasi karakter game dan informasi diskon hingga 25 persen",
+      "published": "2026-12-01",
+      "updated": "2026-12-01",
+      "blocks": [
+        {
+          "t": "p",
+          "x": "Topup game adalah cara mengisi mata uang atau membeli produk dalam game, seperti diamond, UC, crystal, atau membership. Agar pembelian sesuai kebutuhan, kamu perlu memeriksa game, wilayah akun, nominal, dan harga sebelum mengirim pesanan."
+        },
+        {
+          "t": "p",
+          "x": "Di [Topup Game Boosteryuk](/topup), kamu bisa mencari judul game, memilih produk yang tersedia, lalu membayar menggunakan saldo akun. Panduan ini menjelaskan langkah pemesanan, cara membaca status, dan hal yang perlu dibandingkan dengan layanan lain."
+        },
+        {
+          "t": "h2",
+          "x": "Apa yang bisa dibeli?"
+        },
+        {
+          "t": "p",
+          "x": "Halaman Topup Game menampilkan pilihan judul seperti Mobile Legends, Free Fire, PUBG Mobile, dan Genshin Impact. Produk berbeda menurut game: ada mata uang dalam game, paket, atau membership. Ketersediaan dan harga dapat berubah; buka halaman game untuk melihat pilihan yang sedang tersedia."
+        },
+        {
+          "t": "p",
+          "x": "Jika kamu mencari voucher game seperti Steam Wallet atau Google Play, lihat bagian [voucher di PPOB](/ppob/layanan?seksi=hiburan-voucher-digital). Pastikan jenis voucher dan wilayahnya cocok dengan akun sebelum membeli."
+        },
+        {
+          "t": "h2",
+          "x": "Cara topup game di Boosteryuk"
+        },
+        {
+          "t": "ol",
+          "items": [
+            "Buka [halaman Topup Game](/topup), lalu cari dan pilih game yang ingin kamu isi.",
+            "Masuk ke akun Boosteryuk dan pastikan saldo mencukupi. Jika perlu, lakukan [deposit](/deposit) terlebih dahulu.",
+            "Masukkan **Player ID** dan **Server ID** jika diminta. Periksa kembali karakter, angka, dan wilayah agar produk tidak terkirim ke akun yang salah.",
+            "Pilih wilayah atau server produk jika tersedia, lalu pilih nominal atau paket yang sesuai.",
+            "Baca ringkasan, periksa target dan harga yang ditampilkan, kemudian konfirmasi pesanan.",
+            "Simpan referensi transaksi dan periksa hasilnya di [Riwayat Pemesanan](/riwayat-pesanan)."
+          ]
+        },
+        {
+          "t": "note",
+          "x": "Jangan bagikan kata sandi, kode OTP, atau kode pemulihan akun game kepada siapa pun. Isi hanya data yang diminta oleh formulir, dan cek kembali sebelum membayar."
+        },
+        {
+          "t": "h2",
+          "x": "Membaca harga dan promo"
+        },
+        {
+          "t": "p",
+          "x": "Harga produk ditampilkan pada halaman detail dan dapat berubah mengikuti ketersediaan. Bandingkan harga untuk **nominal dan wilayah yang sama**, lalu periksa total yang ditampilkan sebelum mengonfirmasi. Harga paling kecil belum tentu paling hemat jika jumlah item atau syaratnya berbeda."
+        },
+        {
+          "t": "p",
+          "x": "Gambar artikel menampilkan informasi diskon hingga 25%. Ketersediaan dan syarat promo dapat berubah; periksa harga dan promo yang benar-benar ditampilkan saat pemesanan. Jangan menganggap diskon tersebut berlaku untuk semua game atau semua transaksi."
+        },
+        {
+          "t": "h2",
+          "x": "Perbandingan dengan layanan topup lain"
+        },
+        {
+          "t": "p",
+          "x": "Setiap penyedia dapat memiliki pilihan game, metode pembayaran, harga, dan ketentuan yang berbeda. Boosteryuk menggunakan saldo akun untuk transaksi, sementara layanan lain bisa menawarkan metode pembayaran atau alur checkout yang berbeda. Pilih berdasarkan kebutuhanmu, bukan hanya tampilan promonya."
+        },
+        {
+          "t": "table",
+          "head": [
+            "Hal yang dibandingkan",
+            "Yang perlu diperiksa"
+          ],
+          "rows": [
+            [
+              "Harga dan promo",
+              "Bandingkan produk, nominal, wilayah, dan total bayar yang sama; baca syarat promonya."
+            ],
+            [
+              "Pembayaran",
+              "Di Boosteryuk pesanan memakai saldo akun; cek metode pembayaran yang tersedia pada layanan lain."
+            ],
+            [
+              "Katalog",
+              "Pastikan game, wilayah akun, dan nominal yang kamu butuhkan tersedia saat membeli."
+            ],
+            [
+              "Status dan bantuan",
+              "Cek cara melihat riwayat, menghubungi dukungan, serta ketentuan penanganan pesanan bermasalah."
+            ]
+          ]
+        },
+        {
+          "t": "p",
+          "x": "Perbandingan ini tidak menetapkan satu penyedia sebagai yang termurah atau tercepat. Harga, ketersediaan, dan waktu pemrosesan bisa berubah, jadi periksa informasi terbaru pada masing-masing layanan."
+        },
+        {
+          "t": "h2",
+          "x": "Jika pesanan belum masuk atau gagal"
+        },
+        {
+          "t": "p",
+          "x": "Waktu pemrosesan bisa berbeda menurut produk dan kondisi layanan. Jika status masih **pending**, tunggu pembaruan dan jangan langsung membuat pesanan yang sama lagi. Periksa riwayat transaksi serta data akun yang kamu masukkan."
+        },
+        {
+          "t": "p",
+          "x": "Jika penyedia memastikan transaksi gagal, sistem memproses pengembalian saldo sesuai status transaksi. Jika status belum jelas atau kamu membutuhkan bantuan, hubungi [Contact Support](/support) dan siapkan ID atau referensi pesanan; jangan sertakan kata sandi atau OTP."
+        },
+        {
+          "t": "h2",
+          "x": "Tips sebelum membeli"
+        },
+        {
+          "t": "ul",
+          "items": [
+            "Cocokkan Player ID dan Server ID dengan akun yang dituju.",
+            "Pilih produk dan wilayah yang sesuai, lalu cek kembali nominal dan total harga.",
+            "Pastikan saldo cukup sebelum konfirmasi dan simpan referensi transaksi.",
+            "Baca informasi promo serta ketentuan layanan; jangan mengandalkan klaim harga tanpa membandingkan produk yang sama.",
+            "Jika pesanan masih pending, pantau statusnya sebelum melakukan pembelian ulang."
+          ]
+        },
+        {
+          "t": "cta",
+          "title": "Siap topup game?",
+          "x": "Pilih game dan periksa produk serta harga yang tersedia sebelum membuat pesanan.",
+          "href": "/topup",
+          "label": "Lihat Topup Game"
+        }
+      ],
+      "faq": [
+        {
+          "q": "Apakah harus login untuk topup game?",
+          "a": "Ya. Masuk ke akun Boosteryuk dan pastikan saldo cukup sebelum mengonfirmasi pesanan."
+        },
+        {
+          "q": "Apakah semua game membutuhkan Server ID?",
+          "a": "Tidak selalu. Kebutuhan Server ID bergantung pada produk; ikuti kolom dan petunjuk pada halaman game yang dipilih."
+        },
+        {
+          "q": "Apa yang harus dilakukan jika pesanan masih pending?",
+          "a": "Periksa riwayat dan tunggu pembaruan status. Jika membutuhkan bantuan, hubungi Contact Support dengan referensi transaksi tanpa membagikan kata sandi atau OTP."
+        },
+        {
+          "q": "Apakah diskon hingga 25% berlaku untuk semua game?",
+          "a": "Tidak dapat diasumsikan berlaku untuk semua produk. Periksa harga, ketersediaan, dan syarat promo yang ditampilkan saat pemesanan."
+        }
+      ],
+      "related": [
+        "apa-itu-smm-panel",
+        "apa-itu-child-panel",
+        "apa-itu-agent-ai"
+      ]
     }
   ]
 }

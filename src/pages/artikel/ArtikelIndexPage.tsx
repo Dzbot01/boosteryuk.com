@@ -4,9 +4,9 @@ import { ARTICLES, readingMinutes, tanggal } from '../../lib/articles';
 import { SITE_URL } from '../../seo/config';
 import { ArticleCard, ArticleFonts } from './ArticleParts';
 
-const TITLE = 'Artikel & Panduan SMM Panel, Media Sosial, dan Agen AI';
+const TITLE = 'Artikel & Panduan SMM Panel, Topup Game, dan Agen AI';
 const DESC =
-  'Kumpulan artikel Boosteryuk: panduan SMM panel, cara menumbuhkan akun TikTok, child panel untuk reseller, dasar VPS, dan agen AI WhatsApp — ditulis dari pengalaman operasional.';
+  'Kumpulan artikel Boosteryuk: panduan SMM panel, topup game, cara menumbuhkan akun TikTok, child panel untuk reseller, dasar VPS, dan agen AI WhatsApp — ditulis dari pengalaman operasional.';
 
 export default function ArtikelIndexPage() {
   const sorted = [...ARTICLES].sort((a, b) => (a.published < b.published ? 1 : a.published > b.published ? -1 : 0));
@@ -45,7 +45,7 @@ export default function ArtikelIndexPage() {
         </nav>
         <header className="bk-index-head">
           <h1>Artikel &amp; Panduan</h1>
-          <p>Penjelasan praktis seputar SMM panel, pertumbuhan media sosial, bisnis reseller, server, dan agen AI — ditulis oleh tim yang menjalankan layanannya setiap hari.</p>
+          <p>Penjelasan praktis seputar SMM panel, pertumbuhan media sosial, topup game, bisnis reseller, server, dan agen AI — ditulis oleh tim yang menjalankan layanannya setiap hari.</p>
         </header>
 
         <section className="bk-lead" aria-label="Artikel utama">
