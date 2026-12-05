@@ -185,6 +185,8 @@
 .bk-lead .bk-card p { font-size: 17px; }
 .bk-list { padding: 36px 0 72px; }
 
-/* Gambar artikel topup tetap utuh tanpa memotong teks pada banner. */
+/* Banner artikel tetap utuh tanpa memotong teks pada gambar. */
 .bk-card img[src="/artikel/panduan-topup-game.png"],
-.bk-figure img[src="/artikel/panduan-topup-game.png"] { object-fit: contain; background: #141a29; }
+.bk-figure img[src="/artikel/panduan-topup-game.png"],
+.bk-card img[src="/artikel/panduan-layanan-ppob.png"],
+.bk-figure img[src="/artikel/panduan-layanan-ppob.png"] { object-fit: contain; background: #141a29; }
