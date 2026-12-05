@@ -10,7 +10,7 @@ for (const f of ['v1pedia_lib.php','v1pedia_services.php','v1pedia_status.php','
 const php = process.env.PHP_TEST_BIN || 'php';
 const result = spawnSync(php, ['scripts/test-v1pedia.php'], { encoding: 'utf8' });
 if (result.error?.code === 'ENOENT') console.log('SKIP runtime PHP: PHP_TEST_BIN tidak tersedia.');
-else { assert.equal(result.status, 0, result.stdout + result.stderr); console.log(result.stdout.trim()); }
+else { assert.equal(result.status, 0, result.stdout + result.stderr); assert.match(result.stdout, /PASS PHP V1: filter/ , result.stdout + result.stderr); assert.doesNotMatch(result.stderr, /FAIL:/); console.log(result.stdout.trim()); }
 const lib=fs.readFileSync('php-api/v1pedia_lib.php','utf8'), order=fs.readFileSync('php-api/order.php','utf8'), price=fs.readFileSync('php-api/order_price.php','utf8'), refill=fs.readFileSync('php-api/v1pedia_refill.php','utf8');
 assert.match(lib,/https:\/\/v1pedia\.com\/api\//); assert.match(lib,/CURLOPT_SSL_VERIFYPEER => true/); assert.match(lib,/CURLOPT_FOLLOWLOCATION => false/); assert.match(lib,/http_build_query\(\$post\)/);
 assert.match(order, /\['service' => \(int\)substr\(\$service, 3\), 'target' => \$link, 'quantity' => \$quantity\]/);
@@ -28,7 +28,7 @@ assert.match(fs.readFileSync('.gitignore','utf8'),/php-api\/v1pedia_config\.php/
 const requests=[];
 const mockFetch=async (url,opts) => {
   const endpoint=String(url); const body=JSON.parse(opts.body); requests.push({endpoint,body});
-  if (endpoint.endsWith('v1pedia_services.php')) return Response.json({ok:true,services:[{id:17,name:'Squad',category:'Mobile Legend Squad Verifed',type:'Default',rate:50000,min:100,max:1000}]});
+  if (endpoint.endsWith('v1pedia_services.php')) return Response.json({ok:true,services:[{id:17,name:'Squad',category:'Mobile Legend Squad Verified',type:'Default',rate:50000,min:100,max:1000}]});
   if (endpoint.endsWith('medanpedia_services.php')) return Response.json({ok:true,services:[]});
   if (endpoint.endsWith('/services.php')) return Response.json([{id:17,name:'Old',category:'Instagram',type:'Default',rate:1000}]);
   if (endpoint.endsWith('v1pedia_status.php')) return Response.json({status:true,orders:{[body.id]:{order_status:'processing',start_count:10,remains:20}}});

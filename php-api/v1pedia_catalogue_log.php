@@ -49,9 +49,9 @@ function v1_debug_catalogue(&$diag, $rows) {
         if (isset($row['category_name'])) $diag['ada_category_name']++;
         if (isset($row['category'])) $diag['ada_category']++;
         $category = is_string($row['category_name'] ?? null) ? trim($row['category_name']) : '';
-        if (strcasecmp($category, 'Mobile Legends Squad Verifed') === 0) $diag['kategori_legends']++;
+        if (strcasecmp($category, 'Mobile Legends Squad Verified') === 0) $diag['kategori_legends']++;
         if (stripos($category, 'mobile legend') !== false && stripos($category, 'squad') !== false) $diag['kategori_mirip']++;
-        if (strcasecmp($category, 'Mobile Legend Squad Verifed') !== 0) continue;
+        if (strcasecmp($category, 'Mobile Legend Squad Verified') !== 0) continue;
         $diag['kategori_tepat']++;
         if (!is_string($row['type'] ?? null) || strcasecmp(trim($row['type']), 'Default') !== 0) { $diag['tipe_lain_atau_kosong']++; continue; }
         $diag['tipe_default']++;

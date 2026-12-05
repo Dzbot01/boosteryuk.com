@@ -58,7 +58,7 @@ function v1_normalize_catalogue($rows) {
     if (!is_array($rows) || !array_is_list($rows)) throw new RuntimeException('Katalog layanan tidak valid.');
     $out = [];
     foreach ($rows as $row) {
-        if (!is_array($row) || strcasecmp(trim((string)($row['category_name'] ?? '')), 'Mobile Legend Squad Verifed') !== 0) continue;
+        if (!is_array($row) || strcasecmp(trim((string)($row['category_name'] ?? '')), 'Mobile Legend Squad Verified') !== 0) continue;
         $id = (string)($row['id'] ?? ''); $name = trim((string)($row['service_name'] ?? ''));
         $type = trim((string)($row['type'] ?? ''));
         // Endpoint order yang didokumentasikan hanya mendukung target dan quantity.

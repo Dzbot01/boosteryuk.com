@@ -23,8 +23,8 @@ verify(strpos(json_encode($d), 'SECRET-TIDAK-BOLEH') === false, 'tidak menyimpan
 $d = []; v1_debug_response($d, 'bukan JSON'); verify($d['json'] === 'tidak_valid', 'respons bukan JSON');
 $d = []; v1_debug_response($d, false); verify($d['json'] === 'tidak_ada', 'koneksi gagal');
 $d = []; v1_debug_response($d, '{"response":true,"data":[]}'); verify($d['response'] === 'true' && $d['data'] === 'list', 'respons sukses');
-$valid = ['id'=>123, 'type'=>'Default', 'category_name'=>'Mobile Legend Squad Verifed', 'service_name'=>'rahasia-uji', 'price'=>50, 'rate'=>1, 'min'=>1, 'max'=>100];
-$plural = $valid; $plural['category_name'] = 'Mobile Legends Squad Verifed';
+$valid = ['id'=>123, 'type'=>'Default', 'category_name'=>'Mobile Legend Squad Verified', 'service_name'=>'rahasia-uji', 'price'=>50, 'rate'=>1, 'min'=>1, 'max'=>100];
+$plural = $valid; $plural['category_name'] = 'Mobile Legends Squad Verified';
 $wrong = $valid; $wrong['rate'] = 0;
 $type = $valid; $type['type'] = 'Custom';
 $bad = $valid; $bad['id'] = 'abc';
