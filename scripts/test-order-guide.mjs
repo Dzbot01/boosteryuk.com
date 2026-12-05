@@ -5,16 +5,8 @@ const iGuri=card.indexOf('<AiAssistantCard');const iGuide=card.indexOf('<OrderGu
 assert.ok(iGuide>-1&&iGuri>iGuide&&iForm>iGuri,'panduan -> asisten mengambang -> form');
 assert.match(card,/<div hidden=\{!aiOpen\}[^>]*role="dialog"/,'asisten hanya muncul saat dibuka');
 assert.match(card,/aria-label="Panduan Pemesanan"/);
-assert.match(card,/grid gap-2\.5 sm:grid-cols-2/,'format grid card landscape');
-for (const note of ['Target wajib mode Public','Target harus benar & valid','Khusus Followers Instagram','Jangan mengubah nama target']) assert.ok(card.includes(note),`catatan panduan: ${note}`);
-assert.ok(card.includes('tanpa satu pun pesanan terkirim ke target tersebut'),'peringatan target tidak valid');
-assert.ok(card.includes('Tandai untuk Ditinjau'),'catatan khusus followers Instagram');
-assert.ok(card.includes('selama proses pesanan berlangsung'),'larangan ubah nama target');
-// Langkah berurutan: server -> kategori -> layanan (target wajib public).
-for (const [t,b] of [
-  ['Pilih Kategori','Pilih kategori yang relevan dengan kebutuhan anda.'],
-  ['Pilih Layanan','Pilih layanan dari kategori layanan yang anda pilih, lalu lanjut ke target wajib mode public.'],
-]) { assert.ok(card.includes(`title: '${t}'`),`langkah ${t}`); assert.ok(card.includes(b),`deskripsi langkah ${t}`); }
+for (const section of ['Wajib Dibaca!', 'Rules Pemesanan:', 'Penting!']) assert.ok(card.includes(section), `bagian panduan ${section}`);
+assert.match(card,/className="list-disc space-y-2 pl-4"/,'poin bulat tanpa ikon');
 // Buka/tutup dari tombol pojok kanan, default tertutup.
 assert.match(card,/function OrderGuideCard\(\) \{\n  const \[open, setOpen\] = useState\(false\);/,'panduan default tertutup');
 assert.match(card,/aria-expanded=\{open\}/);assert.match(card,/aria-controls="panduan-pemesanan-isi"/);
@@ -22,8 +14,8 @@ assert.match(card,/aria-label=\{open \? 'Tutup panduan pemesanan' : 'Buka pandua
 assert.doesNotMatch(card,/sm:hidden[^\n]*ayo-membaca/,'animasi mobile di dalam card dihapus');assert.match(card,/\{open && \(/,'isi hanya saat terbuka');
 assert.ok(!card.includes('Langkah pemesanan & catatan wajib (target public, followers Instagram). Ketuk tombol di pojok kanan untuk membuka.'),'deskripsi saat tertutup dihapus');
 assert.ok(fs.existsSync('public/guides/ayo-membaca-transparan.webp'),'aset animasi panduan ada');
-assert.match(card,/className="ml-auto flex h-8 w-8/,'tombol di pojok kanan header');
-// Panduan khusus followers Instagram: gambar contoh + langkah + penutup.
+assert.match(card,/className="ml-auto flex h-8 shrink-0/,'tombol di pojok kanan header');
+// Gambar Instagram tetap tersedia di bagian Wajib Dibaca.
 assert.ok(fs.existsSync('public/guides/instagram-flag-for-review.png'),'aset gambar panduan Instagram ada');
 assert.match(card,/src="\/guides\/instagram-flag-for-review\.png"/,'gambar contoh dipakai di kartu');
 assert.match(card,/sm:w-\[380px\] sm:max-w-full/,'gambar panduan diperkecil khusus desktop (mobile tetap penuh)');
@@ -44,9 +36,6 @@ assert.match(sewa,/Ikon agen aktif sama dengan ikon card AI/,'ikon agen aktif di
 const saya=fs.readFileSync('src/pages/AgenAiSayaPage.tsx','utf8');
 assert.match(saya,/<img src=\{aiAgent\} alt="AI Agent"/,'header data riwayat agen memakai ikon card AI');
 assert.ok(!saya.includes('{ Bot,'),'ikon Bot lama di header riwayat agen diganti');
-assert.ok(card.includes('kemungkinan besar karena mereka perlu disetujui secara manual'),'pengantar panduan Instagram');
-for (const s of ['Buka Pengaturan dan Privasi.','Pilih Ikuti dan Undang Teman.','Nonaktifkan opsi Tandai untuk Ditinjau.','Jika baru Nonaktifkan opsi Tandai untuk Ditinjau, kamu bisa test pesan sedikit dulu.']) assert.ok(card.includes(s),`langkah IG: ${s}`);
-assert.ok(card.includes('masuk ke\n              kategori spam')||card.includes('masuk ke kategori spam'),'peringatan mis order spam');
 assert.ok(!card.includes('id="buat-pesanan-server"'), 'pilihan server dihapus');
 // Ikon kategori: brand lokal luas + globe website + fallback inisial untuk kategori tanpa merek.
 const con=fs.readFileSync('src/constants.ts','utf8');
@@ -58,4 +47,4 @@ assert.match(select,/if \(!brand\) \{/,'BrandBadge punya fallback');
 assert.match(select,/font-display text-\[8px\] font-extrabold text-white">\{initials\}/,'fallback inisial nama kategori');
 // Pengelompokan kategori: kunci ternormalisasi, varian huruf/spasi tidak memecah kelompok.
 assert.match(card,/function normCategory/);assert.match(card,/normCategory\(s\.category\) === category/);assert.match(card,/setCategory\(normCategory\(pre\.category\)\)/);
-console.log('PASS Panduan Pemesanan (grid landscape, urutan card), label Server 1/3 baru, ikon kategori + fallback, pengelompokan kategori stabil.');
+console.log('PASS panduan pemesanan berpoin, gambar Instagram, urutan card, ikon kategori dan pengelompokan kategori.');

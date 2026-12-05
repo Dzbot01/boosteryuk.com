@@ -37,7 +37,7 @@ Periksa dua baris log `v1pedia_catalogue_debug.php` dengan `percobaan_format=for
 
 ### Pencatatan Nama Squad dan halaman admin
 
-Form layanan V1Pedia meminta Nama Squad (maksimal 100 karakter). Nama itu
+Form layanan V1Pedia meminta Nama Squad melalui dropdown dengan lima pilihan: RRQ (RRQ Academy), #1 (Nevermind), ig (Imperial Glory), ONIC (Onic Esports), dan TLID (EAM LIQUID). Pilihan lengkap itu
 hanya dikirim dari browser ke `order.php` dan disimpan di `detail` pada
 `riwayat_pesanan`; permintaan order ke V1Pedia tetap hanya berisi service,
 target, dan quantity (selain kredensial server). Pencatatan dilakukan bersama

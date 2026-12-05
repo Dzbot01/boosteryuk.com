@@ -19,6 +19,13 @@ try {
     });
     await page.mouse.move(width - 10, 20);
     await page.goto(`${origin}/layanan`,{waitUntil:'domcontentloaded'});
+    const guide = width < 1280 ? page.locator('[data-panduan-mobile] section[aria-label="Panduan Pemesanan"]') : page.locator('[data-panduan-vertikal]');
+    await guide.waitFor({state:'visible'});
+    if (width < 1280) await guide.getByRole('button', {name:'Buka panduan pemesanan'}).click();
+    for (const heading of ['Wajib Dibaca!', 'Rules Pemesanan:', 'Penting!']) assert.equal(await guide.getByRole('heading', {name:heading, exact:true}).count(), 1);
+    assert.equal(await guide.locator('section[aria-label="Wajib Dibaca"] img').getAttribute('src'), '/guides/instagram-flag-for-review.png');
+    assert.equal(await guide.locator('svg').count(), 0);
+    if (width < 1280) await guide.getByRole('button', {name:'Tutup panduan pemesanan'}).click();
     const grid=page.getByRole('group',{name:'Filter kategori berdasarkan platform'});await grid.waitFor({state:'visible'});
     const all=grid.getByRole('button',{name:'Semua',exact:true});await all.waitFor({state:'visible'});assert.equal(await all.getAttribute('aria-pressed'),'true');
     const ml=grid.getByRole('button',{name:'Mobile Legend',exact:true});await ml.scrollIntoViewIfNeeded();await page.mouse.move(width - 10, 20);await page.keyboard.press('Escape');await ml.click({timeout:15000});assert.equal(await ml.getAttribute('aria-pressed'),'true');
@@ -34,6 +41,9 @@ try {
     assert.equal(await grid.getByRole('button',{name:'Instagram'}).evaluate(el => getComputedStyle(el).borderWidth), '0px');
     await page.locator('#buat-pesanan-layanan').click();await page.getByRole('option',{name:'Squad A'}).click();
     assert.equal(await page.getByLabel('Nama Squad').isVisible(),true);
+    assert.deepEqual(await page.getByLabel('Nama Squad').locator('option').allTextContents(), ['Pilih nama squad...', 'RRQ (RRQ Academy)', '#1 (Nevermind)', 'ig (Imperial Glory)', 'ONIC (Onic Esports)', 'TLID (EAM LIQUID)']);
+    await page.getByLabel('Nama Squad').selectOption('TLID (EAM LIQUID)');
+    assert.equal(await page.getByLabel('Nama Squad').inputValue(), 'TLID (EAM LIQUID)');
     await grid.getByRole('button',{name:'Instagram',exact:true}).click();assert.equal(await page.getByLabel('Nama Squad').count(),0);
     assert.match(await page.locator('#buat-pesanan-kategori').innerText(), /Instagram/);
     await page.locator('#buat-pesanan-kategori').click();assert.equal(await page.getByRole('option',{name:'Instagram',exact:true}).count(),1);assert.equal(await page.getByRole('option',{name:'Mobile Legend Squad Verified'}).count(),0);
@@ -41,6 +51,9 @@ try {
     await grid.getByRole('button',{name:'Spotify',exact:true}).click();
     assert.equal(await page.locator('#buat-pesanan-layanan').isDisabled(),true);
     assert.doesNotMatch(await page.locator('#buat-pesanan-kategori').innerText(), /Instagram|Mobile Legend/);
+    await ml.click();
+    await page.locator('#buat-pesanan-layanan').click();await page.getByRole('option',{name:'Squad A'}).click();
+    assert.equal(await page.getByLabel('Nama Squad').inputValue(), '', 'pilihan squad ter-reset saat ganti layanan');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`tanpa overflow ${width}`);
     await page.close();
   }

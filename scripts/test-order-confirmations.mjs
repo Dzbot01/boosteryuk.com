@@ -39,7 +39,22 @@ assert.ok(desktopGuide.querySelector('[data-panduan-vertikal="true"]'));
 await act(async()=>toggle.click());
 assert.equal(toggle.getAttribute('aria-expanded'),'true');
 assert.equal(mobileCard.querySelector('img[src="/guides/ayo-membaca-transparan.webp"]'),null);
-assert.ok(mobileGuide.textContent.includes('Pilih Kategori'));
+const expected = [
+  ['Sebelum melakukan pemesanan Instagram Followers, pastikan fitur "Laporkan untuk Ditinjau" pada akun Instagram target sudah dinonaktifkan. Cara menonaktifkan fitur tersebut dapat kamu baca di sini', 'Kami tidak bertanggung jawab apabila pesanan gagal karena fitur "Laporkan untuk Ditinjau" tidak dinonaktifkan pada akun Instagram target', 'Silakan hubungi admin pada halaman Contact Support untuk menyampaikan komplain terkait pesanan'],
+  ['Pastikan Anda menginput data yang benar sesuai dengan format pada kolom deskripsi, karena kami tidak dapat membatalkan pesanan.', 'Jangan menggunakan lebih dari satu layanan sekaligus untuk data/target yang sama. Harap tunggu status Success pada pesanan sebelumnya sebelum melakukan pemesanan pada data/target yang sama. Hal ini tidak akan membantu mempercepat pesanan Anda karena kedua pesanan dapat berstatus Success, tetapi target hanya akan tercapai dari salah satu pesanan dan tidak ada pengembalian dana.', 'Setelah pesanan berhasil, apabila data/target yang diinput tidak ditemukan (diubah atau menjadi privat), pesanan akan otomatis menjadi Success dan tidak ada pengembalian dana.', 'Jika status pesanan Error, saldo Anda akan otomatis dikembalikan.', 'Jumlah Maksimal Pesanan menunjukkan kapasitas layanan tersebut untuk satu target, bukan kapasitas dalam satu kali pemesanan. Apabila Anda telah menggunakan seluruh kapasitas Maksimal Pesanan layanan tersebut, Anda tidak dapat menggunakan layanan itu kembali dan harus menggunakan layanan lainnya. Oleh karena itu, kami menyediakan berbagai layanan dengan kapasitas Maksimal Pesanan yang lebih besar.', 'Dengan melakukan pemesanan, Anda dianggap telah memahami dan menyetujui Syarat & Ketentuan.'],
+  ['Jika Anda mendapatkan pesan gagal saat melakukan pemesanan, silakan informasikan layanan tersebut pada Admin.'],
+];
+for (const guide of [mobileCard, desktopGuide]) {
+  assert.deepEqual([...guide.querySelectorAll('h3')].map(x=>x.textContent), ['Wajib Dibaca!', 'Rules Pemesanan:', 'Penting!']);
+  assert.deepEqual([...guide.querySelectorAll('ul')].map(ul=>[...ul.children].map(li=>li.textContent.trim())), expected);
+  assert.equal(guide.querySelectorAll('svg').length,0,'panduan tanpa ikon');
+  const wajib=guide.querySelector('section[aria-label="Wajib Dibaca"]');
+  assert.ok(wajib.querySelector('img[src="/guides/instagram-flag-for-review.png"]'));
+  const link=wajib.querySelector('a');
+  assert.equal(link.href,'https://v1pedia.com/blog/cara-mematikan-fitur-laporkan-untuk-ditinjau-pada-akun-instagram');
+  assert.equal(link.textContent,'di sini');
+  assert.ok(guide.querySelector('strong em').textContent.includes('Syarat & Ketentuan.'));
+}
 await act(async()=>toggle.click());
 assert.equal(mobileCard.querySelector('img[src="/guides/ayo-membaca-transparan.webp"]'),null);
 const boxes=()=>[...document.querySelectorAll('input[type="checkbox"]')];

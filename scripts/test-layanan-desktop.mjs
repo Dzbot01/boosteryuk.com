@@ -37,7 +37,7 @@ assert.match(card, /export function OrderGuidePanel\(\) \{/, 'komponen card vert
 assert.match(card, /data-panduan-vertikal="true"/, 'penanda card vertikal panduan');
 assert.match(card, /xl:absolute xl:inset-0 xl:flex xl:flex-col/, 'card vertikal mengisi penuh aside sehingga tingginya = baris AI + baris form (kolom kanan penuh)');
 assert.ok(!/xl:max-h-\[calc\(100vh-7rem\)\]/.test(card), 'batas tinggi viewport dihapus (sumber ukuran "lebih kecil" dari card form)');
-assert.match(card, /<OrderGuideContent narrow \/>/, 'card vertikal memuat isi panduan yang sama');
+assert.match(card, /<OrderGuideContent \/>/, 'card vertikal memuat isi panduan yang sama');
 assert.match(card, /className="min-h-0 flex-1 overflow-y-auto px-4 py-4"/, 'isi panel dapat digulir sendiri (header tetap terlihat)');
 
 /* Card lama (horizontal, collapsible) hanya untuk mobile/tablet. */
@@ -45,19 +45,12 @@ assert.match(card, /data-panduan-mobile="true"/, 'card panduan mobile punya pena
 assert.match(card, /className="mb-4 xl:hidden" data-panduan-mobile="true"/, 'wadah panduan mobile beserta animasi disembunyikan di desktop (teks tidak dobel)');
 
 /* ---------- 4. Teks panduan SATU sumber (dipindah, tidak disalin) ---------- */
-assert.match(card, /function OrderGuideContent\(\{ narrow = false \}: \{ narrow\?: boolean \}\) \{/, 'isi panduan diekstrak jadi satu komponen');
+assert.match(card, /function OrderGuideContent\(\) \{/, 'isi panduan diekstrak jadi satu komponen');
 const hitung = (teks) => card.split(teks).length - 1;
-for (const teks of [
-  'Pilih kategori yang relevan dengan kebutuhan anda.',
-  'Wajib memasukkan target yang benar. Jika target tidak valid',
-  'Panduan khusus Followers Instagram',
-  'Nonaktifkan opsi Tandai untuk Ditinjau.',
-  'kategori spam.',
-]) {
-  assert.equal(hitung(teks), 1, `teks panduan "${teks.slice(0, 34)}…" hanya ada satu kali (dipindah, bukan diduplikasi)`);
+for (const teks of ['Wajib Dibaca!', 'Rules Pemesanan:', 'Penting!', 'Silakan hubungi admin pada halaman Contact Support']) {
+  assert.equal(hitung(teks), 1, `teks panduan satu sumber: ${teks}`);
 }
-/* Catatan wajib jadi 1 kolom di panel sempit, tetap 2 kolom di card mobile. */
-assert.match(card, /className=\{narrow \? 'grid gap-2\.5' : 'grid gap-2\.5 sm:grid-cols-2'\}/, 'grid catatan wajib menyesuaikan lebar panel');
+assert.match(card, /className="list-disc space-y-2 pl-4"/, 'panduan memakai poin bulat');
 
 /* ---------- 5. Urutan card tidak berubah (mobile maupun desktop) ---------- */
 const iGuri = card.indexOf('<AiAssistantCard');
@@ -86,4 +79,4 @@ if (fs.existsSync('public/models/gabut.glb')) {
   assert.ok(ukuranGlb < 25 * 1024 * 1024, `gabut.glb harus di bawah batas 25 MiB per aset Cloudflare (nyata: ${(ukuranGlb / 1048576).toFixed(2)} MiB)`);
 }
 
-console.log('PASS /layanan desktop: konten rata kiri; card vertikal panduan pemesanan kini BESAR - kolom kanan dilebarkan 336px menjadi 460px (card form Buat Pesanan otomatis menyempit) dan panel merentang baris 1-2 dari sejajar card AI sampai dasar card form tanpa slot kosong (stretch + inset-0, isi digulir di dalam card); teks panduan satu sumber; TIDAK ada model 3D di halaman ini lagi (stage gabut + semua referensinya dihapus total, slider disembunyikan di desktop, aset glb lokal dijaga tetap di bawah 25 MiB); mobile tidak berubah.');
+console.log('PASS /layanan: panel panduan desktop dan isi satu sumber, slider hanya tablet, tanpa model 3D.');

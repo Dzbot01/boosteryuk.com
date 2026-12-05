@@ -5,17 +5,11 @@ import TransactionButton from './TransactionButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  Ban,
-  BookOpen,
   Check,
   CheckCircle2,
-  ChevronDown,
   ClipboardList,
-  AtSign,
-  Globe,
   LoaderCircle,
   ShoppingCart,
-  Target,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -28,49 +22,8 @@ import { placeOrder } from '../services/checkoutApi';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 
 
-/** Langkah utama pemesanan yang ditampilkan berurutan di kartu panduan. */
-const ORDER_STEPS: { title: string; body: string }[] = [
-  {
-    title: 'Pilih Kategori',
-    body: 'Pilih kategori yang relevan dengan kebutuhan anda.',
-  },
-  {
-    title: 'Pilih Layanan',
-    body: 'Pilih layanan dari kategori layanan yang anda pilih, lalu lanjut ke target wajib mode public.',
-  },
-];
-
-/** Langkah pengaturan Instagram agar followers tidak nyangkut di tinjauan/spam. */
-const IG_REVIEW_STEPS: string[] = [
-  'Buka Pengaturan dan Privasi.',
-  'Pilih Ikuti dan Undang Teman.',
-  'Nonaktifkan opsi Tandai untuk Ditinjau.',
-  'Jika baru Nonaktifkan opsi Tandai untuk Ditinjau, kamu bisa test pesan sedikit dulu.',
-];
-
-/** Kartu panduan pemesanan: bisa dibuka-tutup (default tertutup), berisi langkah, catatan wajib, dan panduan khusus followers Instagram. */
-const ORDER_GUIDE_NOTES: { icon: typeof Globe; title: string; body: string }[] = [
-  {
-    icon: Globe,
-    title: 'Target wajib mode Public',
-    body: 'Atur profil/akun target ke mode Publik (bukan Privat) sebelum memesan agar proses pengiriman bisa berjalan.',
-  },
-  {
-    icon: Target,
-    title: 'Target harus benar & valid',
-    body: 'Wajib memasukkan target yang benar. Jika target tidak valid, pesanan akan tercatat sukses tanpa satu pun pesanan terkirim ke target tersebut.',
-  },
-  {
-    icon: AtSign,
-    title: 'Khusus Followers Instagram',
-    body: 'Nonaktifkan fitur "Tandai untuk Ditinjau" pada pengaturan "Ikuti dan Undang Teman" agar followers dapat masuk.',
-  },
-  {
-    icon: Ban,
-    title: 'Jangan mengubah nama target',
-    body: 'Dilarang mengubah nama target (username/URL) selama proses pesanan berlangsung.',
-  },
-];
+/** Pilihan Nama Squad yang dicatat bersama pesanan. */
+const SQUAD_OPTIONS = ['RRQ (RRQ Academy)', '#1 (Nevermind)', 'ig (Imperial Glory)', 'ONIC (Onic Esports)', 'TLID (EAM LIQUID)'];
 
 function OrderGuideCard() {
   const [open, setOpen] = useState(false);
@@ -81,7 +34,6 @@ function OrderGuideCard() {
         aria-label="Panduan Pemesanan"
       >
         <div className="flex items-center gap-2">
-          <BookOpen className="h-[18px] w-[18px]" style={{ color: COLOR.primary }} strokeWidth={2} />
           <h2 className="text-[15px] font-semibold tracking-tight" style={{ color: COLOR.dark }}>
             Panduan Pemesanan
           </h2>
@@ -92,14 +44,10 @@ function OrderGuideCard() {
             aria-expanded={open}
             aria-controls="panduan-pemesanan-isi"
             aria-label={open ? 'Tutup panduan pemesanan' : 'Buka panduan pemesanan'}
-            className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="ml-auto flex h-8 shrink-0 items-center justify-center rounded-full border px-3 text-[11px] font-semibold transition-colors duration-150 hover:bg-slate-100 dark:hover:bg-slate-800"
             style={{ borderColor: COLOR.border, color: COLOR.primary }}
           >
-            <ChevronDown
-              className="h-4 w-4 transition-transform duration-200"
-              style={{ transform: open ? 'rotate(180deg)' : 'none' }}
-              strokeWidth={2.4}
-            />
+            {open ? 'Tutup' : 'Buka'}
           </button>
         </div>
         {open && (
@@ -139,117 +87,49 @@ export function OrderGuidePanel() {
       className="hidden overflow-hidden rounded-[18px] border border-cyan-100 bg-white shadow-[0_14px_36px_-18px_rgba(23,32,51,.22)] dark:border-slate-700 dark:bg-slate-900 xl:absolute xl:inset-0 xl:flex xl:flex-col"
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 px-4 py-3.5 dark:border-slate-700/60">
-        <BookOpen className="h-[18px] w-[18px]" style={{ color: COLOR.primary }} strokeWidth={2} />
         <h2 className="text-[15px] font-semibold tracking-tight" style={{ color: COLOR.dark }}>
           Panduan Pemesanan
         </h2>
-        <span
-          className="ml-auto rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide"
-          style={{ background: 'var(--by-active)', color: COLOR.primary }}
-        >
-          Wajib baca
-        </span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        <OrderGuideContent narrow />
+        <OrderGuideContent />
       </div>
     </section>
   );
 }
 
-/**
- * Isi teks panduan pemesanan (langkah, catatan wajib, panduan khusus followers
- * Instagram). Dipakai bersama oleh card collapsible (mobile) dan card vertikal
- * kanan (desktop) supaya teksnya SATU sumber — tidak diduplikasi.
- * `narrow` = tampil di kolom sempit (card vertikal desktop) → catatan wajib 1 kolom.
- */
-function OrderGuideContent({ narrow = false }: { narrow?: boolean }) {
+/** Isi panduan dipakai bersama di mobile dan desktop. */
+function OrderGuideContent() {
   return (
-        <div className="space-y-4">
-          {/* 1) Langkah berurutan: kategori -> layanan */}
-          <ol className="space-y-2">
-            {ORDER_STEPS.map((step, i) => (
-              <li key={step.title} className="flex items-start gap-3">
-                <span
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-extrabold text-white"
-                  style={{ background: COLOR.primary }}
-                  aria-hidden
-                >
-                  {i + 1}
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[12.5px] font-bold leading-tight" style={{ color: COLOR.dark }}>
-                    {step.title}
-                  </p>
-                  <p className="mt-0.5 text-[11.5px] leading-relaxed" style={{ color: COLOR.secondary }}>
-                    {step.body}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ol>
-
-          {/* 2) Catatan wajib (grid landscape) */}
-          <div className={narrow ? 'grid gap-2.5' : 'grid gap-2.5 sm:grid-cols-2'}>
-            {ORDER_GUIDE_NOTES.map((note) => (
-              <article
-                key={note.title}
-                className="flex items-start gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-700/60 dark:bg-slate-800/60"
-              >
-                <span
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white"
-                  style={{ background: COLOR.primary }}
-                  aria-hidden
-                >
-                  <note.icon className="h-4 w-4" strokeWidth={2.2} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[12.5px] font-bold leading-tight" style={{ color: COLOR.dark }}>
-                    {note.title}
-                  </p>
-                  <p className="mt-1 text-[11.5px] leading-relaxed" style={{ color: COLOR.secondary }}>
-                    {note.body}
-                  </p>
-                </div>
-              </article>
-            ))}
-          </div>
-
-          {/* 3) Panduan khusus followers Instagram + gambar contoh */}
-          <article className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-700/60 dark:bg-slate-800/60">
-            <div className="flex items-center gap-2">
-              <AtSign className="h-4 w-4" style={{ color: COLOR.primary }} strokeWidth={2.2} />
-              <h3 className="text-[12.5px] font-bold" style={{ color: COLOR.dark }}>
-                Panduan khusus Followers Instagram
-              </h3>
-            </div>
-            <img
-              src="/guides/instagram-flag-for-review.png"
-              alt="Contoh pengaturan Instagram: Settings and privacy, lalu Follow and invite friends, kemudian nonaktifkan sakelar Flag for review (Tandai untuk Ditinjau)."
-              loading="lazy"
-              className="mx-auto mt-3 w-full rounded-xl border border-slate-200 dark:border-slate-700 sm:w-[380px] sm:max-w-full"
-            />
-            <p className="mt-3 text-[11.5px] leading-relaxed" style={{ color: COLOR.secondary }}>
-              Jika Anda tidak melihat pengikut baru, kemungkinan besar karena mereka perlu disetujui secara manual. Untuk
-              mengatasinya, ikuti langkah-langkah berikut untuk akun yang mau diisi followernya!:
-            </p>
-            <ol className="mt-2 space-y-1.5">
-              {IG_REVIEW_STEPS.map((step, i) => (
-                <li key={step} className="flex items-start gap-2 text-[11.5px] leading-relaxed" style={{ color: COLOR.secondary }}>
-                  <span className="font-extrabold" style={{ color: COLOR.primary }} aria-hidden>
-                    {i + 1}.
-                  </span>
-                  <span>{step}</span>
-                </li>
-              ))}
-            </ol>
-            <p className="mt-2 text-[11.5px] leading-relaxed" style={{ color: COLOR.secondary }}>
-              Ini akan memungkinkan pengikut baru diterima secara otomatis tanpa perlu persetujuan manual. Harap lakukan
-              agar tidak terjadi mis order, followers tidak masuk tetapi sebenarnya pesanan berhasil masuk namun masuk ke
-              kategori spam.
-            </p>
-          </article>
-        </div>
+    <div className="space-y-5 text-[12px] leading-relaxed" style={{ color: COLOR.secondary }}>
+      <section aria-label="Wajib Dibaca">
+        <h3 className="mb-2 text-[13px] font-bold" style={{ color: COLOR.dark }}>Wajib Dibaca!</h3>
+        <ul className="list-disc space-y-2 pl-4">
+          <li>Sebelum melakukan pemesanan Instagram Followers, pastikan fitur "Laporkan untuk Ditinjau" pada akun Instagram target sudah dinonaktifkan. Cara menonaktifkan fitur tersebut dapat kamu baca <a href="https://v1pedia.com/blog/cara-mematikan-fitur-laporkan-untuk-ditinjau-pada-akun-instagram" target="_blank" rel="noopener noreferrer" className="font-semibold text-cyan-700 underline dark:text-cyan-300">di sini</a>
+            <img src="/guides/instagram-flag-for-review.png" alt="Contoh pengaturan Instagram untuk menonaktifkan fitur Laporkan untuk Ditinjau" loading="lazy" className="mx-auto mt-3 w-full rounded-xl border border-slate-200 dark:border-slate-700 sm:w-[380px] sm:max-w-full" />
+          </li>
+          <li>Kami tidak bertanggung jawab apabila pesanan gagal karena fitur "Laporkan untuk Ditinjau" tidak dinonaktifkan pada akun Instagram target</li>
+          <li>Silakan hubungi admin pada halaman Contact Support untuk menyampaikan komplain terkait pesanan</li>
+        </ul>
+      </section>
+      <section aria-label="Rules Pemesanan">
+        <h3 className="mb-2 text-[13px] font-bold" style={{ color: COLOR.dark }}>Rules Pemesanan:</h3>
+        <ul className="list-disc space-y-2 pl-4">
+          <li>Pastikan Anda menginput data yang benar sesuai dengan format pada kolom <strong>deskripsi</strong>, karena kami tidak dapat <strong>membatalkan pesanan</strong>.</li>
+          <li><strong>Jangan</strong> menggunakan <strong>lebih dari satu layanan sekaligus</strong> untuk data/target yang sama. Harap tunggu status <em>Success</em> pada pesanan sebelumnya sebelum melakukan pemesanan pada data/target yang sama. Hal ini <strong>tidak akan membantu mempercepat pesanan Anda</strong> karena kedua pesanan dapat berstatus <em>Success</em>, tetapi target hanya akan tercapai dari salah satu pesanan dan <strong>tidak ada pengembalian dana</strong>.</li>
+          <li>Setelah pesanan berhasil, apabila data/target yang diinput tidak ditemukan (diubah atau menjadi privat), pesanan akan otomatis menjadi <em>Success</em> dan <strong>tidak ada pengembalian dana</strong>.</li>
+          <li>Jika status pesanan <em>Error</em>, saldo Anda akan otomatis dikembalikan.</li>
+          <li>Jumlah <strong>Maksimal Pesanan</strong> menunjukkan kapasitas layanan tersebut untuk satu target, bukan kapasitas dalam satu kali pemesanan. Apabila Anda telah menggunakan seluruh kapasitas <strong>Maksimal Pesanan</strong> layanan tersebut, Anda tidak dapat menggunakan layanan itu kembali dan harus menggunakan layanan lainnya. Oleh karena itu, kami menyediakan berbagai layanan dengan kapasitas <strong>Maksimal Pesanan</strong> yang lebih besar.</li>
+          <li>Dengan melakukan pemesanan, Anda dianggap telah memahami dan menyetujui <strong><em>Syarat &amp; Ketentuan.</em></strong></li>
+        </ul>
+      </section>
+      <section aria-label="Penting">
+        <h3 className="mb-2 text-[13px] font-bold" style={{ color: COLOR.dark }}>Penting!</h3>
+        <ul className="list-disc space-y-2 pl-4">
+          <li>Jika Anda mendapatkan pesan gagal saat melakukan pemesanan, silakan informasikan layanan tersebut pada Admin.</li>
+        </ul>
+      </section>
+    </div>
   );
 }
 
@@ -762,7 +642,10 @@ const handleOrder = async () => {
 
         {isSquadOrder && (
           <FormSection label="Nama Squad">
-            <input aria-label="Nama Squad" value={squadName} onChange={(event) => setSquadName(event.target.value)} maxLength={100} placeholder="Masukkan nama squad" className="h-11 w-full rounded-xl border bg-white px-3.5 text-[13.5px] outline-none focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10 dark:border-slate-600 dark:bg-slate-800 dark:text-white" style={{ borderColor: COLOR.border }} />
+            <select aria-label="Nama Squad" value={squadName} onChange={(event) => setSquadName(event.target.value)} disabled={ordering} required className="h-11 w-full rounded-xl border bg-white px-3.5 text-[13.5px] outline-none focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10 dark:border-slate-600 dark:bg-slate-800 dark:text-white" style={{ borderColor: COLOR.border }}>
+              <option value="">Pilih nama squad...</option>
+              {SQUAD_OPTIONS.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
             <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Nama squad dicatat untuk admin dan tidak dikirim ke penyedia.</p>
           </FormSection>
         )}
