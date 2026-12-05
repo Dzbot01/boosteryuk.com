@@ -51,6 +51,6 @@ await act(async()=>boxes()[0].click());assert.equal(button().disabled,true);
 await act(async()=>boxes()[1].click());assert.equal(button().disabled,false);
 await input(document.querySelector('input[placeholder="https://instagram.com/username"]'),'target2');assert.equal(boxes()[1].checked,false);assert.equal(button().disabled,true);
 await act(async()=>boxes()[1].click());await act(async()=>button().click());assert.equal(globalThis.orders,1);assert.ok(boxes().every(b=>!b.checked));assert.equal(button().disabled,true);
-const src=readFileSync('src/components/BuatPesananCard.tsx','utf8');assert.match(src,/if \(ordering[^\n]*!descriptionRead \|\| !targetConfirmed\) return/);
+const src=readFileSync('src/components/BuatPesananCard.tsx','utf8');assert.match(src,/if \(ordering[^\n]*!descriptionRead \|\| !targetConfirmed[^\n]*\) return/);
 console.log('PASS: two confirmations gate checkout, target edits invalidate confirmation, successful order resets confirmations; old favorite checkbox removed.');
 }finally{if(root)await require(path.join(dir,'test.cjs')).act(async()=>root.unmount());dom.window.close();rmSync(dir,{recursive:true,force:true});}

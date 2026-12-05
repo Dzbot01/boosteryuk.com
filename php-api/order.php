@@ -66,6 +66,12 @@ $link     = trim($data['target'] ?? $data['link'] ?? '');
 $quantity = (int)($data['quantity'] ?? 0);
 $comments = trim($data['comments'] ?? '');
 $isV1 = $server === 1 && str_starts_with($service, 'V1:');
+$squadName = $data['squadName'] ?? '';
+if ($isV1 && (!is_string($squadName) || trim($squadName) === '' || mb_strlen(trim($squadName), 'UTF-8') > 100 || preg_match('/[\x00-\x1F\x7F]/', $squadName))) {
+    http_response_code(400); echo json_encode(['ok'=>false,'message'=>'Isi nama squad dengan maksimal 100 karakter tanpa karakter kontrol.','orderId'=>null]); exit;
+}
+$squadDetail = $isV1 ? json_encode(['kind'=>'v1_squad_verified', 'squad_name'=>trim($squadName)], JSON_UNESCAPED_SLASHES) : null;
+if ($isV1 && $squadDetail === false) { http_response_code(400); echo json_encode(['ok'=>false,'message'=>'Nama squad tidak valid.','orderId'=>null]); exit; }
 if ($isV1 && $comments !== '') { http_response_code(400); echo json_encode(['ok'=>false,'message'=>'Jenis pesanan ini belum didukung.']); exit; }
 $clientPrice = floatval($data['price'] ?? 0);
 $serviceName = mb_substr(strip_tags(trim($data['serviceName'] ?? $service)), 0, 255);
@@ -122,8 +128,15 @@ if ($price <= 0) {
 // menghubungi provider. Gangguan setelah commit tetap menyisakan jejak untuk admin.
 $v1HistoryId = 0; $v1PendingId = null;
 if ($isV1) {
-    try { riwayat_ensure_columns($conn); } catch (Throwable $e) { /* target opsional */ }
+    try { riwayat_ensure_columns($conn); } catch (Throwable $e) { /* diperiksa kembali sebelum debit */ }
     try { $v1TargetWidth = riwayat_target_width($conn); } catch (Throwable $e) { $v1TargetWidth = 0; }
+    if ($v1TargetWidth < 1 || mb_strlen($link, 'UTF-8') > $v1TargetWidth) { http_response_code(503); echo json_encode(['ok'=>false,'message'=>'Target belum dapat dicatat. Saldo tidak dipotong.','orderId'=>null]); exit; }
+    // Nama squad wajib tersimpan bersama debit, sebelum provider dihubungi.
+    try {
+        $detailColumn = $conn->query("SHOW COLUMNS FROM riwayat_pesanan LIKE 'detail'");
+        $detailInfo = $detailColumn ? $detailColumn->fetch_assoc() : null;
+        if (!$detailInfo || !preg_match('/^(?:text|mediumtext|longtext)\b/i', (string)$detailInfo['Type'])) throw new RuntimeException('Kolom detail tidak tersedia.');
+    } catch (Throwable $e) { http_response_code(503); echo json_encode(['ok'=>false,'message'=>'Pencatatan nama squad belum tersedia. Saldo tidak dipotong.','orderId'=>null]); exit; }
     try {
         $engines = $conn->query("SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('users','riwayat_pesanan')");
         $safeTables = [];
@@ -145,14 +158,9 @@ try {
     if ($isV1) {
         $v1PendingId = 'V1-PENDING-'.bin2hex(random_bytes(8));
         $pendingStatus = 'pending';
-        if ($v1TargetWidth > 0) {
-            $targetVal = mb_substr($link, 0, $v1TargetWidth);
-            $stmt = $conn->prepare("INSERT INTO riwayat_pesanan (user_id, order_id, service_name, quantity, price, status, target) VALUES (?,?,?,?,?,?,?)");
-            $stmt->bind_param("issidss", $user_id, $v1PendingId, $serviceName, $quantity, $price, $pendingStatus, $targetVal);
-        } else {
-            $stmt = $conn->prepare("INSERT INTO riwayat_pesanan (user_id, order_id, service_name, quantity, price, status) VALUES (?,?,?,?,?,?)");
-            $stmt->bind_param("issids", $user_id, $v1PendingId, $serviceName, $quantity, $price, $pendingStatus);
-        }
+        $targetVal = $link;
+        $stmt = $conn->prepare("INSERT INTO riwayat_pesanan (user_id, order_id, service_name, quantity, price, status, target, detail) VALUES (?,?,?,?,?,?,?,?)");
+        if (!$stmt || !$stmt->bind_param("issidsss", $user_id, $v1PendingId, $serviceName, $quantity, $price, $pendingStatus, $targetVal, $squadDetail)) throw new RuntimeException('Riwayat gagal disiapkan.');
         if (!$stmt->execute()) throw new RuntimeException('Riwayat gagal disimpan.');
         $v1HistoryId = (int)$conn->insert_id; $stmt->close();
         if (!$v1HistoryId || !$conn->commit()) throw new RuntimeException('Reservasi gagal disimpan.');

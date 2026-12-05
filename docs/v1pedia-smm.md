@@ -34,3 +34,26 @@ Log ini berarti server menerima respons HTTP penolakan; itu bukan bukti penyebab
 Diagnostik ini tidak memperbaiki 403 secara otomatis dan tidak mengganti format request produksi. Upload `v1pedia_catalogue_log.php` dan file sementara `v1pedia_probe.php`, kemudian upload `v1pedia_probe_once.php` ke `/api` sebagai pemicu. File pemicu harus persis seperti di repo. Buka `/api/v1pedia_probe.php` sekali; halaman kosong (HTTP 204) berarti proses tes selesai, bukan berarti katalog berhasil. Script menghapus file pemicu sebelum mengirim dua POST katalog saja: satu form dan satu JSON. Tanpa pemicu, request berikutnya tidak menjalankan tes. Siapa pun yang mengunjungi endpoint ketika pemicu terpasang dapat memulai satu tes, tetapi tidak dapat memilih tujuan/body; upload hanya saat siap dan hapus `v1pedia_probe.php` dan sisa pemicu setelahnya.
 
 Periksa dua baris log `v1pedia_catalogue_debug.php` dengan `percobaan_format=form` dan `percobaan_format=json`. Hanya HTTP/cURL, bentuk respons dan jumlah lolos filter dicatat; kredensial, pesan mentah dan data layanan tidak dicatat. Hasil bergantung pada ketersediaan jaringan dan perlindungan saat itu; bila JSON berhasil dan form gagal, format produksi order/status/refill tetap belum terverifikasi dan tidak boleh otomatis diganti. Jika keduanya 403, format saja tidak menjelaskan penyebab. PHP memerlukan izin menghapus pemicu dan menulis log di `/api`. Jangan unggah template atau menimpa file kredensial hosting.
+
+### Pencatatan Nama Squad dan halaman admin
+
+Form layanan V1Pedia meminta Nama Squad (maksimal 100 karakter). Nama itu
+hanya dikirim dari browser ke `order.php` dan disimpan di `detail` pada
+`riwayat_pesanan`; permintaan order ke V1Pedia tetap hanya berisi service,
+target, dan quantity (selain kredensial server). Pencatatan dilakukan bersama
+reservasi saldo dan riwayat sebelum provider dihubungi. Jika kolom `detail` atau
+`target` tidak tersedia, atau transaksi InnoDB tidak tersedia, order ditolak
+sebelum debit. Order lama tidak memiliki Nama Squad dan tidak muncul di halaman
+admin khusus. Kebijakan retensi riwayat yang sudah ada tetap berlaku.
+
+Deploy frontend dan `php-api/order.php` serta `php-api/admin_data.php` sebagai
+satu pembaruan. Selama pergantian, tutup sementara order Server 1 di Admin →
+Server Panel, lalu buka kembali setelah frontend dan kedua PHP terpasang. File
+PHP baru dengan frontend lama akan menolak order V1 tanpa nama squad; file PHP
+lama dengan frontend baru belum mencatat nama squad. Jangan mengganti file
+konfigurasi atau kredensial. Pastikan `users` dan `riwayat_pesanan` InnoDB serta
+kolom `detail` bertipe TEXT dan `target` tersedia; `riwayat_ensure_columns`
+mencoba menambah kolom yang belum ada bila hak database memungkinkan. Uji dulu
+di lingkungan aman: pengisian dan pencatatan, hak akses admin, serta kegagalan
+penyimpanan sebelum order produksi. Pengiriman dan respons provider tidak bisa
+dipastikan tanpa uji terkontrol di hosting.

@@ -38,6 +38,7 @@ export interface AdminOrder {
   markup: number | null;
   target: string | null;
 }
+export type SquadVerifiedOrder = Pick<AdminOrder, 'id' | 'order_id' | 'user_id' | 'service_name' | 'quantity' | 'price' | 'status' | 'created_at' | 'user_name' | 'username' | 'target'> & { squad_name: string };
 export interface AdminUser {
   id: number;
   name: string;
@@ -89,6 +90,7 @@ export interface AdminDeposit {
 }
 
 export const adminDataApi = {
+  squadVerifiedOrders: (page: number) => call<{ orders?: SquadVerifiedOrder[]; total?: number; page?: number; per_page?: number }>('squad_verified_orders', { page }),
   orders: (p: { q?: string; type?: string; status?: string; page?: number }) =>
     call<{ orders?: AdminOrder[]; total?: number; omzet?: number; page?: number; per_page?: number }>('orders', p),
   setOrderStatus: (id: number, status: OrderStatus) => call<object>('order_status', { id, status }),

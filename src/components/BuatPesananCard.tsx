@@ -1,4 +1,5 @@
 import { CustomSelect } from './CustomSelect';
+import SmmPlatformFilter, { matchesSmmPlatform, type SmmPlatform } from './SmmPlatformFilter';
 export { CustomSelect } from './CustomSelect';
 import TransactionButton from './TransactionButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -462,12 +463,14 @@ export default function BuatPesananCard() {
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState('');
+  const [platform, setPlatform] = useState<SmmPlatform>('all');
   const [serviceId, setServiceId] = useState('');
   const [descriptionRead, setDescriptionRead] = useState(false);
   const [targetConfirmed, setTargetConfirmed] = useState(false);
   const [target, setTarget] = useState('');
   const [quantity, setQuantity] = useState('');
   const [comments, setComments] = useState('');
+  const [squadName, setSquadName] = useState('');
   const [ordering, setOrdering] = useState(false);
   const [orderNotice, setOrderNotice] = useState<{ ok: boolean; message: string } | null>(null);
   const [successInfo, setSuccessInfo] = useState<SuccessInfo | null>(null);
@@ -505,6 +508,7 @@ export default function BuatPesananCard() {
         // Pilih otomatis layanan dari ?service=ID (mis. dari tombol keranjang di Overview)
         const pre = preselectId ? result.services.find((x) => (x.id === preselectId || x.name === preselectId) && !closedServers.has(String(x.source))) : undefined;
         if (pre) {
+          setPlatform('all');
           setCategory(normCategory(pre.category));
           setServiceId(pre.id);
         }
@@ -529,6 +533,7 @@ export default function BuatPesananCard() {
   const categoryOptions = useMemo<Option[]>(() => {
     const seen = new Map<string, string>();
     for (const item of openServices) {
+      if (!matchesSmmPlatform(item.category, platform)) continue;
       const raw = item.category.trim();
       if (!raw) continue;
       const key = normCategory(raw);
@@ -537,7 +542,7 @@ export default function BuatPesananCard() {
     return Array.from(seen.entries())
       .sort((a, b) => a[1].localeCompare(b[1]))
       .map(([value, label]) => ({ value, label }));
-  }, [openServices]);
+  }, [openServices, platform]);
   const filteredServices = useMemo(() => category ? openServices.filter((s) => normCategory(s.category) === category) : openServices, [openServices, category]);
   const serviceOptions = useMemo<Option[]>(() => filteredServices.map((s) => ({ value: s.id, label: s.name, iconHint: `${s.name} ${s.category}` })), [filteredServices]);
   const selected = useMemo(() => openServices.find((s) => s.id === serviceId) || null, [openServices, serviceId]);
@@ -545,6 +550,8 @@ export default function BuatPesananCard() {
   useEffect(() => { setTargetConfirmed(false); }, [target]);
   const description = selected ? parseDescription(selected.description) : null;
   const isCustomComment = (server === 1 || server === 4) && isCustomCommentService(selected);
+  const isSquadOrder = selected?.id.startsWith('V1:') === true && normCategory(selected.category) === 'mobile legend squad verified';
+  useEffect(() => { setSquadName(''); }, [serviceId]);
 
   // For custom-comment services the unit is counted per comment line (enter).
   const commentLines = useMemo(
@@ -558,7 +565,7 @@ export default function BuatPesananCard() {
   const price = Math.round((qty / 1000) * rate);
 
 const handleOrder = async () => {
-    if (ordering || loading || !user || !selected || !target.trim() || qty <= 0 || !descriptionRead || !targetConfirmed) return;
+    if (ordering || loading || !user || !selected || !target.trim() || qty <= 0 || !descriptionRead || !targetConfirmed || (isSquadOrder && !squadName.trim())) return;
 
     if (user.balance < price) {
       setOrderNotice({ ok: false, message: 'Saldo Anda tidak mencukupi untuk melakukan pemesanan ini.' });
@@ -577,6 +584,7 @@ const handleOrder = async () => {
   link: target,
   quantity: qty,
   comments: isCustomComment ? commentLines.join('\n') : undefined,
+  squadName: isSquadOrder ? squadName.trim() : undefined,
   price: price
 })
     setOrdering(false);
@@ -615,6 +623,7 @@ const handleOrder = async () => {
       setDescriptionRead(false);setTargetConfirmed(false);
       setTarget('');
       setQuantity('');
+      setSquadName('');
       setComments('');
     } else {
       setOrderNotice({ ok: false, message: result.message });
@@ -641,7 +650,7 @@ const handleOrder = async () => {
               if (ordering || loading) return;
               const actual = openServices.find((s) => s.id === item.id && normCategory(s.category) === normCategory(item.category));
               if (!actual) return;
-              setCategory(normCategory(actual.category)); setServiceId(actual.id);
+              setPlatform('all'); setCategory(normCategory(actual.category)); setServiceId(actual.id);
               setTarget(''); setQuantity(''); setComments(''); setDescriptionRead(false); setTargetConfirmed(false); setSuccessInfo(null); setOrderNotice(null);
               closeAi();
               document.querySelector('[data-kartu-form="buat-pesanan"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -738,13 +747,17 @@ const handleOrder = async () => {
   </div>
 )}
 
+      <SmmPlatformFilter value={platform} disabled={loading || ordering} onChange={(value) => {
+        if (value === platform) return;
+        setPlatform(value); setCategory(''); setServiceId(''); setDescriptionRead(false); setTargetConfirmed(false);
+      }} />
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start lg:gap-8">
         {/* ============ KIRI: input pesanan ============ */}
         <div className="space-y-5">
         <FormSection label="Server">
           <CustomSelect id="buat-pesanan-server" wrapText value={String(server)} options={serverOptions} disabled={ordering || !serverOptions.length} placeholder={serverOptions.length ? 'Pilih...' : 'Semua server sedang ditutup'} onChange={(value) => {
             if (value === String(server)) return;
-            setLoading(true);setServices([]);setCategory('');setServiceId('');setTarget('');setQuantity('');setComments('');setDescriptionRead(false);setTargetConfirmed(false);setSuccessInfo(null);setServer(value === '2' ? 2 : value === '4' ? 4 : 1);
+            setLoading(true);setServices([]);setCategory('');setServiceId('');setTarget('');setQuantity('');setComments('');setDescriptionRead(false);setTargetConfirmed(false);setSuccessInfo(null);setPlatform('all');setServer(value === '2' ? 2 : value === '4' ? 4 : 1);
           }} />
         </FormSection>
          {/* 1. Kategori */}
@@ -790,6 +803,13 @@ const handleOrder = async () => {
             <ServiceDetailCard posisi="mobile" service={selected} description={description} plusActive={user?.plusActive} />
           </div>
         ) : null}
+
+        {isSquadOrder && (
+          <FormSection label="Nama Squad">
+            <input aria-label="Nama Squad" value={squadName} onChange={(event) => setSquadName(event.target.value)} maxLength={100} placeholder="Masukkan nama squad" className="h-11 w-full rounded-xl border bg-white px-3.5 text-[13.5px] outline-none focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10 dark:border-slate-600 dark:bg-slate-800 dark:text-white" style={{ borderColor: COLOR.border }} />
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Nama squad dicatat untuk admin dan tidak dikirim ke penyedia.</p>
+          </FormSection>
+        )}
 
         {/* 4. Target */}
         <FormSection label="Target (URL atau Username)">
@@ -902,7 +922,7 @@ const handleOrder = async () => {
         {/* Pesan Button */}
         <TransactionButton
           onClick={handleOrder}
-          disabled={loading || !user || !selected || !target.trim() || qty <= 0 || !descriptionRead || !targetConfirmed || ordering}
+          disabled={loading || !user || !selected || !target.trim() || qty <= 0 || !descriptionRead || !targetConfirmed || (isSquadOrder && !squadName.trim()) || ordering}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-[14px] font-bold text-white shadow-lg shadow-cyan-600/20 transition-all hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
 
         >

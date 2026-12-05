@@ -91,7 +91,7 @@ assert.match(card, /if \(!closedServers\.has\(String\(server\)\)\) return;/, 'ti
 assert.match(card, /Pesanan dialihkan ke server lain yang masih terbuka\./, 'user diberi tahu saat dipindahkan');
 assert.match(card, /const openServices = useMemo\(/, 'layanan dari server yang ditutup disembunyikan');
 assert.match(card, /services\.filter\(\(s\) => !closedServers\.has\(String\(s\.source\)\)\)/, 'filter layanan per sumber server (mis. M3: di dalam Server 1)');
-assert.match(card, /\}, \[openServices\]\);/, 'kategori dihitung dari layanan yang masih terbuka');
+assert.match(card, /\}, \[openServices, platform\]\);/, 'kategori dihitung dari layanan yang masih terbuka dan platform yang dipilih');
 assert.match(card, /placeholder=\{serverOptions\.length \? 'Pilih\.\.\.' : 'Semua server sedang ditutup'\}/, 'keterangan bila semua server ditutup');
 
 console.log('PASS Server Panel: hanya 4 API yang benar-benar dipakai (Fayupedia/Naizop/Medanpedia/SMMGen) yang ditampilkan, provider lama dihapus, admin bisa menutup akses order per server (disimpan di site_settings.closedServers, ditegakkan order.php 403 sebelum saldo dipotong, dropdown + daftar layanan user ikut menyesuaikan).');
