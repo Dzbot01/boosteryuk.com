@@ -36,14 +36,18 @@ try {
   root=mod.createRoot(document.getElementById('root'));await act(async()=>root.render(mod.createElement(mod.MemoryRouter,{initialEntries:['/layanan?server=2&service=V1:17']},mod.createElement(mod.Card))));
   const grid=document.querySelector('[aria-label="Filter kategori berdasarkan platform"]');assert.equal(grid.querySelectorAll('button').length,18);assert.equal(grid.querySelector('button').getAttribute('aria-pressed'),'true');
   assert.equal(globalThis.fetchedServer, 1, 'parameter server lain diabaikan');
-  assert.ok(document.querySelector('input[aria-label="Nama Squad"]'));
+  const squad = document.querySelector('select[aria-label="Nama Squad"]');
+  assert.ok(squad);
+  const choices = ['RRQ (RRQ Academy)', '#1 (Nevermind)', 'ig (Imperial Glory)', 'ONIC (Onic Esports)', 'TLID (EAM LIQUID)'];
+  assert.deepEqual([...squad.options].slice(1).map(o => o.value), choices);
+  assert.equal(squad.value, '', 'belum ada pilihan awal');
   const button=()=>[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Pesan');
   const input=async(el,value)=>act(async()=>{Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new window.Event('input',{bubbles:true}));});
   await input(document.querySelector('input[placeholder="https://instagram.com/username"]'),'target');await input(document.querySelector('input[type=number]'),'10');
   for (const box of document.querySelectorAll('input[type=checkbox]')) await act(async()=>box.click());
-  assert.equal(button().disabled,true,'nama squad wajib');await input(document.querySelector('input[aria-label="Nama Squad"]'),'Tim Hebat');assert.equal(button().disabled,false);
-  await act(async()=>button().click());assert.equal(globalThis.lastOrder.squadName,'Tim Hebat');assert.equal(globalThis.lastOrder.serviceId,'V1:17');
-  const instagram=[...grid.querySelectorAll('button')].find(x=>x.textContent==='Instagram');await act(async()=>instagram.click());assert.equal(instagram.getAttribute('aria-pressed'),'true');assert.equal(document.querySelector('input[aria-label="Nama Squad"]'),null);
+  assert.equal(button().disabled,true,'nama squad wajib');await act(async()=>{ squad.value=choices[1]; squad.dispatchEvent(new window.Event('change',{bubbles:true})); });assert.equal(button().disabled,false);
+  await act(async()=>button().click());assert.equal(globalThis.lastOrder.squadName,'#1 (Nevermind)');assert.equal(globalThis.lastOrder.serviceId,'V1:17');
+  const instagram=[...grid.querySelectorAll('button')].find(x=>x.textContent==='Instagram');await act(async()=>instagram.click());assert.equal(instagram.getAttribute('aria-pressed'),'true');assert.equal(document.querySelector('select[aria-label="Nama Squad"]'),null);
   assert.match(document.querySelector('#buat-pesanan-kategori').textContent, /Instagram/, 'kategori pertama dipilih otomatis');
   await act(async()=>document.querySelector('#buat-pesanan-kategori').click());const opts=[...document.querySelectorAll('[role=option]')].map(x=>x.textContent);assert.deepEqual(opts,['Instagram']);
   await act(async()=>grid.querySelector('button').click());assert.equal(grid.querySelector('button').getAttribute('aria-pressed'),'true');
@@ -53,7 +57,7 @@ try {
   await act(async()=>root.render(mod.createElement(mod.MemoryRouter,{initialEntries:['/layanan?server=4&service=V1:17']},mod.createElement(mod.Card))));
   assert.equal(globalThis.fetchedServer, 1);
   assert.ok(document.body.textContent.includes('Pemesanan Server 1 sedang ditutup'));
-  assert.equal(document.querySelector('input[aria-label="Nama Squad"]'), null);
+  assert.equal(document.querySelector('select[aria-label="Nama Squad"]'), null);
   assert.equal(button().disabled, true);
   console.log('PASS filter platform, formulir squad, pengiriman ke PHP, dan kontrak penyimpanan/admin.');
 } finally { if(root) await act(async()=>root.unmount());dom.window.close();rmSync(dir,{recursive:true,force:true}); }
