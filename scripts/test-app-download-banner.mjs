@@ -37,7 +37,7 @@ try {
       b.onLoad({ filter: /.*/, namespace: 'mock' }, args => {
         let contents = 'export default () => null;';
         if (args.path === 'capacitor') contents = 'export const Capacitor = { isNativePlatform: () => globalThis.nativeBannerTest };';
-        if (args.path === 'AuthContext') contents = 'export const useAuth = () => ({ user: null, loading: false });';
+        if (args.path === 'AuthContext') contents = 'export const useAuth = () => ({ user: globalThis.bannerUser, loading: globalThis.bannerLoading || false });';
         if (args.path === 'SiteSettingsContext') contents = "export const useSiteSettings = () => ({ settings: { logoUrl: '/logo.png' }, heroImageSrc: '', dashboardVideo: null });";
         if (args.path === 'AdminNotificationsContext') contents = 'export const AdminNotificationsProvider = ({children}) => children;';
         if (args.path === 'Reveal') contents = 'export default ({children}) => children;';
@@ -60,6 +60,18 @@ try {
   };
   const findBanner = () => document.querySelector('button[aria-label="Tutup informasi unduhan aplikasi"]');
   const click = async (el) => { assert.ok(el); await act(async () => el.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))); };
+  globalThis.bannerUser = null;
+  await mount(false);
+  assert.equal(findBanner(), null, 'pengunjung tidak melihat banner');
+  await click([...document.querySelectorAll('a')].find(a => a.textContent === 'Halaman lain'));
+  assert.equal(findBanner(), null, 'pengunjung tidak melihat banner di halaman lain');
+  await act(async () => root.unmount());
+  globalThis.bannerUser = { id: 7 };
+  globalThis.bannerLoading = true;
+  await mount(false);
+  assert.equal(findBanner(), null, 'banner menunggu status login');
+  await act(async () => root.unmount());
+  globalThis.bannerLoading = false;
   await mount(false);
   const close = findBanner();
   assert.ok(close, 'banner website memiliki tombol silang berlabel');

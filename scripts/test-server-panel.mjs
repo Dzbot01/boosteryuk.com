@@ -36,18 +36,9 @@ assert.match(read('php-api/medanpedia_config.example.php'), /https:\/\/api\.meda
 assert.match(srv, /usedBy: string;/, 'admin melihat berkas PHP pemanggil tiap API');
 assert.match(srv, /uiLabel: string;/, 'admin melihat pilihan server yang dikendalikan API itu');
 
-/* Nama provider tidak boleh bocor ke label/pesan yang dilihat user (komentar kode boleh). */
-const choicesStart = card.indexOf('const SERVER_CHOICES: Option[] = [');
-const choices = card.slice(choicesStart, card.indexOf('];', choicesStart));
-assert.ok(choicesStart > -1, 'daftar pilihan server ada');
-for (const n of ['Fayupedia', 'Naizop', 'Medanpedia', 'SMMGen']) {
-  assert.ok(!choices.includes(n), `nama provider tidak tampil di pilihan server user: ${n}`);
-  assert.ok(!new RegExp(`label: '[^']*${n}`).test(card), `tidak ada label yang menyebut ${n}`);
-  assert.ok(!new RegExp(`message: '[^']*${n}`).test(card), `tidak ada pesan yang menyebut ${n}`);
-}
-assert.match(card, /label: 'Server 1 — Ringkas & Stabil'/);
-assert.match(card, /label: 'Server 2 — Baru · Layanan Lebih Lengkap'/);
-assert.match(card, /label: 'Server 3 — Lengkap & Murah'/);
+/* Form tidak menyediakan pilihan server lain. */
+assert.doesNotMatch(card, /id="buat-pesanan-server"/);
+assert.match(card, /const server = 1;/);
 
 /* 2. Admin bisa menutup akses order di server tertentu */
 assert.match(srv, /Tutup order/, 'tombol tutup order');
@@ -81,17 +72,9 @@ assert.match(order, /http_response_code\(403\)/, 'balasan 403');
 assert.match(order, /Server yang Anda pilih sedang ditutup sementara oleh admin\. Silakan pilih server lain\./, 'pesan user tanpa menyebut nama provider');
 assert.match(order, /catch \(Throwable \$e\) \{\s*return false;/, 'gagal baca pengaturan = server dianggap terbuka');
 
-/* Form order: server yang ditutup hilang dari pilihan & layanannya disembunyikan. */
-assert.match(card, /const SERVER_CHOICES: Option\[\] = \[/, 'pilihan server jadi satu daftar');
-assert.ok(!card.includes("options={[{ value: '1', label: 'Server 1"), 'opsi server tidak lagi hardcode di CustomSelect');
-assert.match(card, /const closedServers = useMemo\(/, 'daftar server tertutup dari pengaturan');
-assert.match(card, /SERVER_CHOICES\.filter\(\(o\) => !closedServers\.has\(o\.value\)\)/, 'server tertutup disaring dari dropdown');
-assert.match(card, /options=\{serverOptions\}/, 'dropdown memakai daftar yang sudah disaring');
-assert.match(card, /if \(!closedServers\.has\(String\(server\)\)\) return;/, 'tidak pindah server bila servernya masih terbuka');
-assert.match(card, /Pesanan dialihkan ke server lain yang masih terbuka\./, 'user diberi tahu saat dipindahkan');
-assert.match(card, /const openServices = useMemo\(/, 'layanan dari server yang ditutup disembunyikan');
-assert.match(card, /services\.filter\(\(s\) => !closedServers\.has\(String\(s\.source\)\)\)/, 'filter layanan per sumber server (mis. M3: di dalam Server 1)');
-assert.match(card, /\}, \[openServices, platform\]\);/, 'kategori dihitung dari layanan yang masih terbuka dan platform yang dipilih');
-assert.match(card, /placeholder=\{serverOptions\.length \? 'Pilih\.\.\.' : 'Semua server sedang ditutup'\}/, 'keterangan bila semua server ditutup');
-
-console.log('PASS Server Panel: hanya 4 API yang benar-benar dipakai (Fayupedia/Naizop/Medanpedia/SMMGen) yang ditampilkan, provider lama dihapus, admin bisa menutup akses order per server (disimpan di site_settings.closedServers, ditegakkan order.php 403 sebelum saldo dipotong, dropdown + daftar layanan user ikut menyesuaikan).');
+/* Server 1 tertutup tidak memicu fallback; sumber tertutup tetap disaring. */
+assert.match(card, /closedServers\.has\('1'\) \? \[\] : services\.filter\(\(s\) => !closedServers\.has\(String\(s\.source\)\)\)/);
+assert.match(card, /if \(ordering \|\| loading \|\| closedServers\.has\('1'\)/);
+assert.match(card, /Pemesanan Server 1 sedang ditutup sementara oleh admin/);
+assert.doesNotMatch(card, /setServer\(/);
+console.log('PASS Server Panel: penutupan server dipertahankan tanpa fallback dari Server 1.');

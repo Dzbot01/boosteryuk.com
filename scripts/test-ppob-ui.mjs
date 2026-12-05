@@ -261,7 +261,7 @@ const guest = getUserMenuItems(false, false, false);
 const childIn = getUserMenuItems(true, false, true);
 const anak = (arr) => (arr.find((i) => i.id === 'buat-pesanan')?.children || []).map((c) => c.id);
 assert.ok(anak(userIn).includes('ppob'), 'PPOB tampil sebagai anak grup Buat Pesanan untuk user login');
-assert.deepEqual(anak(userIn), ['layanan', 'nokos', 'topup', 'ppob', 'sewa-agen'], 'urutan anak: SMM → Nomor/OTP → TopUp Game → PPOB → AI Agent');
+assert.deepEqual(anak(userIn), ['layanan', 'nokos', 'topup', 'ppob', 'sewa-agen', 'riwayat', 'cek-status'], 'urutan anak: SMM → Nomor/OTP → TopUp Game → PPOB → AI Agent');
 assert.equal(anak(userIn).indexOf('ppob'), anak(userIn).indexOf('topup') + 1, 'PPOB tepat setelah TopUp Game');
 assert.ok(!anak(guest).includes('ppob'), 'belum login: PPOB tersembunyi (butuh saldo & akun)');
 assert.ok(anak(childIn).includes('ppob'), 'child panel juga melihat PPOB');

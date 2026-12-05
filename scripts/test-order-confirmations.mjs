@@ -39,7 +39,7 @@ assert.ok(desktopGuide.querySelector('[data-panduan-vertikal="true"]'));
 await act(async()=>toggle.click());
 assert.equal(toggle.getAttribute('aria-expanded'),'true');
 assert.equal(mobileCard.querySelector('img[src="/guides/ayo-membaca-transparan.webp"]'),null);
-assert.ok(mobileGuide.textContent.includes('Pilih Server'));
+assert.ok(mobileGuide.textContent.includes('Pilih Kategori'));
 await act(async()=>toggle.click());
 assert.equal(mobileCard.querySelector('img[src="/guides/ayo-membaca-transparan.webp"]'),null);
 const boxes=()=>[...document.querySelectorAll('input[type="checkbox"]')];

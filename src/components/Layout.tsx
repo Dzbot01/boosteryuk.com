@@ -24,7 +24,7 @@ export default function Layout() {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
   const [appDownloadBannerClosed, setAppDownloadBannerClosed] = useState(false);
-  const showAppDownloadBanner = !Capacitor.isNativePlatform() && !appDownloadBannerClosed;
+  const showAppDownloadBanner = !loading && !!user && !Capacitor.isNativePlatform() && !appDownloadBannerClosed;
   const closeAppDownloadBanner = () => setAppDownloadBannerClosed(true);
 
   // Setelah login Google (kembali ke /overview), lanjutkan step order yang tertunda

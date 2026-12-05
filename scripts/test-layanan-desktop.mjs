@@ -48,7 +48,7 @@ assert.match(card, /className="mb-4 xl:hidden" data-panduan-mobile="true"/, 'wad
 assert.match(card, /function OrderGuideContent\(\{ narrow = false \}: \{ narrow\?: boolean \}\) \{/, 'isi panduan diekstrak jadi satu komponen');
 const hitung = (teks) => card.split(teks).length - 1;
 for (const teks of [
-  'Pilih server yang tersedia sesuai kebutuhan anda dengan beragam pilihan layanan dan harga.',
+  'Pilih kategori yang relevan dengan kebutuhan anda.',
   'Wajib memasukkan target yang benar. Jika target tidak valid',
   'Panduan khusus Followers Instagram',
   'Nonaktifkan opsi Tandai untuk Ditinjau.',
@@ -62,7 +62,7 @@ assert.match(card, /className=\{narrow \? 'grid gap-2\.5' : 'grid gap-2\.5 sm:gr
 /* ---------- 5. Urutan card tidak berubah (mobile maupun desktop) ---------- */
 const iGuri = card.indexOf('<AiAssistantCard');
 const iGuide = card.indexOf('<OrderGuideCard />');
-const iForm = card.indexOf('id="buat-pesanan-server"');
+const iForm = card.indexOf('id="buat-pesanan-kategori"');
 const iAside = card.indexOf('data-panduan-samping="true"');
 assert.ok(iGuide > -1 && iGuri > iGuide && iForm > iGuri, 'panduan mobile mendahului AI mengambang dan form');
 assert.match(card, /<div hidden=\{!aiOpen\}[^>]*role="dialog"/, 'AI hanya muncul sebagai card mengambang saat dibuka');
@@ -74,7 +74,7 @@ assert.ok(card.indexOf('</div>', iGuide) < card.indexOf('data-kartu-form="buat-p
 assert.ok(!fs.existsSync('src/components/GabutModelStage.tsx'), 'komponen panggung karakter 3D gabut dihapus dari repo');
 assert.ok(!/GabutModelStage|data-model-gabut|data-baris-slider-gabut/.test(page), 'halaman layanan tidak lagi merender model 3D apa pun');
 assert.ok(!/EmptyStateModel/.test(page), 'halaman layanan tidak memakai panggung 3D (slider bersih tanpa overlay)');
-assert.match(page, /<Reveal delay=\{40\} className="lg:hidden">/, 'slider disembunyikan di desktop tanpa mengubah mobile/tablet');
+assert.match(page, /<Reveal delay=\{40\} className="hidden sm:block lg:hidden">/, 'slider hanya ditampilkan di tablet');
 assert.match(page, /<Reveal delay=\{120\} className="mt-8 lg:mt-0">/, 'jarak bekas slider tidak tersisa di desktop');
 const aside = card.slice(card.indexOf('data-panduan-samping="true"'), card.indexOf('</aside>', card.indexOf('data-panduan-samping="true"')));
 assert.doesNotMatch(aside, /ayo-membaca-transparan|<img/, 'animasi di atas panduan desktop dihapus');

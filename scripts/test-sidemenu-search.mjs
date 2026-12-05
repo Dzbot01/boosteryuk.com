@@ -26,7 +26,7 @@ assert.match(menu, /useEffect\(\(\) => \{ if \(!isOpen\) setCariMenu\(''\); \}, 
 assert.match(menu, /useEffect\(\(\) => \{ setCariMenu\(''\); \}, \[pathname\]\);/, 'kata kunci dibersihkan saat pindah halaman');
 assert.match(menu, /\{menuTampil\.map\(\(item\) => \{/, 'menu user dirender dari hasil saring');
 assert.match(menu, /\{adminTampil\.map\(\(item\) => \{/, 'menu admin ikut disaring');
-assert.match(menu, /const open = expanded \? orderOpen \|\| childActive \|\| !!qMenu : false;/, 'grup Buat Pesanan terbuka otomatis saat mencari');
+assert.match(menu, /const open = expanded \? !!qMenu \|\| \(groupOpen \?\? childActive\) : false;/, 'grup Buat Pesanan terbuka otomatis saat mencari');
 
 /* ---------- 2. Perilaku (jsdom) ---------- */
 const { JSDOM } = require('jsdom');
@@ -142,13 +142,13 @@ try {
 
   /* --- 2b. Cari "deposit" → hanya menu yang cocok --- */
   await ketik('deposit');
-  assert.deepEqual(labelRoot(), ['Deposit', 'Riwayat Deposit'], 'kata kunci "deposit" menyaring menu');
+  assert.deepEqual(labelRoot(), ['Deposit'], 'kata kunci "deposit" menyaring menu');
   assert.ok(kosong() === null, 'ada hasil → tanpa state kosong');
   assert.ok(modal().querySelector('[data-hapus-cari-menu]'), 'tombol hapus tampil saat ada kata kunci');
 
   /* --- 2c. Cari anak grup: "topup" → induk Buat Pesanan tampil dengan anaknya saja, grup terbuka --- */
   await ketik('topup');
-  assert.deepEqual(labelRoot(), ['Buat Pesanan'], 'induk grup tampil karena anaknya cocok');
+  assert.deepEqual(labelRoot(), ['Pemesanan'], 'induk grup tampil karena anaknya cocok');
   assert.deepEqual(anak(), ['TopUp Game'], 'hanya anak yang cocok ditampilkan');
   assert.equal(modal().querySelector('[data-menu-induk="buat-pesanan"]').getAttribute('aria-expanded'), 'true', 'grup terbuka otomatis saat mencari');
 
@@ -176,9 +176,9 @@ try {
   assert.ok(labelRoot().includes('Deposit'), 'daftar menu kembali penuh');
 
   /* --- 2g. Klik hasil pencarian → pindah halaman + kata kunci dibersihkan --- */
-  await ketik('riwayat pesanan');
-  assert.deepEqual(labelRoot(), ['Riwayat Pesanan'], 'kata kunci dua kata cocok di label');
-  await klik(modal().querySelectorAll('ul.space-y-1 > li > button')[0]);
+  await ketik('riwayat pemesanan');
+  assert.deepEqual(labelRoot(), ['Pemesanan'], 'kata kunci dua kata cocok di label');
+  await klik(modal().querySelector('[data-anak-menu="riwayat"]'));
   assert.equal(host.querySelector('[data-loc]').textContent, '/riwayat-pesanan', 'menu hasil pencarian membuka halamannya');
   assert.equal(input().value, '', 'pindah halaman mengosongkan kolom pencarian');
 

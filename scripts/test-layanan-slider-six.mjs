@@ -29,12 +29,12 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('[data-slider-layanan] button').length === 6);
     await page.addStyleTag({ content: '*{transition:none!important;animation:none!important}' });
     const desktop = width >= 1024;
-    if (desktop) {
-      assert.equal(await slider.isVisible(), false, `slider tersembunyi di desktop ${width}`);
+    if (desktop || width < 640) {
+      assert.equal(await slider.isVisible(), false, `slider tersembunyi di mobile dan desktop ${width}`);
       assert.equal(await page.locator('[data-panduan-samping] img[alt="Ayo Membaca! Panduan Pemesanan"]').count(), 0, 'animasi desktop di atas panduan dihapus');
       if (width >= 1280) await page.locator('[data-panduan-vertikal]').waitFor({ state: 'visible' });
     } else {
-      assert.equal(await slider.isVisible(), true, `slider mobile/tablet tetap seperti sebelumnya ${width}`);
+      assert.equal(await slider.isVisible(), true, `slider tablet tetap seperti sebelumnya ${width}`);
       if (width === 768) {
         // Timer mengikuti enam gambar yang diterima dari API, bukan jumlah awal.
         await page.mouse.move(0, 0);

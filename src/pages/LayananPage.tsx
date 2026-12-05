@@ -51,8 +51,8 @@ export default function LayananPage() {
         </p>
       </header>
 
-      {/* Slider tetap pada mobile dan tablet, disembunyikan pada desktop. */}
-      <Reveal delay={40} className="lg:hidden">
+      {/* Slider hanya ditampilkan pada tablet. */}
+      <Reveal delay={40} className="hidden sm:block lg:hidden">
         <div
           className="relative mx-auto aspect-[16/9] w-full max-w-2xl overflow-hidden rounded-[22px] border border-slate-200 shadow-[0_18px_44px_-28px_rgba(15,23,42,0.5)] dark:border-slate-700/60 sm:aspect-[21/8] lg:![aspect-ratio:var(--slide-aspect)]"
           style={{ '--slide-aspect': ratios[SLIDES[activeIndex].url] || 3 } as CSSProperties}

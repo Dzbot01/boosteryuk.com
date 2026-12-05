@@ -36,5 +36,5 @@ try{
  await act(async()=>root.render(h(Badge,{name:'Kick viewers'})));assert.match(dom.window.document.querySelector('img').src,/kick/,'new brand retries its own URL');
  await act(async()=>root.render(h(Badge,{name:'Unknown followers'})));assert.ok(dom.window.document.querySelector('svg'),'unknown categories never blank');
 }finally{await act(async()=>root.unmount());dom.window.close();}
-const ui=fs.readFileSync('src/components/BuatPesananCard.tsx','utf8');assert.match(ui,/iconHint: `\$\{s.name\} \$\{s.category\}`/);assert.equal((ui.match(/server2Icons=\{server === 2\}/g)||[]).length,2);
+const ui=fs.readFileSync('src/components/BuatPesananCard.tsx','utf8');assert.match(ui,/iconHint: `\$\{s.name\} \$\{s.category\}`/);assert.equal((ui.match(/server2Icons=\{false\}/g)||[]).length,2);
 console.log('PASS PHP syntax; apostrophe/entity variants; Server 2-only label cleanup; unchanged IDs/prices and Server 1; platform boundary matching; semantic icons; category context; CDN failure fallback/recovery.');
