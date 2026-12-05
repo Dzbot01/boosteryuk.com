@@ -15,7 +15,6 @@ import {
   Globe,
   LoaderCircle,
   ShoppingCart,
-  Tag,
   Target,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
@@ -31,10 +30,6 @@ import { useSiteSettings } from '../context/SiteSettingsContext';
 
 /** Langkah utama pemesanan yang ditampilkan berurutan di kartu panduan. */
 const ORDER_STEPS: { title: string; body: string }[] = [
-  {
-    title: 'Pilih Server',
-    body: 'Pilih server yang tersedia sesuai kebutuhan anda dengan beragam pilihan layanan dan harga.',
-  },
   {
     title: 'Pilih Kategori',
     body: 'Pilih kategori yang relevan dengan kebutuhan anda.',
@@ -171,7 +166,7 @@ export function OrderGuidePanel() {
 function OrderGuideContent({ narrow = false }: { narrow?: boolean }) {
   return (
         <div className="space-y-4">
-          {/* 1) Langkah berurutan: server -> kategori -> layanan */}
+          {/* 1) Langkah berurutan: kategori -> layanan */}
           <ol className="space-y-2">
             {ORDER_STEPS.map((step, i) => (
               <li key={step.title} className="flex items-start gap-3">
@@ -270,17 +265,6 @@ const COLOR = {
 };
 
 interface Option { value: string; label: string; iconHint?: string }
-
-/**
- * Pilihan server di form order. `value` = nomor server INTERNAL (yang dikirim ke order.php),
- * `label` = nama yang dilihat user. Server yang ditutup admin (site_settings.closedServers,
- * diatur di Admin → Server Panel) disaring keluar dari daftar ini.
- */
-const SERVER_CHOICES: Option[] = [
-  { value: '1', label: 'Server 1 — Ringkas & Stabil' },
-  { value: '2', label: 'Server 2 — Baru · Layanan Lebih Lengkap' },
-  { value: '4', label: 'Server 3 — Lengkap & Murah' },
-];
 
 /** Kunci pembanding kategori: huruf kecil + spasi tunggal (pengelompokan stabil). */
 function normCategory(value: string): string {
@@ -459,7 +443,7 @@ export default function BuatPesananCard() {
   const { addOrder } = useOrderHistory();
   const [searchParams] = useSearchParams();
   const preselectId = searchParams.get('service') || '';
-  const [server, setServer] = useState<1 | 2 | 4>(() => (searchParams.get('server') === '2' ? 2 : searchParams.get('server') === '4' ? 4 : 1));
+  const server = 1;
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState('');
@@ -483,21 +467,6 @@ export default function BuatPesananCard() {
     () => new Set((settings.closedServers || []).map((v) => String(v))),
     [settings.closedServers],
   );
-  const serverOptions = useMemo(
-    () => SERVER_CHOICES.filter((o) => !closedServers.has(o.value)),
-    [closedServers],
-  );
-
-  // Server yang baru saja ditutup admin: pindahkan user ke server lain yang masih terbuka.
-  useEffect(() => {
-    if (!closedServers.has(String(server))) return;
-    const next = SERVER_CHOICES.find((o) => !closedServers.has(o.value));
-    if (!next) return;
-    setLoading(true);setServices([]);setCategory('');setServiceId('');setTarget('');setQuantity('');setComments('');setDescriptionRead(false);setTargetConfirmed(false);setSuccessInfo(null);
-    setOrderNotice({ ok: false, message: 'Server yang dipilih sedang ditutup sementara oleh admin. Pesanan dialihkan ke server lain yang masih terbuka.' });
-    setServer(next.value === '2' ? 2 : next.value === '4' ? 4 : 1);
-  }, [closedServers, server]);
-
   useEffect(() => {
     let alive = true;
     setLoading(true);setServices([]);setCategory('');setServiceId('');setOrderNotice(null);
@@ -524,16 +493,16 @@ export default function BuatPesananCard() {
    * (mis. layanan Google Maps Review yang digabung ke daftar Server 1).
    */
   const openServices = useMemo(
-    () => services.filter((s) => !closedServers.has(String(s.source))),
+    () => closedServers.has('1') ? [] : services.filter((s) => !closedServers.has(String(s.source))),
     [services, closedServers],
   );
 
   // Kunci kategori dinormalisasi (huruf kecil + spasi tunggal) supaya varian
   // "Audiomack"/"Audiomack " /"AUDIOMACK" tetap SATU kelompok, tidak terpisah.
-  const categoryOptions = useMemo<Option[]>(() => {
+  const categoriesForPlatform = (value: SmmPlatform): Option[] => {
     const seen = new Map<string, string>();
     for (const item of openServices) {
-      if (!matchesSmmPlatform(item.category, platform)) continue;
+      if (!matchesSmmPlatform(item.category, value)) continue;
       const raw = item.category.trim();
       if (!raw) continue;
       const key = normCategory(raw);
@@ -542,14 +511,15 @@ export default function BuatPesananCard() {
     return Array.from(seen.entries())
       .sort((a, b) => a[1].localeCompare(b[1]))
       .map(([value, label]) => ({ value, label }));
-  }, [openServices, platform]);
-  const filteredServices = useMemo(() => category ? openServices.filter((s) => normCategory(s.category) === category) : openServices, [openServices, category]);
+  };
+  const categoryOptions = categoriesForPlatform(platform);
+  const filteredServices = useMemo(() => category ? openServices.filter((s) => normCategory(s.category) === category) : [], [openServices, category]);
   const serviceOptions = useMemo<Option[]>(() => filteredServices.map((s) => ({ value: s.id, label: s.name, iconHint: `${s.name} ${s.category}` })), [filteredServices]);
   const selected = useMemo(() => openServices.find((s) => s.id === serviceId) || null, [openServices, serviceId]);
   useEffect(() => { setDescriptionRead(false);setTargetConfirmed(false); }, [serviceId, category]);
   useEffect(() => { setTargetConfirmed(false); }, [target]);
   const description = selected ? parseDescription(selected.description) : null;
-  const isCustomComment = (server === 1 || server === 4) && isCustomCommentService(selected);
+  const isCustomComment = isCustomCommentService(selected);
   const isSquadOrder = selected?.id.startsWith('V1:') === true && normCategory(selected.category) === 'mobile legend squad verified';
   useEffect(() => { setSquadName(''); }, [serviceId]);
 
@@ -565,7 +535,7 @@ export default function BuatPesananCard() {
   const price = Math.round((qty / 1000) * rate);
 
 const handleOrder = async () => {
-    if (ordering || loading || !user || !selected || !target.trim() || qty <= 0 || !descriptionRead || !targetConfirmed || (isSquadOrder && !squadName.trim())) return;
+    if (ordering || loading || closedServers.has('1') || !user || !selected || !target.trim() || qty <= 0 || !descriptionRead || !targetConfirmed || (isSquadOrder && !squadName.trim())) return;
 
     if (user.balance < price) {
       setOrderNotice({ ok: false, message: 'Saldo Anda tidak mencukupi untuk melakukan pemesanan ini.' });
@@ -674,16 +644,7 @@ const handleOrder = async () => {
           </h2>
         </div>
         <div className="flex items-center gap-2">
-        <button ref={aiTriggerRef} type="button" onClick={() => setAiOpen((open) => !open)} aria-expanded={aiOpen} aria-controls="smm-ai-floating" className="rounded-lg px-2 py-2 text-[11.5px] font-semibold text-cyan-700 hover:bg-cyan-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-cyan-300 dark:hover:bg-slate-800">Pesan dengan AI</button>
-        <button
-          type="button"
-          onClick={() => document.getElementById('buat-pesanan-kategori')?.click()}
-          className="flex items-center gap-1 rounded-full px-3 py-1.5 text-[11.5px] font-semibold text-white transition-opacity hover:opacity-90 active:opacity-80"
-          style={{ background: COLOR.primary }}
-        >
-          <Tag className="h-3 w-3" strokeWidth={2.2} />
-          Kategori
-        </button>
+        <button ref={aiTriggerRef} type="button" onClick={() => setAiOpen((open) => !open)} aria-expanded={aiOpen} aria-controls="smm-ai-floating" className="rounded-full px-3 py-1.5 text-[11.5px] font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600" style={{ background: COLOR.primary }}>Pesan dengan AI</button>
         </div>
       </div>
 
@@ -748,18 +709,13 @@ const handleOrder = async () => {
 )}
 
       <SmmPlatformFilter value={platform} disabled={loading || ordering} onChange={(value) => {
-        if (value === platform) return;
-        setPlatform(value); setCategory(''); setServiceId(''); setDescriptionRead(false); setTargetConfirmed(false);
+        const first = categoriesForPlatform(value)[0];
+        setPlatform(value); setCategory(first?.value ?? ''); setServiceId(''); setDescriptionRead(false); setTargetConfirmed(false);
       }} />
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start lg:gap-8">
         {/* ============ KIRI: input pesanan ============ */}
         <div className="space-y-5">
-        <FormSection label="Server">
-          <CustomSelect id="buat-pesanan-server" wrapText value={String(server)} options={serverOptions} disabled={ordering || !serverOptions.length} placeholder={serverOptions.length ? 'Pilih...' : 'Semua server sedang ditutup'} onChange={(value) => {
-            if (value === String(server)) return;
-            setLoading(true);setServices([]);setCategory('');setServiceId('');setTarget('');setQuantity('');setComments('');setDescriptionRead(false);setTargetConfirmed(false);setSuccessInfo(null);setPlatform('all');setServer(value === '2' ? 2 : value === '4' ? 4 : 1);
-          }} />
-        </FormSection>
+        {closedServers.has('1') && <p role="status" className="text-sm text-amber-700 dark:text-amber-300">Pemesanan Server 1 sedang ditutup sementara oleh admin.</p>}
          {/* 1. Kategori */}
         <FormSection label="Kategori">
           <CustomSelect
@@ -770,7 +726,7 @@ const handleOrder = async () => {
             searchable
             searchPlaceholder="Cari kategori..."
             showBrand
-            server2Icons={server === 2}
+            server2Icons={false}
             widePanel
             onChange={(value) => {
               setCategory(value);
@@ -782,8 +738,8 @@ const handleOrder = async () => {
         {/* 2. Layanan */}
         <FormSection label="Layanan">
           <CustomSelect
-            showBrand={server === 2 || server === 4}
-            server2Icons={server === 2}
+            showBrand={false}
+            server2Icons={false}
             id="buat-pesanan-layanan"
             value={serviceId}
             options={serviceOptions}
@@ -922,7 +878,7 @@ const handleOrder = async () => {
         {/* Pesan Button */}
         <TransactionButton
           onClick={handleOrder}
-          disabled={loading || !user || !selected || !target.trim() || qty <= 0 || !descriptionRead || !targetConfirmed || (isSquadOrder && !squadName.trim()) || ordering}
+          disabled={loading || closedServers.has('1') || !user || !selected || !target.trim() || qty <= 0 || !descriptionRead || !targetConfirmed || (isSquadOrder && !squadName.trim()) || ordering}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-[14px] font-bold text-white shadow-lg shadow-cyan-600/20 transition-all hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
 
         >

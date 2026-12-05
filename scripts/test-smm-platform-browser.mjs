@@ -22,11 +22,25 @@ try {
     const grid=page.getByRole('group',{name:'Filter kategori berdasarkan platform'});await grid.waitFor({state:'visible'});
     const all=grid.getByRole('button',{name:'Semua',exact:true});await all.waitFor({state:'visible'});assert.equal(await all.getAttribute('aria-pressed'),'true');
     const ml=grid.getByRole('button',{name:'Mobile Legend',exact:true});await ml.scrollIntoViewIfNeeded();await page.mouse.move(width - 10, 20);await page.keyboard.press('Escape');await ml.click({timeout:15000});assert.equal(await ml.getAttribute('aria-pressed'),'true');
-    await page.locator('#buat-pesanan-kategori').click();await page.getByRole('option',{name:'Mobile Legend Squad Verified'}).click();
+    assert.match(await page.locator('#buat-pesanan-kategori').innerText(), /Mobile Legend Squad Verified/);
+    assert.equal(await page.locator('#buat-pesanan-server').count(), 0);
+    for (const name of ['LinkedIn','Shopee','Snack Video','Spotify','Threads','Twitter','Tokopedia','Twitch']) assert.equal(await grid.getByRole('button',{name,exact:true}).count(),1);
+    assert.equal(await grid.getByRole('button',{name:'Instagram'}).locator('img').getAttribute('src'), '/brands/instagram-filter.png');
+    for (const name of ['Instagram','LinkedIn','Shopee','Snack Video','Spotify','Threads','Twitter','Tokopedia','Twitch']) {
+      const icon = grid.getByRole('button',{name,exact:true}).locator('img');
+      await icon.waitFor();
+      await page.waitForFunction(el => el.complete && el.naturalWidth > 0, await icon.elementHandle());
+    }
+    assert.equal(await grid.getByRole('button',{name:'Instagram'}).evaluate(el => getComputedStyle(el).borderWidth), '0px');
     await page.locator('#buat-pesanan-layanan').click();await page.getByRole('option',{name:'Squad A'}).click();
     assert.equal(await page.getByLabel('Nama Squad').isVisible(),true);
     await grid.getByRole('button',{name:'Instagram',exact:true}).click();assert.equal(await page.getByLabel('Nama Squad').count(),0);
+    assert.match(await page.locator('#buat-pesanan-kategori').innerText(), /Instagram/);
     await page.locator('#buat-pesanan-kategori').click();assert.equal(await page.getByRole('option',{name:'Instagram',exact:true}).count(),1);assert.equal(await page.getByRole('option',{name:'Mobile Legend Squad Verified'}).count(),0);
+    await page.keyboard.press('Escape');
+    await grid.getByRole('button',{name:'Spotify',exact:true}).click();
+    assert.equal(await page.locator('#buat-pesanan-layanan').isDisabled(),true);
+    assert.doesNotMatch(await page.locator('#buat-pesanan-kategori').innerText(), /Instagram|Mobile Legend/);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`tanpa overflow ${width}`);
     await page.close();
   }

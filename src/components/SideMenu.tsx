@@ -84,8 +84,9 @@ export type PageId =
   | 'plus'
   | 'topup'
   | 'ppob'
-  /** Induk grup "Buat Pesanan" (tidak bernavigasi; klik = buka anak menu). */
-  | 'buat-pesanan';
+  /** Induk grup yang tidak bernavigasi. */
+  | 'buat-pesanan'
+  | 'grup-deposit';
 
 export const ROUTE_PATH: Record<PageId, string> = {
   home: '/',
@@ -113,6 +114,7 @@ export const ROUTE_PATH: Record<PageId, string> = {
   manualdepo: '/manualdepo',
   nokos: '/otp-service',
   'buat-pesanan': '/layanan',
+  'grup-deposit': '/deposit',
   artikel: '/artikel',
   'papan-penilaian': '/papan-penilaian',
 };
@@ -124,7 +126,7 @@ interface SideMenuProps {
   onOpen?: () => void;
 }
 
-/** Satu baris menu side panel; `children` hanya dipakai induk grup Buat Pesanan. */
+/** Satu baris menu side panel; `children` dipakai induk grup transaksi. */
 export interface SideMenuItem {
   id: PageId;
   icon: typeof Home;
@@ -133,7 +135,7 @@ export interface SideMenuItem {
   badge?: string;
   tag?: string;
   neon?: boolean;
-  /** Anak menu yang muncul saat induk diklik (grup Buat Pesanan). */
+  /** Anak menu yang muncul saat induk diklik. */
   children?: { id: PageId; icon: typeof Home; label: string; desc: string }[];
 }
 
@@ -170,12 +172,14 @@ export const ORDER_GROUP_CHILDREN: { id: PageId; icon: typeof Home; label: strin
   { id: 'topup', icon: Gamepad2, label: 'TopUp Game', desc: 'Top up game & produk digital' },
   { id: 'ppob', icon: Zap, label: 'PPOB', desc: 'Pulsa, paket data, e-money & bayar tagihan' },
   { id: 'sewa-agen', icon: Bot, label: 'AI Agent', desc: 'Agen AI WhatsApp, Telegram, dll' },
+  { id: 'riwayat', icon: History, label: 'Riwayat Pemesanan', desc: 'Tabel riwayat pesanan' },
+  { id: 'cek-status', icon: PackageSearch, label: 'Cek Status Pesanan', desc: 'Lacak Status Pesanan' },
 ];
 
 export const ORDER_GROUP: SideMenuItem = {
   id: 'buat-pesanan' as PageId,
   icon: ShoppingCart,
-  label: 'Buat Pesanan',
+  label: 'Pemesanan',
   desc: 'SMM, Nomor/OTP, TopUp Game, PPOB & AI Agent',
   children: ORDER_GROUP_CHILDREN,
 };
@@ -184,8 +188,10 @@ export const ORDER_GROUP: SideMenuItem = {
 const ORDER_GROUP_IDS = ORDER_GROUP_CHILDREN.map((item) => item.id);
 
 const authMenu: SideMenuItem[] = [
-  { id: 'deposit', icon: CreditCard, label: 'Deposit', desc: 'Isi ulang saldo' },
-  { id: 'riwayat-deposit', icon: History, label: 'Riwayat Deposit', desc: 'Invoice & status pembayaran' },
+  { id: 'grup-deposit', icon: CreditCard, label: 'Deposit', desc: 'Isi ulang saldo & riwayat', children: [
+    { id: 'deposit', icon: CreditCard, label: 'Deposit Baru', desc: 'Isi ulang saldo' },
+    { id: 'riwayat-deposit', icon: History, label: 'Riwayat Deposit', desc: 'Invoice & status pembayaran' },
+  ] },
   { id: 'payment', icon: Wallet, label: 'Payment', desc: 'Saldo & transaksi' },
 ];
 
@@ -230,7 +236,7 @@ export function getUserMenuItems(signedIn: boolean, isAdmin: boolean, child: boo
   const base = [
     baseMenu[0],
     baseMenu[1],
-    { id: ORDER_GROUP.id, icon: ORDER_GROUP.icon, label: ORDER_GROUP.label, desc: ORDER_GROUP.desc },
+    ORDER_GROUP,
     ...baseMenu.slice(2).filter((item) => !ORDER_GROUP_IDS.includes(item.id)),
   ];
   // base[3] = NexSpace dst; grup deposit disisipkan tepat setelah Buat Pesanan
@@ -239,21 +245,9 @@ export function getUserMenuItems(signedIn: boolean, isAdmin: boolean, child: boo
    ? [...base.slice(0, 3),...authMenu,...base.slice(3)]
     : base;
 
-  // Dua menu riwayat harus BERDEKATAN: "Riwayat Pesanan" digeser tepat setelah "Riwayat Deposit"
-  // (sebelumnya terpisah jauh: Riwayat Deposit di grup deposit, Riwayat Pesanan setelah Sewa Agen AI).
-  const grouped = (() => {
-    const iPesanan = combined.findIndex((item) => item.id === 'riwayat');
-    const iDeposit = combined.findIndex((item) => item.id === 'riwayat-deposit');
-    if (iPesanan < 0 || iDeposit < 0) return combined;
-    const out = [...combined];
-    const [pesanan] = out.splice(iPesanan, 1);
-    out.splice(out.findIndex((item) => item.id === 'riwayat-deposit') + 1, 0, pesanan);
-    return out;
-  })();
-
   const menuItems = isAdmin
    ? []
-    : grouped
+    : combined
        .filter(
           (item) =>
            !HIDDEN_USER_ITEMS.includes(item.id) &&
@@ -264,14 +258,10 @@ export function getUserMenuItems(signedIn: boolean, isAdmin: boolean, child: boo
             // Child panel: sembunyikan menu "Upgrade" (upsell tidak relevan di panel kloning).
             !(child && item.id === 'plus'),
         )
-       // Anak menu grup Buat Pesanan ikut aturan login (SMM/OTP/PPOB/AI Agent butuh akun).
-       .map((item) =>
-          item.id === 'buat-pesanan'
-           ? { ...item, children: (item.children ?? ORDER_GROUP_CHILDREN).filter((kid) => !AUTH_REQUIRED.includes(kid.id) || signedIn) }
-            : item,
-        )
-       // Induk tanpa anak yang boleh terlihat (mis. pengunjung) tidak perlu tampil.
-       .filter((item) => item.id !== 'buat-pesanan' || (item.children?.length ?? 0) > 0);
+       .map((item) => item.children
+        ? { ...item, children: item.children.filter((kid) => !AUTH_REQUIRED.includes(kid.id) || signedIn) }
+        : item)
+       .filter((item) => !item.children || item.children.length > 0);
 
   return menuItems;
 }
@@ -344,7 +334,9 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
   useEffect(() => { if (!isOpen) setCariMenu(''); }, [isOpen]);
   useEffect(() => { setCariMenu(''); }, [pathname]);
   /** Grup "Buat Pesanan" terbuka/tertutup (klik induk = tampil anak menu). */
-  const [orderOpen, setOrderOpen] = useState(false);
+  const [orderOpen, setOrderOpen] = useState<boolean | null>(null);
+  const [depositOpen, setDepositOpen] = useState<boolean | null>(null);
+  useEffect(() => { setOrderOpen(null); setDepositOpen(null); }, [pathname]);
   /**
    * Kolom pencarian di panel/modal side menu: menyaring menu (root maupun anak
    * grup "Buat Pesanan") berdasarkan nama dan keterangannya.
@@ -362,16 +354,10 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
      tidak cocok disembunyikan supaya hasil pencarian langsung terlihat. */
   const menuTampil = qMenu
     ? menuItems
-       .map((item) =>
-          item.id === 'buat-pesanan'
-           ? { ...item, children: (item.children ?? ORDER_GROUP_CHILDREN).filter((kid) => kenaCari(kid.label, kid.desc)) }
-            : item,
-        )
-       .filter((item) =>
-          item.id === 'buat-pesanan'
-           ? (item.children?.length ?? 0) > 0
-            : kenaCari(item.label, item.desc, item.tag),
-        )
+       .map((item) => item.children && !kenaCari(item.label)
+        ? { ...item, children: item.children.filter((kid) => kenaCari(kid.label, kid.desc)) }
+        : item)
+       .filter((item) => item.children ? item.children.length > 0 : kenaCari(item.label, item.desc, item.tag))
     : menuItems;
   const adminTampil = qMenu ? adminItems.filter((item) => kenaCari(item.label, item.desc)) : adminItems;
   const panelOwnerCocok = kenaCari('Admin Panel Toko', 'Pendapatan, pesanan & user panel');
@@ -412,7 +398,7 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
     : 'bg-gradient-to-br from-cyan-500 to-cyan-700';
 
   /* ===== konten panel — expanded (panel/mobile) atau collapsed (rail desktop) ===== */
-  const renderPanel = (expanded: boolean) => (
+  const renderPanel = (expanded: boolean, panelId: string) => (
     <>
       {/* Logo / brand */}
       <div className={`flex shrink-0 items-center gap-2.5 px-3 pt-3 ${expanded ? '' : 'justify-center px-0'}`}>
@@ -534,23 +520,25 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
                 const isActive = item.id!== 'pengaturan' && pathname === ROUTE_PATH[item.id];
 
                 /* ===== Induk grup "Buat Pesanan": klik = buka/tutup anak menu ===== */
-                if (item.id === 'buat-pesanan') {
-                  const children = item.children ?? ORDER_GROUP_CHILDREN;
+                if (item.children) {
+                  const children = item.children;
+                  const groupOpen = item.id === 'buat-pesanan' ? orderOpen : depositOpen;
+                  const setGroupOpen = item.id === 'buat-pesanan' ? setOrderOpen : setDepositOpen;
                   const childActive = children.some((child) => ruteCocok(ROUTE_PATH[child.id]));
-                  const open = expanded ? orderOpen || childActive || !!qMenu : false;
+                  const open = expanded ? !!qMenu || (groupOpen ?? childActive) : false;
                   return (
-                    <li key={item.id} data-menu-grup="buat-pesanan" className={expanded ? '' : 'flex justify-center'}>
+                    <li key={item.id} data-menu-grup={item.id} className={expanded ? '' : 'flex justify-center'}>
                       <button
                         onClick={() => {
                           // Rail desktop (ikon saja): buka panel penuh + tampilkan anak menu.
-                          if (!expanded) { onOpen?.(); setOrderOpen(true); return; }
-                          setOrderOpen((v) => !v);
+                          if (!expanded) { onOpen?.(); setGroupOpen(true); return; }
+                          setGroupOpen(!open);
                         }}
                         title={item.label}
                         aria-label={item.label}
                         aria-expanded={open}
-                        aria-controls="menu-anak-buat-pesanan"
-                        data-menu-induk="buat-pesanan"
+                        aria-controls={`menu-anak-${item.id}-${panelId}`}
+                        data-menu-induk={item.id}
                         className={`${expanded ? expandedRow(childActive) : railRow(childActive)}`}
                       >
                         <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2} />
@@ -573,8 +561,9 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
                       {/* Anak menu muncul DI BAWAH induk saat induk diklik. */}
                       {expanded && open && (
                         <ul
-                          id="menu-anak-buat-pesanan"
-                          data-anak-buat-pesanan="true"
+                          id={`menu-anak-${item.id}-${panelId}`}
+                          data-anak-buat-pesanan={item.id === 'buat-pesanan' ? "true" : undefined}
+                          data-anak-deposit={item.id === 'grup-deposit' ? "true" : undefined}
                           className="ml-4 mt-1 space-y-0.5 border-l border-slate-200 pl-2.5 dark:border-slate-700/60"
                         >
                           {children.map((child) => {
@@ -765,7 +754,7 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
           isOpen ? 'w-[272px] shadow-2xl shadow-slate-900/20 dark:shadow-black/40' : 'w-16'
         } translate-x-0 visible`}
       >
-        {renderPanel(isOpen)}
+        {renderPanel(isOpen, 'desktop')}
       </aside>
 
       {/* ===== MOBILE/TABLET: overlay dari kiri (selalu panel penuh) ===== */}
@@ -775,7 +764,7 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
           isOpen? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        {renderPanel(true)}
+        {renderPanel(true, 'mobile')}
       </aside>
     </>
   );

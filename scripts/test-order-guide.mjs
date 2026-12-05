@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';
 const card=fs.readFileSync('src/components/BuatPesananCard.tsx','utf8');
 // Panduan mobile tetap di atas form; asisten kini mengambang saat dibuka.
-const iGuri=card.indexOf('<AiAssistantCard');const iGuide=card.indexOf('<OrderGuideCard />');const iForm=card.indexOf('id="buat-pesanan-server"');
+const iGuri=card.indexOf('<AiAssistantCard');const iGuide=card.indexOf('<OrderGuideCard />');const iForm=card.indexOf('id="buat-pesanan-kategori"');
 assert.ok(iGuide>-1&&iGuri>iGuide&&iForm>iGuri,'panduan -> asisten mengambang -> form');
 assert.match(card,/<div hidden=\{!aiOpen\}[^>]*role="dialog"/,'asisten hanya muncul saat dibuka');
 assert.match(card,/aria-label="Panduan Pemesanan"/);
@@ -12,7 +12,6 @@ assert.ok(card.includes('Tandai untuk Ditinjau'),'catatan khusus followers Insta
 assert.ok(card.includes('selama proses pesanan berlangsung'),'larangan ubah nama target');
 // Langkah berurutan: server -> kategori -> layanan (target wajib public).
 for (const [t,b] of [
-  ['Pilih Server','Pilih server yang tersedia sesuai kebutuhan anda dengan beragam pilihan layanan dan harga.'],
   ['Pilih Kategori','Pilih kategori yang relevan dengan kebutuhan anda.'],
   ['Pilih Layanan','Pilih layanan dari kategori layanan yang anda pilih, lalu lanjut ke target wajib mode public.'],
 ]) { assert.ok(card.includes(`title: '${t}'`),`langkah ${t}`); assert.ok(card.includes(b),`deskripsi langkah ${t}`); }
@@ -48,9 +47,7 @@ assert.ok(!saya.includes('{ Bot,'),'ikon Bot lama di header riwayat agen diganti
 assert.ok(card.includes('kemungkinan besar karena mereka perlu disetujui secara manual'),'pengantar panduan Instagram');
 for (const s of ['Buka Pengaturan dan Privasi.','Pilih Ikuti dan Undang Teman.','Nonaktifkan opsi Tandai untuk Ditinjau.','Jika baru Nonaktifkan opsi Tandai untuk Ditinjau, kamu bisa test pesan sedikit dulu.']) assert.ok(card.includes(s),`langkah IG: ${s}`);
 assert.ok(card.includes('masuk ke\n              kategori spam')||card.includes('masuk ke kategori spam'),'peringatan mis order spam');
-// Label server baru tanpa nama provider.
-assert.ok(card.includes("{ value: '1', label: 'Server 1 — Ringkas & Stabil' }"),'label Server 1');
-assert.ok(card.includes("{ value: '4', label: 'Server 3 — Lengkap & Murah' }"),'label Server 3');
+assert.ok(!card.includes('id="buat-pesanan-server"'), 'pilihan server dihapus');
 // Ikon kategori: brand lokal luas + globe website + fallback inisial untuk kategori tanpa merek.
 const con=fs.readFileSync('src/constants.ts','utf8');
 for (const slug of ['audiomack','deezer','mixcloud','soundcloud','medium','tumblr','steam','trustpilot','tripadvisor','imdb','vk','reddit','kick','rumble','quora','vimeo','dailymotion']) assert.ok(con.includes(`{ slug: '${slug}'`),`brand kategori ${slug}`);

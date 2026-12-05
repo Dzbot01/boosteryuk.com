@@ -25,7 +25,7 @@ assert.match(app, /<Route path="topup\/:slug" element=\{<TopupGameDetailPage \/>
 assert.match(app, /const TopupGamePage = lazy\(\(\) => import\('\.\/pages\/TopupGamePage'\)\);/, 'halaman dimuat malas (tidak membebani bundle awal)');
 const menu = read('src/components/SideMenu.tsx');
 assert.match(menu, /\| 'topup'\n  \| 'ppob'\n/, 'PageId topup (dan ppob) ada');
-assert.match(menu, /\| 'buat-pesanan';/, 'PageId induk grup Buat Pesanan ada');
+assert.match(menu, /\| 'buat-pesanan'\n  \| 'grup-deposit';/, 'PageId induk grup Buat Pesanan ada');
 assert.match(menu, /topup: '\/topup',/, 'ROUTE_PATH topup = /topup');
 assert.match(menu, /\{ id: 'topup', icon: Gamepad2, label: 'Topup Game', desc: 'Top up game & produk digital' \},/, 'menu "Topup Game" ada di SideMenu');
 assert.match(menu, /Gamepad2,/, 'ikon Gamepad2 diimpor');
@@ -374,7 +374,7 @@ assert.ok(anak(userIn).includes('topup'), 'anak TopUp Game tampil untuk user log
 assert.ok(anak(childIn).includes('topup'), 'anak TopUp Game tampil di child panel');
 assert.equal(ids(userIn).indexOf('buat-pesanan'), 2, 'user login: grup Buat Pesanan item ke-3 (setelah Dashboard & Overview)');
 assert.equal(ids(guest).indexOf('buat-pesanan'), ids(guest).indexOf('home') + 1, 'pengunjung: grup Buat Pesanan tepat setelah Dashboard');
-assert.deepEqual(anak(userIn), ['layanan', 'nokos', 'topup', 'ppob', 'sewa-agen'], 'urutan anak: SMM → Nomor/OTP → TopUp Game → PPOB → AI Agent');
+assert.deepEqual(anak(userIn), ['layanan', 'nokos', 'topup', 'ppob', 'sewa-agen', 'riwayat', 'cek-status'], 'urutan anak: SMM → Nomor/OTP → TopUp Game → PPOB → AI Agent');
 assert.deepEqual(anak(childIn), anak(userIn), 'child panel: urutan anak sama dengan root domain');
 assert.ok(!ids(userIn).includes('topup') && !ids(userIn).includes('nokos') && !ids(userIn).includes('ppob'), 'menu lama tidak lagi tampil terpisah di root side menu');
 const topupGuest = guest.find((i) => i.id === 'buat-pesanan').children.find((c) => c.id === 'topup');

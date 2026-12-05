@@ -95,11 +95,12 @@ try {
   assert.equal(grupRoot.children.find((c) => c.id === 'nokos').label, 'Nomor/OTP', 'label anak OTP di grup Buat Pesanan');
   assert.equal(grupRoot.children.find((c) => c.id === 'nokos').desc, 'Nomor OTP WhatsApp, Telegram, dll');
   assert.ok(nokosChild, 'anak menu Nomor/OTP tetap tampil di child panel');
-  // Dua menu riwayat berdekatan (Riwayat Deposit → Riwayat Pesanan).
-  assert.equal(ids(rootIn).indexOf('riwayat'), ids(rootIn).indexOf('riwayat-deposit') + 1, 'Riwayat Pesanan tepat setelah Riwayat Deposit');
-  assert.equal(ids(rootIn).indexOf('buat-pesanan'), 2, 'grup Buat Pesanan di bagian atas (setelah Dashboard & Overview)');
-  assert.equal(ids(childIn).indexOf('riwayat'), ids(childIn).indexOf('riwayat-deposit') + 1, 'child panel: dua menu riwayat juga berdekatan');
-  assert.ok(!ids(rootOut).includes('riwayat-deposit'), 'belum login: Riwayat Deposit tetap tersembunyi');
+  for (const items of [rootIn, childIn]) {
+    assert.ok(anak(items).includes('riwayat'), 'riwayat pesanan di grup pemesanan');
+    assert.ok(items.find(i => i.id === 'grup-deposit').children.some(c => c.id === 'riwayat-deposit'), 'riwayat deposit di grup deposit');
+  }
+  assert.equal(ids(rootIn).indexOf('buat-pesanan'), 2, 'grup pemesanan di bagian atas');
+  assert.ok(!ids(rootOut).includes('grup-deposit'), 'pengunjung tidak melihat grup deposit');
   assert.ok(!anak(rootOut).includes('nokos'), 'belum login: anak Nomor/OTP disembunyikan (halaman memang butuh login)');
   assert.ok(!childIn.some((i) => i.id === 'plus'), 'child panel tetap tanpa menu Upgrade');
 

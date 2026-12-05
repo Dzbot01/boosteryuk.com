@@ -31,8 +31,8 @@ try {
       if (loggedIn) await page.locator('.home-hero-auth').waitFor({ state: 'detached' });
       else await page.locator('.home-hero-auth').waitFor({ state: 'attached' });
       await page.addStyleTag({ content: '*{transition:none!important;animation:none!important}.home-hero-copy{transform:none!important;opacity:1!important}' });
-      for (const bannerVisible of [true, false]) {
-        if (!bannerVisible) await page.getByRole('button', { name: 'Tutup informasi unduhan aplikasi' }).click();
+      for (const bannerVisible of loggedIn ? [true, false] : [false]) {
+        if (loggedIn && !bannerVisible) await page.getByRole('button', { name: 'Tutup informasi unduhan aplikasi' }).click();
         const measure = () => page.evaluate(() => {
           const rect = e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, bottom: r.bottom }; };
           const query = s => document.querySelector(s);

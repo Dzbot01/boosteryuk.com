@@ -41,11 +41,10 @@ assert.match(otp, /import EmptyStateModel from '\.\.\/components\/EmptyStateMode
 assert.match(otp, /\{!riwayat\.length \? \(\s*\/\* Riwayat nomor kosong/, 'model tampil saat riwayat nomor kosong');
 assert.match(otp, /text="Belum ada riwayat Nomor"/, 'teks empty state nomor');
 
-/* ---------- 3. Menu: Riwayat Pesanan berdekatan dengan Riwayat Deposit ---------- */
+/* ---------- 3. Riwayat berada dalam grup transaksi masing-masing ---------- */
 const menu = read('src/components/SideMenu.tsx');
-assert.match(menu, /const grouped = \(\(\) => \{/, 'menu dikelompokkan ulang sebelum difilter');
-assert.match(menu, /out\.splice\(out\.findIndex\(\(item\) => item\.id === 'riwayat-deposit'\) \+ 1, 0, pesanan\)/, 'Riwayat Pesanan disisipkan tepat setelah Riwayat Deposit');
-assert.match(menu, /: grouped\n       \.filter\(/, 'filter memakai urutan hasil pengelompokan');
+assert.match(menu, /id: 'riwayat', icon: History, label: 'Riwayat Pemesanan'/);
+assert.match(menu, /id: 'grup-deposit'[\s\S]*?id: 'riwayat-deposit'/);
 
 /* ---------- 4. Render di jsdom: teks selalu tampil, WebGL gagal → ikon cadangan ---------- */
 const { JSDOM } = require('jsdom');
