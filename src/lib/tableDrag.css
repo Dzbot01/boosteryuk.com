@@ -1,0 +1,6 @@
+/* Penunjuk hanya muncul pada tabel yang benar-benar bisa digeser. */
+.table-drag-ready table { cursor: grab; }
+.table-drag-active, .table-drag-active * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}

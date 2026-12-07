@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
@@ -14,7 +14,9 @@ import { DepositProvider } from './context/DepositContext';
 import { OrderHistoryProvider } from './context/OrderHistoryContext';
 import { LanguageProvider } from './i18n'; // i18n ID/EN (penerjemah DOM)
 import './index.css';
+import './lib/tableDrag.css';
 import { startAppUpdateWatcher } from './lib/appUpdate';
+import { installTableDrag } from './lib/tableDrag';
 
 // Muat ulang otomatis saat ada deploy baru (hindari cache lama).
 startAppUpdateWatcher();
@@ -23,6 +25,7 @@ const rootElement = document.getElementById('root')!;
 const root = createRoot(rootElement);
 
 function Root() {
+  useEffect(() => installTableDrag(document), []);
   return (
       <UpdateProvider>
       <LanguageProvider>
