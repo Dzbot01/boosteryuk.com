@@ -17,6 +17,25 @@ function ba_commission_units($price) {
     return ((int)$m[1] * 100) + (int)$fraction;
 }
 
+/** Ubah hasil DECIMAL database menjadi unit Rp0,0001 tanpa memakai float. */
+function ba_decimal_units($value) {
+    if (!is_string($value) || !preg_match('/^(-?)(0|[1-9][0-9]{0,13})(?:\.([0-9]{1,4}))?$/D', $value, $m)) {
+        throw new InvalidArgumentException('Nilai saldo tidak valid.');
+    }
+    if (PHP_INT_SIZE < 8) throw new RuntimeException('Perhitungan komisi memerlukan integer 64-bit.');
+    $units = ((int)$m[2] * 10000) + (int)str_pad($m[3] ?? '', 4, '0');
+    return $m[1] === '-' ? -$units : $units;
+}
+
+/** Format nilai dalam satuan Rp0,0001 untuk kolom DECIMAL(18,4). */
+function ba_units_decimal($units) {
+    if (!is_int($units) || $units === PHP_INT_MIN) throw new InvalidArgumentException('Jumlah komisi tidak valid.');
+    $negative = $units < 0;
+    $magnitude = abs($units);
+    if (intdiv($magnitude, 10000) > 99999999999999) throw new OverflowException('Jumlah komisi terlalu besar.');
+    return ($negative ? '-' : '') . intdiv($magnitude, 10000) . '.' . str_pad((string)($magnitude % 10000), 4, '0', STR_PAD_LEFT);
+}
+
 /** Saldo dalam unit dapat negatif jika komisi telah dicairkan sebelum dibatalkan. */
 function ba_balance_units($earned, $paid, $reserved) {
     foreach ([$earned, $paid, $reserved] as $amount) {

@@ -55,11 +55,13 @@ CREATE TABLE IF NOT EXISTS ba_withdrawals (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
     account_number VARCHAR(20) NOT NULL,
+    request_key CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     amount DECIMAL(15,0) NOT NULL,
     status VARCHAR(16) NOT NULL DEFAULT 'proses',
     created_at DATETIME(6) NOT NULL,
     completed_at DATETIME(6) NULL,
     completed_by INT NULL,
+    UNIQUE KEY uq_ba_withdraw_request (user_id, request_key),
     KEY idx_ba_withdraw_user (user_id, id),
     KEY idx_ba_withdraw_status (status, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

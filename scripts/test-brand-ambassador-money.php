@@ -10,6 +10,11 @@ function fails($fn, $case) {
 same(1000000, ba_commission_units('10000.00'), 'komisi 1 persen');
 same(100001, ba_commission_units('1000.01'), 'presisi pecahan');
 same(1, ba_commission_units('0.01'), 'satu sen');
+same(123456, ba_decimal_units('12.3456'), 'decimal empat angka');
+same(-123456, ba_decimal_units('-12.3456'), 'decimal negatif');
+same('12.3456', ba_units_decimal(123456), 'format decimal');
+same('-0.0001', ba_units_decimal(-1), 'format decimal negatif');
+foreach (['1e3', '12.34567', ' 12', 12.5] as $invalid) fails(fn() => ba_decimal_units($invalid), 'decimal tidak valid');
 same(999999999999999, ba_commission_units('9999999999999.99'), 'batas DECIMAL(15,2)');
 foreach (['-1', '1.001', '1e4', '00', ' 100', '100.', '', 100.0] as $invalid) {
     fails(fn() => ba_commission_units($invalid), 'harga tidak valid');

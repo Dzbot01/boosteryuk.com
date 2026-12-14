@@ -1,8 +1,9 @@
 # Brand Ambassador — pekerjaan belum selesai
 
 Jangan aktifkan fitur atau jalankan `php-api/brand_ambassador.sql` di produksi sampai
-integrasi dan pengujian di bawah selesai. Skema dan fungsi hitung saat ini belum
-terhubung ke role, pesanan, saldo, withdraw, API, atau halaman.
+integrasi dan pengujian di bawah selesai. Fungsi untuk role, ledger dan withdraw
+sudah dibuat secara terpisah, tetapi belum terhubung ke pesanan, API atau halaman.
+Uji yang tersedia menggunakan stub, bukan database MySQL/InnoDB nyata.
 
 ## Keputusan pemilik
 
@@ -50,4 +51,17 @@ terhubung ke role, pesanan, saldo, withdraw, API, atau halaman.
    dan jangan menganggap transfer DANA otomatis.
 
 `brand_ambassador_money.php` menyimpan 1% secara tepat dalam satuan Rp0,0001;
-withdraw tetap dalam rupiah utuh. Tesnya tidak membuktikan keamanan integrasi DB.
+withdraw tetap dalam rupiah utuh. `brand_ambassador_lib.php` menyediakan operasi
+terisolasi: periode role, reservasi dan penyelesaian withdraw, penanda asal, dan
+sinkron ledger. Seluruh pemanggil status/role harus memperoleh mutex SEBELUM lock
+lain, dalam transaksi yang sama; jangan memanggil helper setelah commit. Retry
+withdraw memakai kunci request acak yang tetap sama saat retry, dan saldo negatif
+akibat pembalikan menahan penyelesaian request yang belum dibayar. Admin perlu
+memeriksa kelayakan terbaru sebelum mentransfer manual; API harus mengembalikan
+alasan bila saldo sudah tidak mencukupi. Tes stub tidak membuktikan keamanan DB.
+Asal child harus diverifikasi dari mekanisme yang tepercaya; header tenant yang
+dapat dipalsukan atau dihilangkan tidak boleh menjadi bukti tunggal asal root.
+
+Tes lokal: `php scripts/test-brand-ambassador-money.php`,
+`php scripts/test-brand-ambassador-lib.php`, dan
+`php scripts/test-brand-ambassador-ledger.php`.
