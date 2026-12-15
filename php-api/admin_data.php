@@ -311,6 +311,10 @@ if ($action === 'user_update') {
     $phoneCol = ad_pick($c, ['phone', 'whatsapp', 'no_hp', 'nomor']);
     if (isset($in['phone']) && $phoneCol) { $set[] = "`$phoneCol` = ?"; $types .= 's'; $args[] = mb_substr(preg_replace('/[^0-9+]/', '', (string)$in['phone']), 0, 20); }
     if (isset($in['role'])) {
+        // Jangan sampai nilai role baru diam-diam diubah menjadi user sebelum ledger siap.
+        if ($in['role'] === 'brand_ambassador' || ($u['role'] ?? '') === 'brand_ambassador') {
+            ad_out(['ok' => false, 'message' => 'Pengaturan role ambassador belum tersedia.'], 503);
+        }
         $v = $in['role'] === 'admin' ? 'admin' : 'user';
         if ($id === (int)$adminId && $v !== 'admin') ad_out(['ok' => false, 'message' => 'Tidak bisa mencabut role admin dari akun sendiri.'], 400);
         $set[] = 'role = ?'; $types .= 's'; $args[] = $v;

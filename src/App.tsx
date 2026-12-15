@@ -1,4 +1,5 @@
 import { IS_CHILD_PANEL } from './lib/apiBase';
+import { BRAND_AMBASSADOR_READY } from './lib/brandAmbassadorFeature';
 import GoogleAuthPage from './pages/GoogleAuthPage';
 import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
@@ -41,6 +42,8 @@ const AdminNexSpacePage = lazy(() => import('./pages/admin/AdminNexSpacePage'));
 const AdminOrdersPage = lazy(() => import('./pages/admin/AdminOrdersPage'));
 const AdminSquadOrdersPage = lazy(() => import('./pages/admin/AdminSquadOrdersPage'));
 const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage'));
+const BrandAmbassadorPage = lazy(() => import('./pages/BrandAmbassadorPage'));
+const AdminBrandAmbassadorPage = lazy(() => import('./pages/admin/AdminBrandAmbassadorPage'));
 const AdminDepositPage = lazy(() => import('./pages/admin/AdminDepositPage'));
 const PlaygroundPage = lazy(() => import('./pages/PlaygroundPage'));
 const SewaAgenAiPage = lazy(() => import('./pages/SewaAgenAiPage'));
@@ -132,6 +135,7 @@ export default function App() {
           <Route path="nexspace" element={<ProtectedRoute><NexSpacePage /></ProtectedRoute>} />
           <Route path="nexspace/portal" element={<ProtectedRoute><NexSpacePortalPage /></ProtectedRoute>} />
           <Route path="pengaturan-akun" element={<Navigate to="/profil#pengaturan-akun" replace />} />
+          <Route path="brand-ambassador" element={BRAND_AMBASSADOR_READY && !IS_CHILD_PANEL ? <ProtectedRoute><BrandAmbassadorPage /></ProtectedRoute> : <Navigate to="/" replace />} />
 
           <Route path="admin" element={<ProtectedRoute adminOnly><AdminHomePage /></ProtectedRoute>} />
           <Route path="admin/profit" element={<ProtectedRoute adminOnly><AdminProfitPage /></ProtectedRoute>} />
@@ -143,6 +147,7 @@ export default function App() {
           <Route path="admin/squad-verified-ml" element={<ProtectedRoute adminOnly><AdminSquadOrdersPage /></ProtectedRoute>} />
           <Route path="admin/orders" element={<ProtectedRoute adminOnly><AdminOrdersPage /></ProtectedRoute>} />
           <Route path="admin/users" element={<ProtectedRoute adminOnly><AdminUsersPage /></ProtectedRoute>} />
+          <Route path="admin/brand-ambassador" element={BRAND_AMBASSADOR_READY && !IS_CHILD_PANEL ? <ProtectedRoute adminOnly><AdminBrandAmbassadorPage /></ProtectedRoute> : <Navigate to="/admin" replace />} />
           <Route path="admin/deposit" element={<ProtectedRoute adminOnly><AdminDepositPage /></ProtectedRoute>} />
           <Route path="admin/nexspace" element={<ProtectedRoute adminOnly><AdminNexSpacePage /></ProtectedRoute>} />
           <Route path="admin/withdraw" element={<ProtectedRoute adminOnly><AdminWithdrawPage /></ProtectedRoute>} />

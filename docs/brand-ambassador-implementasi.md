@@ -1,9 +1,11 @@
 # Brand Ambassador — pekerjaan belum selesai
 
 Jangan aktifkan fitur atau jalankan `php-api/brand_ambassador.sql` di produksi sampai
-integrasi dan pengujian di bawah selesai. Fungsi untuk role, ledger dan withdraw
-sudah dibuat secara terpisah, tetapi belum terhubung ke pesanan, API atau halaman.
-Uji yang tersedia menggunakan stub, bukan database MySQL/InnoDB nyata.
+integrasi dan pengujian di bawah selesai. Fungsi role, ledger, withdraw, handler
+API, dan halaman sudah disiapkan; perubahan status pesanan dan pengeditan role
+belum terhubung secara atomik. API selalu mengembalikan 503 dan menu/route masih
+terkunci lewat konstanta build. Alur PHP diuji dengan stub dan query SQL diuji di
+MariaDB 13 WASM; belum diuji dengan PHP/MySQL hosting atau transaksi bersamaan.
 
 ## Keputusan pemilik
 
@@ -14,7 +16,8 @@ Uji yang tersedia menggunakan stub, bukan database MySQL/InnoDB nyata.
   kekurangan mengurangi komisi berikutnya.
 - Role dicabut: tidak ada komisi baru, pencairan ditahan sampai role kembali.
 - Withdraw DANA minimal Rp5.000, manual oleh admin, tanpa biaya. Jumlah dikunci
-  ketika diajukan; status admin proses dan sukses.
+  ketika diajukan; status admin proses dan sukses. Satu request proses per user
+  untuk mencegah pengajuan ganda dari tab berbeda.
 - Halaman ambassador hanya menampilkan tanggal, nama layanan, harga, dan komisi;
   jangan mengirim identitas atau target pesanan user lain.
 
@@ -63,5 +66,9 @@ Asal child harus diverifikasi dari mekanisme yang tepercaya; header tenant yang
 dapat dipalsukan atau dihilangkan tidak boleh menjadi bukti tunggal asal root.
 
 Tes lokal: `php scripts/test-brand-ambassador-money.php`,
-`php scripts/test-brand-ambassador-lib.php`, dan
-`php scripts/test-brand-ambassador-ledger.php`.
+`php scripts/test-brand-ambassador-lib.php`,
+`php scripts/test-brand-ambassador-ledger.php`,
+`node scripts/test-brand-ambassador-ui.mjs` (perlu jsdom untuk UI),
+`node scripts/test-brand-ambassador-browser.mjs` (perlu build dan Playwright),
+serta `BA_MARIADB_MODULE=/path/lite4mariadb/dist/index.mjs node scripts/test-brand-ambassador-sql.mjs`
+untuk query MariaDB WASM. Uji ini belum mencakup PHP/MySQL live atau konkurensi.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, CircleAlert, Crown, Loader2, Minus, Pencil, Plus, Search, Shield, Wallet, X } from 'lucide-react';
 import AdminShell, { adminCard, adminInput } from './AdminShell';
 import { adminDataApi, rupiah, type AdminUser } from '../../services/adminDataApi';
+import { BRAND_AMBASSADOR_READY } from '../../lib/brandAmbassadorFeature';
 
 /** Admin utama: semua user di database — tambah/kurangi saldo dan edit data user. */
 export default function AdminUsersPage() {
@@ -85,7 +86,8 @@ export default function AdminUsersPage() {
                   <div className="flex flex-wrap gap-1">
                     {u.role === 'admin' && <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white dark:bg-white dark:text-slate-900"><Shield className="h-3 w-3" /> Admin</span>}
                     {u.plus && <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700"><Crown className="h-3 w-3" /> Plus</span>}
-                    {u.role !== 'admin' && !u.plus && <span className="text-[11px] text-slate-400">User</span>}
+                    {u.role === 'brand_ambassador' && <span className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300">Brand Ambassador</span>}
+                    {u.role !== 'admin' && u.role !== 'brand_ambassador' && !u.plus && <span className="text-[11px] text-slate-400">User</span>}
                   </div>
                 </td>
                 <td className="px-4 py-3">
@@ -140,6 +142,7 @@ function UserModal({ u, initialTab, onClose, onDone }: { u: AdminUser; initialTa
     onDone({ ...u, balance: r.balance ?? u.balance }, r.message || 'Saldo diperbarui.');
   };
   const saveData = async () => {
+    if (!BRAND_AMBASSADOR_READY && u.role === 'brand_ambassador' && d.role !== u.role) return setErr('Pengaturan role ambassador belum tersedia.');
     const patch: Record<string, unknown> = {};
     if (d.name !== u.name) patch.name = d.name;
     if (u.has_username && d.username !== (u.username || '')) patch.username = d.username;
@@ -202,7 +205,7 @@ function UserModal({ u, initialTab, onClose, onDone }: { u: AdminUser; initialTa
             <label className="block"><span className={lbl}>Email</span><input className={adminInput} type="email" value={d.email} onChange={(e) => setD({ ...d, email: e.target.value })} /></label>
             {u.has_phone && <label className="block"><span className={lbl}>No. HP / WhatsApp</span><input className={adminInput} inputMode="tel" value={d.phone} onChange={(e) => setD({ ...d, phone: e.target.value })} /></label>}
             <label className="block"><span className={lbl}>Role</span>
-              <select className={adminInput} value={d.role} onChange={(e) => setD({ ...d, role: e.target.value })}><option value="user">User</option><option value="admin">Admin</option></select>
+              <select className={adminInput} value={d.role} onChange={(e) => setD({ ...d, role: e.target.value })}><option value="user">User</option><option value="admin">Admin</option>{(BRAND_AMBASSADOR_READY || d.role === 'brand_ambassador') && <option value="brand_ambassador">Brand Ambassador</option>}</select>
             </label>
             {u.has_plus && (
               <label className="flex items-center gap-2 text-[13px] text-slate-700 dark:text-slate-200">

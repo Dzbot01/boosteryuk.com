@@ -125,6 +125,8 @@ function ba_request_withdraw($conn, $uid, $number, $amount, $requestKey) {
             if ((string)$previous['account_number'] !== $number || (string)$previous['amount'] !== $amount) throw new DomainException('Kunci permintaan sudah digunakan untuk data lain.');
             return (int)$previous['id'];
         }
+        $pending = ba_row($conn, "SELECT id FROM ba_withdrawals WHERE user_id=? AND status='proses' LIMIT 1 FOR UPDATE", 'i', $uid);
+        if ($pending) throw new DomainException('Masih ada withdraw yang sedang diproses.');
         $balance = ba_balance_locked($conn, $uid);
         if ($units > $balance['available_rupiah'] * 10000) throw new DomainException('Saldo yang tersedia tidak cukup.');
         $st = cp_q($conn, "INSERT INTO ba_withdrawals (user_id, account_number, request_key, amount, status, created_at) VALUES (?,?,?,?,'proses',NOW(6))", 'isss', $uid, $number, $requestKey, $amount);

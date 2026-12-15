@@ -56,6 +56,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { usePanelOwner } from '../services/panelApi';
 import { IS_CHILD_PANEL } from '../lib/apiBase';
+import { BRAND_AMBASSADOR_READY } from '../lib/brandAmbassadorFeature';
 
 export type PageId =
   | 'event'
@@ -214,6 +215,7 @@ export const ADMIN_MENU = [
   { id: 'orders' as const, icon: ClipboardList, label: 'Data Pesanan', desc: 'Pesanan semua user', path: '/admin/orders' },
   { id: 'squad-verified-ml' as const, icon: ClipboardList, label: 'Squad Verified ML Order', desc: 'Pesanan squad Mobile Legend', path: '/admin/squad-verified-ml' },
   { id: 'users' as const, icon: Users, label: 'Data User', desc: 'Saldo & data user', path: '/admin/users' },
+  { id: 'brand-ambassador' as const, icon: Users, label: 'Brand Ambassador', desc: 'Ambassador dan withdraw', path: '/admin/brand-ambassador' },
   { id: 'deposits' as const, icon: Wallet, label: 'Data Deposit', desc: 'Deposit terbaru', path: '/admin/deposit' },
   { id: 'childpanel' as const, icon: Globe, label: 'Child Panel', desc: 'Subdomain reseller', path: '/admin/child-panel' },
   { id: 'withdraw' as const, icon: Wallet, label: 'Request Withdraw Child Panel', desc: 'Permintaan pencairan pendapatan', path: '/admin/withdraw' },
@@ -267,7 +269,7 @@ export function getUserMenuItems(signedIn: boolean, isAdmin: boolean, child: boo
 }
 
 export function getAdminMenuItems(child: boolean) {
-  return ADMIN_MENU.filter(item => !['withdraw','events','squad-verified-ml'].includes(item.id) || !child);
+  return ADMIN_MENU.filter(item => item.id === 'brand-ambassador' ? BRAND_AMBASSADOR_READY && !child : !['withdraw','events','squad-verified-ml'].includes(item.id) || !child);
 }
 
 const rupiah = (n?: number | null) =>
@@ -687,6 +689,7 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
                   <p className="truncate font-display text-[12px] font-extrabold text-cyan-700 dark:text-cyan-400">{rupiah(user.balance)}</p>
                 </div>
               </div>
+              {BRAND_AMBASSADOR_READY && !IS_CHILD_PANEL && user.role === 'brand_ambassador' && <button type="button" onClick={() => { navigate('/brand-ambassador'); onClose(); }} className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"><Users className="h-[17px] w-[17px] shrink-0" strokeWidth={2} />Brand Ambassador</button>}
               <button
                 onClick={() => { navigate('/profil'); onClose(); }}
                 className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"

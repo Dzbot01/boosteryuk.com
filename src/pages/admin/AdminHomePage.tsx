@@ -9,6 +9,7 @@ import Reveal from '../../components/Reveal';
 import { useAuth } from '../../context/AuthContext';
 import { useSiteSettings } from '../../context/SiteSettingsContext';
 import { IS_CHILD_PANEL } from '../../lib/apiBase';
+import { BRAND_AMBASSADOR_READY } from '../../lib/brandAmbassadorFeature';
 
 const CARDS = [
   {path:'/admin/events',icon:Gift,title:'Kelola Event',desc:'Atur jadwal, hitung mundur dan status event.',color:'from-violet-600 to-fuchsia-600'},
@@ -27,6 +28,7 @@ const CARDS = [
     desc: 'Semua user di database: tambah / kurangi saldo dan edit data user.',
     color: 'from-indigo-500 to-indigo-700',
   },
+  { path: '/admin/brand-ambassador', icon: Users, title: 'Brand Ambassador', desc: 'Data ambassador, pendapatan, dan request withdraw.', color: 'from-cyan-600 to-blue-700' },
   {
     path: '/admin/deposit',
     icon: Wallet,
@@ -124,7 +126,7 @@ export default function AdminHomePage() {
       </Reveal>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {CARDS.filter((c) => !IS_CHILD_PANEL || c.path !== '/admin/squad-verified-ml').map((c, i) => (
+        {CARDS.filter((c) => c.path === '/admin/brand-ambassador' ? BRAND_AMBASSADOR_READY && !IS_CHILD_PANEL : !IS_CHILD_PANEL || c.path !== '/admin/squad-verified-ml').map((c, i) => (
           <Reveal key={c.path} delay={60 + i * 50}>
             <button
               onClick={() => { markRead(c.path);navigate(c.path); }}

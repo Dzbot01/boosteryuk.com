@@ -1,7 +1,7 @@
 <?php
 /** Uji alur isolasi dengan stub DB; bukan pengganti uji InnoDB/balapan nyata. */
 if (!defined('MYSQLI_ASSOC')) define('MYSQLI_ASSOC', 1);
-require __DIR__ . '/../php-api/brand_ambassador_lib.php';
+require __DIR__ . '/../php-api/brand_ambassador_actions.php';
 
 class BaResult {
     private $rows; function __construct($rows) { $this->rows = $rows; }
@@ -42,8 +42,16 @@ class BaStatement {
                 else $invalid++;
             }
             $this->rows = [['paid'=>(string)$paid,'reserved'=>(string)$reserved,'invalid'=>$invalid]];
+        } elseif (str_starts_with($s, 'SELECT o.ordered_at')) {
+            $this->rows = [['ordered_at'=>'2026-12-01 08:00:00','service_name'=>'SMM','price'=>'10000.00','commission'=>'100.0000','target'=>'rahasia','user_id'=>999]];
+        } elseif (str_starts_with($s, 'SELECT u.id, u.name, u.email, m.joined_at,')) {
+            $this->rows = [['id'=>2,'name'=>'Ambassador','email'=>'a@example.test','joined_at'=>'2026-12-01 00:00:00','income'=>'12000.1234','balance'=>'rahasia']];
+        } elseif (str_starts_with($s, 'SELECT w.id,w.user_id,u.name,u.email')) {
+            foreach ($d->withdrawals as $w) $this->rows[] = $w + ['name'=>'Ambassador','email'=>'a@example.test','created_at'=>'2026-12-01 00:00:00','completed_at'=>null,'request_key'=>'rahasia','role'=>$d->users[$w['user_id']],'active_periods'=>1,'earned'=>$d->ledger[$w['user_id']] ?? '0.0000','committed'=>$w['amount'],'invalid_count'=>0];
         } elseif (str_starts_with($s, 'SELECT id, account_number, amount FROM ba_withdrawals')) {
             foreach ($d->withdrawals as $w) if ($w['user_id'] === $p[0] && $w['request_key'] === $p[1]) $this->rows[] = $w;
+        } elseif (str_starts_with($s, "SELECT id FROM ba_withdrawals WHERE user_id=")) {
+            foreach ($d->withdrawals as $w) if ($w['user_id'] === $p[0] && $w['status'] === 'proses') { $this->rows[] = ['id'=>$w['id']]; break; }
         } elseif (str_starts_with($s, 'INSERT INTO ba_withdrawals')) {
             $d->insert_id++; $d->withdrawals[$d->insert_id] = ['id'=>$d->insert_id, 'user_id'=>$p[0], 'account_number'=>$p[1], 'request_key'=>$p[2], 'amount'=>$p[3], 'status'=>'proses']; $this->affected_rows=1;
         } elseif (str_starts_with($s, 'SELECT id, user_id, status FROM ba_withdrawals')) { if (isset($d->withdrawals[$p[0]])) $this->rows = [$d->withdrawals[$p[0]]]; }
@@ -65,6 +73,13 @@ eq(true, ba_change_role($db, 1, 2, 'brand_ambassador'), 'buka periode');
 eq(false, ba_change_role($db, 1, 2, 'brand_ambassador'), 'pengulangan role');
 eq(1, count($db->members), 'tidak ada periode ganda');
 $db->ledger[2] = '12000.1234';
+$dashboard = ba_dispatch($db, 2, 'dashboard', ['page'=>1]);
+eq(['date','service_name','price','commission'], array_keys($dashboard['transactions'][0]), 'data user lain tidak bocor');
+eq('12000.1234', $dashboard['income'], 'pendapatan decimal tepat');
+eq('12000', $dashboard['available'], 'saldo untuk withdraw');
+rejected(fn()=>ba_dispatch($db, 3, 'dashboard', []), 'non-ambassador tidak boleh melihat transaksi');
+rejected(fn()=>ba_dispatch($db, 3, 'admin_dashboard', []), 'non-admin tidak boleh melihat admin');
+rejected(fn()=>ba_dispatch($db, 2, 'dashboard', ['page'=>'1e3']), 'halaman tidak valid');
 $key1 = str_repeat('a', 32); $key2 = str_repeat('b', 32); $key3 = str_repeat('c', 32);
 rejected(fn()=>ba_request_withdraw($db, 2, '081234567890', '4999', $key1), 'batas minimal');
 rejected(fn()=>ba_request_withdraw($db, 2, '081234567890', '12001', $key1), 'saldo kurang');
@@ -74,12 +89,20 @@ eq('081234567890', $db->withdrawals[$id]['account_number'], 'nomor dinormalisasi
 eq($id, ba_request_withdraw($db, 2, '081234567890', '5000', $key1), 'retry idempoten');
 rejected(fn()=>ba_request_withdraw($db, 2, '081234567890', '6000', $key1), 'kunci sama dengan nominal berbeda');
 eq(1, count($db->withdrawals), 'retry tidak menggandakan request');
-rejected(fn()=>ba_request_withdraw($db, 2, '081234567890', '8000', $key2), 'reservasi mengurangi saldo');
-$second = ba_request_withdraw($db, 2, '081234567890', '7000', $key2);
+$admin = ba_dispatch($db, 1, 'admin_dashboard', []);
+eq('Ambassador', $admin['members'][0]['name'], 'admin melihat ambassador');
+eq('proses', $admin['withdrawals'][0]['status'], 'admin melihat withdraw');
+eq(true, $admin['withdrawals'][0]['can_complete'], 'withdraw layak diproses');
+eq(false, array_key_exists('request_key', $admin['withdrawals'][0]), 'kunci retry tidak dikirim ke admin');
+rejected(fn()=>ba_request_withdraw($db, 2, '081234567890', '5000', $key2), 'dua request pending berbeda ditolak');
 rejected(fn()=>ba_complete_withdraw($db, 3, $id), 'non-admin menyelesaikan');
 eq(true, ba_complete_withdraw($db, 1, $id), 'selesaikan withdraw');
 eq(false, ba_complete_withdraw($db, 1, $id), 'penyelesaian idempoten');
+rejected(fn()=>ba_request_withdraw($db, 2, '081234567890', '8000', $key2), 'saldo setelah dibayar berkurang');
+$second = ba_request_withdraw($db, 2, '081234567890', '7000', $key2);
 eq(true, ba_change_role($db, 1, 2, 'user'), 'tutup periode');
+$held = ba_dispatch($db, 1, 'admin_dashboard', []);
+eq(false, $held['withdrawals'][1]['can_complete'], 'withdraw tercabut ditandai ditahan');
 rejected(fn()=>ba_complete_withdraw($db, 1, $second), 'withdraw ditahan setelah role dicabut');
 rejected(fn()=>ba_request_withdraw($db, 2, '081234567890', '5000', $key3), 'role dicabut tidak bisa withdraw');
 eq(true, ba_change_role($db, 1, 2, 'brand_ambassador'), 'role diberikan lagi');
