@@ -87,9 +87,19 @@ if (!function_exists('ba_ensure_schema')) {
         $done = true;
         $conn->query("CREATE TABLE IF NOT EXISTS brand_ambassadors (
             user_id    INT NOT NULL PRIMARY KEY,
+            active     TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 = aktif sebagai BA (status akun tetap user)',
             joined_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        // Migrasi otomatis bila tabel lama belum punya kolom `active`.
+        try {
+            $cols = ba_table_cols($conn, 'brand_ambassadors');
+            if ($cols && !isset($cols['active'])) {
+                $conn->query("ALTER TABLE brand_ambassadors ADD COLUMN active TINYINT(1) NOT NULL DEFAULT 1 AFTER user_id");
+            }
+        } catch (Throwable $e) {
+            /* abaikan bila sudah ada atau user DB tidak punya hak ALTER */
+        }
         $conn->query("CREATE TABLE IF NOT EXISTS brand_ambassador_commissions (
             id                 INT AUTO_INCREMENT PRIMARY KEY,
             ambassador_user_id INT NOT NULL,
@@ -134,23 +144,88 @@ if (!function_exists('ba_ensure_schema')) {
     }
 }
 
-/** Catat tanggal bergabung brand ambassador jika belum ada. */
+/** Catat & aktifkan status brand ambassador (tanpa mengubah kolom users.role). */
 if (!function_exists('ba_ensure_ambassador')) {
     function ba_ensure_ambassador($conn, $userId) {
         try {
             ba_ensure_schema($conn);
             $uid = (int)$userId;
             if ($uid <= 0) return;
-            ba_q($conn, "INSERT IGNORE INTO brand_ambassadors (user_id, joined_at) VALUES (?, NOW())", 'i', $uid)->close();
+            ba_q($conn, "INSERT INTO brand_ambassadors (user_id, active, joined_at) VALUES (?, 1, NOW())
+                         ON DUPLICATE KEY UPDATE joined_at = IF(active = 1, joined_at, NOW()), active = 1", 'i', $uid)->close();
         } catch (Throwable $e) {
             /* abaikan */
         }
     }
 }
 
+/** Aktifkan atau nonaktifkan fitur tambahan Brand Ambassador untuk seorang user (status akun tetap user). */
+if (!function_exists('ba_set_ambassador_active')) {
+    function ba_set_ambassador_active($conn, $userId, $active) {
+        ba_ensure_schema($conn);
+        $uid = (int)$userId;
+        if ($uid <= 0) return;
+        if ($active) {
+            ba_q($conn, "INSERT INTO brand_ambassadors (user_id, active, joined_at) VALUES (?, 1, NOW())
+                         ON DUPLICATE KEY UPDATE joined_at = IF(active = 1, joined_at, NOW()), active = 1", 'i', $uid)->close();
+        } else {
+            ba_q($conn, "UPDATE brand_ambassadors SET active = 0 WHERE user_id = ?", 'i', $uid)->close();
+        }
+    }
+}
+
+/** Peta [user_id => true] untuk seluruh user dengan fitur tambahan Brand Ambassador aktif (1 query). */
+if (!function_exists('ba_ambassador_ids_map')) {
+    function ba_ambassador_ids_map($conn) {
+        $map = [];
+        try {
+            ba_ensure_schema($conn);
+            $res = $conn->query("SELECT user_id FROM brand_ambassadors WHERE active = 1");
+            while ($res && ($r = $res->fetch_assoc())) {
+                $map[(int)$r['user_id']] = true;
+            }
+            // Kompatibilitas mundur bagi baris lama yang terlanjur punya users.role = 'brand_ambassador'.
+            $res2 = $conn->query("SELECT u.id FROM users u
+                                  LEFT JOIN brand_ambassadors ba ON ba.user_id = u.id
+                                  WHERE LOWER(COALESCE(u.role, '')) = 'brand_ambassador'
+                                    AND (ba.user_id IS NULL OR ba.active = 1)");
+            while ($res2 && ($r = $res2->fetch_assoc())) {
+                $map[(int)$r['id']] = true;
+            }
+        } catch (Throwable $e) {
+            /* abaikan */
+        }
+        return $map;
+    }
+}
+
+/** Cek apakah seorang user memiliki fitur tambahan Brand Ambassador aktif (tanpa wajib users.role = 'brand_ambassador'). */
+if (!function_exists('ba_is_ambassador')) {
+    function ba_is_ambassador($conn, $userId) {
+        ba_ensure_schema($conn);
+        $uid = (int)$userId;
+        if ($uid <= 0) return false;
+        $st = ba_q($conn, "SELECT active, joined_at FROM brand_ambassadors WHERE user_id = ? LIMIT 1", 'i', $uid);
+        $row = $st->get_result()->fetch_assoc();
+        $st->close();
+        if ($row !== null) {
+            return (int)($row['active'] ?? 0) === 1;
+        }
+        // Fallback kompatibilitas mundur bagi user lama yang users.role-nya masih 'brand_ambassador'.
+        $st = ba_q($conn, "SELECT role FROM users WHERE id = ? LIMIT 1", 'i', $uid);
+        $u = $st->get_result()->fetch_assoc();
+        $st->close();
+        if ($u && strtolower((string)($u['role'] ?? '')) === BA_ROLE) {
+            ba_ensure_ambassador($conn, $uid);
+            return true;
+        }
+        return false;
+    }
+}
+
 /**
- * Daftar brand ambassador aktif beserta joined_at (otomatis mengisi baris brand_ambassadors
- * bila ada user ber-role 'brand_ambassador' yang belum tercatat).
+ * Daftar brand ambassador aktif beserta joined_at (mengambil dari tabel brand_ambassadors.active = 1
+ * serta kompatibel mundur bila masih ada user lama ber-role 'brand_ambassador').
  */
 if (!function_exists('ba_active_ambassadors')) {
     function ba_active_ambassadors($conn, $onlyAmbId = null) {
@@ -166,7 +241,7 @@ if (!function_exists('ba_active_ambassadors')) {
         $st = ba_q($conn, "SELECT u.id, ba.joined_at
                            FROM users u
                            LEFT JOIN brand_ambassadors ba ON ba.user_id = u.id
-                           WHERE LOWER(COALESCE(u.role, '')) = 'brand_ambassador'$extra", $types, ...$params);
+                           WHERE (ba.active = 1 OR (ba.user_id IS NULL AND LOWER(COALESCE(u.role, '')) = 'brand_ambassador'))$extra", $types, ...$params);
         $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
         $st->close();
         $out = [];
@@ -174,7 +249,8 @@ if (!function_exists('ba_active_ambassadors')) {
             $id = (int)$row['id'];
             $joined = $row['joined_at'];
             if (!$joined) {
-                ba_q($conn, "INSERT IGNORE INTO brand_ambassadors (user_id, joined_at) VALUES (?, NOW())", 'i', $id)->close();
+                ba_q($conn, "INSERT INTO brand_ambassadors (user_id, active, joined_at) VALUES (?, 1, NOW())
+                             ON DUPLICATE KEY UPDATE active = 1", 'i', $id)->close();
                 $st2 = ba_q($conn, "SELECT joined_at FROM brand_ambassadors WHERE user_id = ? LIMIT 1", 'i', $id);
                 $j = $st2->get_result()->fetch_assoc();
                 $st2->close();
@@ -459,7 +535,7 @@ if (!function_exists('ba_withdraw_request')) {
             $st = ba_q($conn, "SELECT id, role FROM users WHERE id = ? FOR UPDATE", 'i', (int)$uid);
             $u = $st->get_result()->fetch_assoc();
             $st->close();
-            if (!$u || strtolower((string)($u['role'] ?? '')) !== BA_ROLE) {
+            if (!$u || !ba_is_ambassador($conn, (int)$uid)) {
                 $conn->rollback();
                 return [false, 'Hanya Brand Ambassador yang dapat mengajukan withdraw.', 403];
             }
@@ -492,7 +568,7 @@ if (!function_exists('ba_admin_members')) {
         $st = ba_q($conn, "SELECT u.id, u.name, $un AS username, u.email, ba.joined_at
                            FROM users u
                            LEFT JOIN brand_ambassadors ba ON ba.user_id = u.id
-                           WHERE LOWER(COALESCE(u.role, '')) = 'brand_ambassador'
+                           WHERE (ba.active = 1 OR (ba.user_id IS NULL AND LOWER(COALESCE(u.role, '')) = 'brand_ambassador'))
                            ORDER BY ba.joined_at DESC, u.id DESC");
         $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
         $st->close();
@@ -721,7 +797,7 @@ if (!function_exists('ba_save_banner')) {
             $st = ba_q($conn, "SELECT id, role FROM users WHERE id = ? LIMIT 1", 'i', $ambId);
             $u = $st->get_result()->fetch_assoc();
             $st->close();
-            if (!$u || strtolower((string)($u['role'] ?? '')) !== BA_ROLE) {
+            if (!$u || !ba_is_ambassador($conn, $ambId)) {
                 return [false, 'User Brand Ambassador tidak ditemukan atau tidak aktif.', 400];
             }
         }
@@ -802,7 +878,7 @@ if (!function_exists('ba_resign')) {
             $st = ba_q($conn, "SELECT id, role FROM users WHERE id = ? LIMIT 1 FOR UPDATE", 'i', $uid);
             $u = $st->get_result()->fetch_assoc();
             $st->close();
-            if (!$u || strtolower((string)($u['role'] ?? '')) !== BA_ROLE) {
+            if (!$u || !ba_is_ambassador($conn, $uid)) {
                 $conn->rollback();
                 return [false, 'Akun ini bukan Brand Ambassador.', 403];
             }
@@ -836,12 +912,15 @@ if (!function_exists('ba_resign')) {
             $st = ba_q($conn, "DELETE FROM brand_ambassadors WHERE user_id = ?", 'i', $uid);
             $st->close();
 
-            $st = ba_q($conn, "UPDATE users SET role = 'user' WHERE id = ?", 'i', $uid);
-            $st->close();
+            if (strtolower((string)($u['role'] ?? '')) === BA_ROLE) {
+                $st = ba_q($conn, "UPDATE users SET role = 'user' WHERE id = ?", 'i', $uid);
+                $st->close();
+            }
 
             $conn->commit();
             return [true, [
-                'role'                => 'user',
+                'role'                => strtolower((string)($u['role'] ?? 'user')) === 'admin' ? 'admin' : 'user',
+                'is_brand_ambassador' => false,
                 'deleted_commissions' => max(0, (int)$deletedCommissions),
                 'deleted_withdrawals' => max(0, (int)$deletedWithdrawals),
                 'deleted_banners'     => max(0, (int)$deletedBanners),

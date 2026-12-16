@@ -31,6 +31,7 @@ for (const f of phpFiles) {
 
 const sql = read('php-api/brand_ambassador.sql');
 assert.match(sql, /CREATE TABLE IF NOT EXISTS brand_ambassadors/);
+assert.match(sql, /active\s+TINYINT\(1\)\s+NOT NULL\s+DEFAULT 1/, 'brand_ambassadors memiliki kolom active');
 assert.match(sql, /CREATE TABLE IF NOT EXISTS brand_ambassador_commissions/);
 assert.match(sql, /CREATE TABLE IF NOT EXISTS brand_ambassador_withdrawals/);
 assert.match(sql, /CREATE TABLE IF NOT EXISTS brand_ambassador_banners/);
@@ -40,6 +41,10 @@ const lib = read('php-api/brand_ambassador_lib.php');
 assert.match(lib, /define\('BA_COMMISSION_RATE', 0\.01\)/, 'komisi 1%');
 assert.match(lib, /define\('BA_WD_MIN', 5000\)/, 'minimal withdraw 5k');
 assert.match(lib, /define\('BA_RESIGN_MIN_MONTHS', 3\)/, 'minimal 3 bulan resign BA');
+assert.match(lib, /ALTER TABLE brand_ambassadors ADD COLUMN active/, 'migrasi otomatis kolom active');
+assert.match(lib, /function ba_set_ambassador_active/, 'helper aktif/nonaktifkan status BA');
+assert.match(lib, /function ba_is_ambassador/, 'helper cek status BA dari tabel brand_ambassadors');
+assert.match(lib, /function ba_ambassador_ids_map/, 'helper peta BA aktif 1 query');
 assert.match(lib, /dashboard_after_hero/, 'slot setelah hero section');
 assert.match(lib, /dashboard_before_reviews/, 'slot sebelum modal kata mereka');
 assert.match(lib, /overview_top/, 'slot atas overview sebelum grid statistik');
@@ -53,6 +58,8 @@ assert.match(lib, /UPDATE users SET role = 'user' WHERE id = \?/, 'resign cabut 
 
 const api = read('php-api/brand_ambassador.php');
 assert.match(api, /HTTP_X_CHILD_PANEL/, 'menolak request child panel');
+assert.match(api, /\$action === 'status'/, 'endpoint status BA untuk AuthContext');
+assert.match(api, /ba_is_ambassador\(\$conn, \(int\)\$uid\)/, 'guard memakai ba_is_ambassador');
 assert.match(api, /in_array\(\$status, \['proses', 'sukses'\], true\)/, 'status withdraw hanya proses/sukses');
 assert.match(api, /\$_GET\['banners'\]/, 'GET publik daftar banner aktif');
 assert.match(api, /\$_GET\['banner_img'\]/, 'GET publik file gambar banner');
@@ -78,10 +85,16 @@ const statsGridIdx = overviewSrc.indexOf('Sisa Saldo Anda');
 assert.ok(overviewBannerIdx > 0 && overviewBannerIdx < statsGridIdx, 'banner overview_top berada sebelum grid card data statistik');
 
 const adminData = read('php-api/admin_data.php');
-assert.match(adminData, /in_array\(\$reqRole, \['user', 'admin', 'brand_ambassador'\], true\)/);
-assert.match(adminData, /ba_ensure_ambassador\(\$conn, \$id\)/);
+assert.match(adminData, /\$reqRole === 'brand_ambassador'/, 'admin_data mendukung pilihan role brand_ambassador');
+assert.match(adminData, /\$args\[\] = 'user'/, 'kolom users.role tetap disimpan sebagai user');
+assert.match(adminData, /ba_set_ambassador_active\(\$conn, \$id, \$setBaActive\)/, 'status BA disimpan di tabel brand_ambassadors');
+assert.match(adminData, /ba_ambassador_ids_map\(\$conn\)/, 'daftar user memuat peta BA aktif 1 query');
 assert.match(adminData, /ba_credit_order_commission\(\$conn, \$ordRow\['order_id'\], \(int\)\$ordRow\['user_id'\]\)/);
 assert.match(read('php-api/admin_notifications_lib.php'), /'\/admin\/brand-ambassador'/);
+
+const authSrc = read('src/context/AuthContext.tsx');
+assert.match(authSrc, /fetchBrandAmbassadorStatus/, 'AuthContext memuat status Brand Ambassador terpisah dari users.role');
+assert.match(authSrc, /is_brand_ambassador/, 'User menyimpan flag is_brand_ambassador');
 
 for (const hookFile of [
   'php-api/order_status_lib.php',
@@ -212,9 +225,9 @@ try {
     });
   };
 
-  /* 2a. SideMenu & PengaturanAkunPage: Brand Ambassador hanya tampil untuk role brand_ambassador di root domain */
+  /* 2a. SideMenu: Brand Ambassador tepat sebelum Profil & Pengaturan untuk user dengan fitur tambahan BA (meski role = 'user') & sudah dipindahkan keluar dari Pengaturan Akun */
   setChild(false);
-  globalThis.__auth = { user: { id: 1, name: 'Normal', username: 'normal', email: 'n@x.id', role: 'user', balance: 0, token: 't' }, isAdmin: false, isBrandAmbassador: false, logout: () => {}, updateUser: async () => ({ ok: true }), refresh: async () => {} };
+  globalThis.__auth = { user: { id: 1, name: 'Normal', username: 'normal', email: 'n@x.id', role: 'user', is_brand_ambassador: false, balance: 0, token: 't' }, isAdmin: false, isBrandAmbassador: false, logout: () => {}, updateUser: async () => ({ ok: true }), refresh: async () => {} };
   await act(async () => {
     root = createRoot(host);
     root.render(h(MemoryRouter, { initialEntries: ['/'] }, h(SideMenu, { isOpen: true, onClose: () => {} })));
@@ -222,23 +235,18 @@ try {
   const modal = () => [...host.querySelectorAll('[data-by-side-panel]')].find((el) => el.className.includes('lg:hidden'));
   assert.equal(modal().querySelector('[data-menu-brand-ambassador]'), null, 'user biasa tidak melihat menu Brand Ambassador');
 
-  await act(async () => {
-    root.render(h(MemoryRouter, { initialEntries: ['/profil'] }, h(PengaturanAkunPage, { embedded: true })));
-  });
-  assert.ok(!host.textContent.includes('Brand Ambassador'), 'user biasa tidak melihat menu Brand Ambassador di Pengaturan Akun');
-
-  globalThis.__auth = { user: { id: 2, name: 'Amba', username: 'amba', email: 'a@x.id', role: 'brand_ambassador', balance: 0, token: 't' }, isAdmin: false, isBrandAmbassador: true, logout: () => {}, updateUser: async () => ({ ok: true }), refresh: async () => {} };
+  globalThis.__auth = { user: { id: 2, name: 'Amba', username: 'amba', email: 'a@x.id', role: 'user', is_brand_ambassador: true, balance: 0, token: 't' }, isAdmin: false, isBrandAmbassador: true, logout: () => {}, updateUser: async () => ({ ok: true }), refresh: async () => {} };
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: ['/'] }, h(SideMenu, { isOpen: true, onClose: () => {} })));
   });
   const baBtn = modal().querySelector('[data-menu-brand-ambassador]');
-  assert.ok(baBtn, 'brand ambassador melihat menu Brand Ambassador di modal side menu');
+  assert.ok(baBtn, 'user dengan fitur tambahan BA melihat menu Brand Ambassador di modal side menu');
   assert.ok(baBtn.nextElementSibling && baBtn.nextElementSibling.textContent.includes('Profil & Pengaturan'), 'menu Brand Ambassador tepat sebelum Profil & Pengaturan');
 
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: ['/profil'] }, h(PengaturanAkunPage, { embedded: true })));
   });
-  assert.ok(host.textContent.includes('Brand Ambassador'), 'brand ambassador melihat menu Brand Ambassador di Pengaturan Akun');
+  assert.ok(!host.textContent.includes('Brand Ambassador'), 'menu Brand Ambassador sudah dipindahkan keluar dari Pengaturan Akun ke Side Menu');
 
   setChild(true);
   await act(async () => {
@@ -248,7 +256,7 @@ try {
   assert.ok(!getAdminMenuItems(true).some((x) => x.id === 'brand-ambassador'), 'admin child panel tidak menampilkan Brand Ambassador');
   assert.ok(getAdminMenuItems(false).some((x) => x.id === 'brand-ambassador'), 'admin root menampilkan Brand Ambassador');
 
-  /* 2b. AdminUsersPage: tambah role Brand Ambassador */
+  /* 2b. AdminUsersPage: atur role ke Brand Ambassador -> tetap status User dengan fitur tambahan BA (tidak balik ke User biasa) */
   setChild(false);
   const calls = [];
   globalThis.fetch = async (url, opts) => {
@@ -257,15 +265,15 @@ try {
     if (body.action === 'users') {
       return new Response(JSON.stringify({
         ok: true,
-        users: [{ id: 10, name: 'Budi', username: 'budi', email: 'budi@x.id', phone: '08123', has_phone: true, has_username: true, role: 'user', balance: 0, plus: false, has_plus: false, created_at: '2026-12-01 10:00:00', orders: 2, spend: 50000 }],
+        users: [{ id: 10, name: 'Budi', username: 'budi', email: 'budi@x.id', phone: '08123', has_phone: true, has_username: true, role: 'user', brand_ambassador: false, balance: 0, plus: false, has_plus: false, created_at: '2026-12-01 10:00:00', orders: 2, spend: 50000 }],
         total: 1, total_balance: 0, page: 1, per_page: 25,
       }));
     }
     if (body.action === 'user_update') {
       return new Response(JSON.stringify({
         ok: true,
-        message: 'Data user tersimpan.',
-        user: { id: 10, name: 'Budi', username: 'budi', email: 'budi@x.id', phone: '08123', has_phone: true, has_username: true, role: body.role, balance: 0, plus: false, has_plus: false, created_at: '2026-12-01 10:00:00', orders: 2, spend: 50000 },
+        message: 'Data user tersimpan (status User dengan fitur tambahan Brand Ambassador).',
+        user: { id: 10, name: 'Budi', username: 'budi', email: 'budi@x.id', phone: '08123', has_phone: true, has_username: true, role: 'user', brand_ambassador: Boolean(body.brand_ambassador), balance: 0, plus: false, has_plus: false, created_at: '2026-12-01 10:00:00', orders: 2, spend: 50000 },
       }));
     }
     return new Response(JSON.stringify({ ok: false }));
@@ -281,7 +289,14 @@ try {
   await setInput(roleSelect, 'brand_ambassador');
   await click([...host.querySelectorAll('button')].find((b) => b.textContent.includes('Simpan data')));
   await flush();
-  assert.equal(calls.find((c) => c.body.action === 'user_update').body.role, 'brand_ambassador');
+  const updCall = calls.find((c) => c.body.action === 'user_update');
+  assert.equal(updCall.body.role, 'brand_ambassador');
+  assert.equal(updCall.body.brand_ambassador, true);
+  assert.ok(host.textContent.includes('User') && host.textContent.includes('Brand Ambassador'), 'badge User + Brand Ambassador tampil bersama');
+  // Buka ulang modal edit: pilihan harus tetap Brand Ambassador (tidak otomatis balik ke User).
+  await click(host.querySelector('button[aria-label="Edit data budi@x.id"]'));
+  assert.equal(host.querySelector('select').value, 'brand_ambassador', 'saat modal dibuka ulang tetap Brand Ambassador');
+  await click(host.querySelector('button[aria-label="Tutup"]'));
 
   /* 2c. BrandAmbassadorPage: overview + card withdraw + tabel 3 kolom + letak gambar BA + resign BA (<3 bln disabled, >=3 bln enabled) */
   const baState = {

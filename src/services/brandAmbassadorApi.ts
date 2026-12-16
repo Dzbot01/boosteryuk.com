@@ -152,6 +152,11 @@ export const BA_BANNER_SLOT_ORDER: BaBannerSlot[] = [
 ];
 
 export const brandAmbassadorApi = {
+  status: () =>
+    call<{
+      is_brand_ambassador?: boolean;
+      joined_at?: string | null;
+    }>('status'),
   me: (page = 1) =>
     call<{
       summary?: BaSummary;

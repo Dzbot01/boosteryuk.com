@@ -79,7 +79,9 @@ export default function BrandAmbassadorPage() {
 
   const allowed =
     !IS_CHILD_PANEL &&
-    (isBrandAmbassador || String(user?.role || '').toLowerCase() === 'brand_ambassador');
+    (isBrandAmbassador ||
+      Boolean(user?.is_brand_ambassador) ||
+      String(user?.role || '').toLowerCase() === 'brand_ambassador');
 
   const load = useCallback(async () => {
     if (!allowed) return;

@@ -363,7 +363,12 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
     : menuItems;
   const adminTampil = qMenu ? adminItems.filter((item) => kenaCari(item.label, item.desc)) : adminItems;
   const panelOwnerCocok = kenaCari('Admin Panel Toko', 'Pendapatan, pesanan & user panel');
-  const showBrandAmbassadorMenu = !isAdmin && (Boolean(isBrandAmbassador) || String(user?.role || '').toLowerCase() === 'brand_ambassador') && !IS_CHILD_PANEL;
+  const showBrandAmbassadorMenu =
+    !isAdmin &&
+    (Boolean(isBrandAmbassador) ||
+      Boolean(user?.is_brand_ambassador) ||
+      String(user?.role || '').toLowerCase() === 'brand_ambassador') &&
+    !IS_CHILD_PANEL;
   const baCocok = kenaCari('Brand Ambassador', 'Komisi 1% & request withdraw');
   const hasilCari = (isAdmin ? adminTampil.length : menuTampil.length)
     + (!isAdmin && isPanelOwner && panelOwnerCocok ? 1 : 0)
@@ -693,7 +698,7 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
                   <p className="truncate font-display text-[12px] font-extrabold text-cyan-700 dark:text-cyan-400">{rupiah(user.balance)}</p>
                 </div>
               </div>
-              {showBrandAmbassadorMenu && (
+              {showBrandAmbassadorMenu && (!qMenu || baCocok) && (
                 <button
                   onClick={() => { navigate('/brand-ambassador'); onClose(); }}
                   aria-current={pathname.startsWith('/brand-ambassador') ? 'page' : undefined}

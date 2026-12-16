@@ -84,9 +84,14 @@ export default function AdminUsersPage() {
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap gap-1">
                     {u.role === 'admin' && <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white dark:bg-white dark:text-slate-900"><Shield className="h-3 w-3" /> Admin</span>}
-                    {u.role === 'brand_ambassador' && <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:ring-emerald-700/50"><Award className="h-3 w-3" /> Brand Ambassador</span>}
+                    {u.role !== 'admin' && (u.brand_ambassador || u.role === 'brand_ambassador') && (
+                      <>
+                        <span className="inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">User</span>
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:ring-emerald-700/50"><Award className="h-3 w-3" /> Brand Ambassador</span>
+                      </>
+                    )}
                     {u.plus && <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700"><Crown className="h-3 w-3" /> Plus</span>}
-                    {u.role !== 'admin' && u.role !== 'brand_ambassador' && !u.plus && <span className="text-[11px] text-slate-400">User</span>}
+                    {u.role !== 'admin' && !(u.brand_ambassador || u.role === 'brand_ambassador') && !u.plus && <span className="text-[11px] text-slate-400">User</span>}
                   </div>
                 </td>
                 <td className="px-4 py-3">
@@ -124,7 +129,9 @@ function UserModal({ u, initialTab, onClose, onDone }: { u: AdminUser; initialTa
   const [mode, setMode] = useState<'add' | 'sub'>('add');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
-  const [d, setD] = useState({ name: u.name, username: u.username || '', email: u.email, phone: u.phone || '', role: u.role, plus: u.plus });
+  const initialRoleSelection =
+    u.role === 'admin' ? 'admin' : u.brand_ambassador || u.role === 'brand_ambassador' ? 'brand_ambassador' : 'user';
+  const [d, setD] = useState({ name: u.name, username: u.username || '', email: u.email, phone: u.phone || '', role: initialRoleSelection, plus: u.plus });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const amt = Math.round(Number(amount) || 0);
@@ -146,7 +153,10 @@ function UserModal({ u, initialTab, onClose, onDone }: { u: AdminUser; initialTa
     if (u.has_username && d.username !== (u.username || '')) patch.username = d.username;
     if (d.email !== u.email) patch.email = d.email;
     if (u.has_phone && d.phone !== (u.phone || '')) patch.phone = d.phone;
-    if (d.role !== u.role) patch.role = d.role;
+    if (d.role !== initialRoleSelection) {
+      patch.role = d.role;
+      patch.brand_ambassador = d.role === 'brand_ambassador';
+    }
     if (u.has_plus && d.plus !== u.plus) patch.plus = d.plus;
     if (!Object.keys(patch).length) return setErr('Tidak ada perubahan.');
     setBusy(true); setErr('');
@@ -208,6 +218,11 @@ function UserModal({ u, initialTab, onClose, onDone }: { u: AdminUser; initialTa
                 <option value="brand_ambassador">Brand Ambassador</option>
                 <option value="admin">Admin</option>
               </select>
+              {d.role === 'brand_ambassador' && (
+                <span className="mt-1 block text-[11px] text-emerald-700 dark:text-emerald-400">
+                  Akun tetap berstatus <b>User</b> dengan fitur tambahan Brand Ambassador (menu side menu, komisi 1%, withdraw &amp; peta gambar BA).
+                </span>
+              )}
             </label>
             {u.has_plus && (
               <label className="flex items-center gap-2 text-[13px] text-slate-700 dark:text-slate-200">

@@ -159,14 +159,34 @@ if ($action === 'admin_list' || $action === 'admin_withdraw_status' || $action =
     ]);
 }
 
-/* ===================== BRAND AMBASSADOR (USER) ===================== */
+/* ===================== USER LOGIN (CEK STATUS BA) ===================== */
 if ($token === '') ba_out(['ok' => false, 'message' => 'Silakan login terlebih dahulu.'], 401);
 $uid = cp_user_id($conn, $token);
 if (!$uid) ba_out(['ok' => false, 'message' => 'Sesi tidak valid. Silakan login ulang.'], 401);
 $st = ba_q($conn, "SELECT id, role FROM users WHERE id = ? LIMIT 1", 'i', (int)$uid);
 $u = $st->get_result()->fetch_assoc();
 $st->close();
-if (!$u || strtolower((string)($u['role'] ?? '')) !== BA_ROLE) {
+if (!$u) ba_out(['ok' => false, 'message' => 'Akun tidak ditemukan.'], 404);
+
+$isBa = ba_is_ambassador($conn, (int)$uid);
+
+if ($action === 'status') {
+    $joinedAt = null;
+    if ($isBa) {
+        $st = ba_q($conn, "SELECT joined_at FROM brand_ambassadors WHERE user_id = ? LIMIT 1", 'i', (int)$uid);
+        $jRow = $st->get_result()->fetch_assoc();
+        $st->close();
+        $joinedAt = $jRow['joined_at'] ?? null;
+    }
+    ba_out([
+        'ok'                  => true,
+        'is_brand_ambassador' => $isBa,
+        'joined_at'           => $joinedAt,
+    ]);
+}
+
+/* ===================== BRAND AMBASSADOR (USER DENGAN FITUR TAMBAHAN BA) ===================== */
+if (!$isBa) {
     ba_out(['ok' => false, 'message' => 'Halaman ini khusus untuk Brand Ambassador.'], 403);
 }
 
