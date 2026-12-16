@@ -637,6 +637,10 @@ function tv_selesaikan_pesanan($conn, $ref) {
         $st = cp_q($conn, "UPDATE riwayat_pesanan SET status='selesai' WHERE order_id=? AND status IN ('proses','pending')", 's', (string)$ref);
         $ubah = $st->affected_rows;
         $st->close();
+        if ($ubah > 0 && is_file(__DIR__ . '/brand_ambassador_lib.php')) {
+            require_once __DIR__ . '/brand_ambassador_lib.php';
+            if (function_exists('ba_credit_order_commission')) ba_credit_order_commission($conn, (string)$ref);
+        }
         return $ubah > 0;
     } catch (Throwable $e) {
         return false;

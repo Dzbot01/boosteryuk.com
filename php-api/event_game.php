@@ -149,5 +149,9 @@ try {
   }
  }
  $st=cp_q($conn,'SELECT * FROM event_game_players WHERE event_id=? AND user_id=?','ii',$eid,(int)$uid);$row=$st->get_result()->fetch_assoc();$st->close();$conn->commit();
+ if($action==='buy' && !$tenant && $order!=='' && is_file(__DIR__.'/brand_ambassador_lib.php')){
+  require_once __DIR__.'/brand_ambassador_lib.php';
+  if(function_exists('ba_credit_order_commission'))ba_credit_order_commission($conn,$order,(int)$uid);
+ }
  eg_out(['ok'=>true,'order_id'=>$order,'user_id'=>(string)$uid,'catalog'=>$catalog,'daily'=>eg_daily($conn,$uid)]+eg_payload($row,$u['balance']));
 }catch(Throwable $e){$conn->rollback();eg_out(['ok'=>false,'message'=>$e instanceof mysqli_sql_exception?'Transaksi gagal; saldo dan item tidak diubah.':$e->getMessage()],400);}

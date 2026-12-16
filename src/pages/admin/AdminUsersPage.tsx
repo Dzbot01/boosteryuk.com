@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, CircleAlert, Crown, Loader2, Minus, Pencil, Plus, Search, Shield, Wallet, X } from 'lucide-react';
+import { Award, Check, ChevronLeft, ChevronRight, CircleAlert, Crown, Loader2, Minus, Pencil, Plus, Search, Shield, Wallet, X } from 'lucide-react';
 import AdminShell, { adminCard, adminInput } from './AdminShell';
 import { adminDataApi, rupiah, type AdminUser } from '../../services/adminDataApi';
 
@@ -84,8 +84,9 @@ export default function AdminUsersPage() {
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap gap-1">
                     {u.role === 'admin' && <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white dark:bg-white dark:text-slate-900"><Shield className="h-3 w-3" /> Admin</span>}
+                    {u.role === 'brand_ambassador' && <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:ring-emerald-700/50"><Award className="h-3 w-3" /> Brand Ambassador</span>}
                     {u.plus && <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700"><Crown className="h-3 w-3" /> Plus</span>}
-                    {u.role !== 'admin' && !u.plus && <span className="text-[11px] text-slate-400">User</span>}
+                    {u.role !== 'admin' && u.role !== 'brand_ambassador' && !u.plus && <span className="text-[11px] text-slate-400">User</span>}
                   </div>
                 </td>
                 <td className="px-4 py-3">
@@ -202,7 +203,11 @@ function UserModal({ u, initialTab, onClose, onDone }: { u: AdminUser; initialTa
             <label className="block"><span className={lbl}>Email</span><input className={adminInput} type="email" value={d.email} onChange={(e) => setD({ ...d, email: e.target.value })} /></label>
             {u.has_phone && <label className="block"><span className={lbl}>No. HP / WhatsApp</span><input className={adminInput} inputMode="tel" value={d.phone} onChange={(e) => setD({ ...d, phone: e.target.value })} /></label>}
             <label className="block"><span className={lbl}>Role</span>
-              <select className={adminInput} value={d.role} onChange={(e) => setD({ ...d, role: e.target.value })}><option value="user">User</option><option value="admin">Admin</option></select>
+              <select className={adminInput} value={d.role} onChange={(e) => setD({ ...d, role: e.target.value })}>
+                <option value="user">User</option>
+                <option value="brand_ambassador">Brand Ambassador</option>
+                <option value="admin">Admin</option>
+              </select>
             </label>
             {u.has_plus && (
               <label className="flex items-center gap-2 text-[13px] text-slate-700 dark:text-slate-200">

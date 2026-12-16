@@ -24,6 +24,7 @@ function an_snapshot($conn) {
         '/admin/profit'=>['orders'=>$orders,'deposits'=>$deposits,'manual'=>$manual,'profit'=>$profit],
         '/admin/child-panel'=>['panels'=>an_max($conn,'child_panels'),'domains'=>an_max($conn,'child_panel_domains')],
         '/admin/withdraw'=>['requests'=>an_max($conn,'child_panel_withdrawals')],
+        '/admin/brand-ambassador'=>['requests'=>an_max($conn,'brand_ambassador_withdrawals')],
         '/admin/nexspace'=>['orders'=>isset($nxcols['tier'])?an_max($conn,'nexspace_orders','id',false,"tier='pro'"):0],
         '/admin/events'=>$events,
         '/event'=>$events,

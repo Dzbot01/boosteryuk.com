@@ -231,4 +231,8 @@ try {
 $st = cp_q($conn, "SELECT balance FROM users WHERE id = ? LIMIT 1", 'i', (int)$uid);
 $balance = (float)($st->get_result()->fetch_assoc()['balance'] ?? 0);
 $st->close();
+if (is_file(__DIR__ . '/brand_ambassador_lib.php')) {
+    require_once __DIR__ . '/brand_ambassador_lib.php';
+    if (function_exists('ba_credit_order_commission')) ba_credit_order_commission($conn, $orderId, (int)$uid);
+}
 pu_out(['ok' => true, 'order_id' => $orderId, 'plan' => $plan, 'price' => $price, 'new_balance' => $balance, 'panel_id' => $newPanelId ?? null] + pu_status($conn, $uid, $prices));

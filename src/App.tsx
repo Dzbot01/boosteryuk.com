@@ -48,6 +48,8 @@ const OverviewPage = lazy(() => import('./pages/OverviewPage'));
 const AgenAiSayaPage = lazy(() => import('./pages/AgenAiSayaPage'));
 const AdminChildPanelPage = lazy(() => import('./pages/admin/AdminChildPanelPage'));
 const AdminWithdrawPage = lazy(() => import('./pages/admin/AdminWithdrawPage'));
+const AdminBrandAmbassadorPage = lazy(() => import('./pages/admin/AdminBrandAmbassadorPage'));
+const BrandAmbassadorPage = lazy(() => import('./pages/BrandAmbassadorPage'));
 const PanelAdminPage = lazy(() => import('./pages/PanelAdminPage'));
 const ExtraSetupPage = lazy(() => import('./pages/ExtraSetupPage'));
 const DepositPage = lazy(() => import('./pages/DepositPage'));
@@ -131,6 +133,7 @@ export default function App() {
           <Route path="ordervps" element={<Navigate to="/nexspace" replace />} />
           <Route path="nexspace" element={<ProtectedRoute><NexSpacePage /></ProtectedRoute>} />
           <Route path="nexspace/portal" element={<ProtectedRoute><NexSpacePortalPage /></ProtectedRoute>} />
+          <Route path="brand-ambassador" element={<ProtectedRoute><BrandAmbassadorPage /></ProtectedRoute>} />
           <Route path="pengaturan-akun" element={<Navigate to="/profil#pengaturan-akun" replace />} />
 
           <Route path="admin" element={<ProtectedRoute adminOnly><AdminHomePage /></ProtectedRoute>} />
@@ -146,6 +149,7 @@ export default function App() {
           <Route path="admin/deposit" element={<ProtectedRoute adminOnly><AdminDepositPage /></ProtectedRoute>} />
           <Route path="admin/nexspace" element={<ProtectedRoute adminOnly><AdminNexSpacePage /></ProtectedRoute>} />
           <Route path="admin/withdraw" element={<ProtectedRoute adminOnly><AdminWithdrawPage /></ProtectedRoute>} />
+          <Route path="admin/brand-ambassador" element={<ProtectedRoute adminOnly><AdminBrandAmbassadorPage /></ProtectedRoute>} />
           <Route path="admin/server" element={<ProtectedRoute adminOnly><AdminServerPage /></ProtectedRoute>} />
           <Route path="admin/database" element={<ProtectedRoute adminOnly><AdminDatabasePage /></ProtectedRoute>} />
 

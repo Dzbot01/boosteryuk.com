@@ -221,6 +221,10 @@ if ($action === 'order') {
         }
         cp_q($conn, "UPDATE nexspace_orders SET status = 'active', delivered_at = NOW() WHERE id = ?", 'i', (int)$o['id'])->close();
         cp_q($conn, "UPDATE riwayat_pesanan SET status = 'selesai' WHERE order_id = ? AND user_id = ?", 'si', $orderId, $uid)->close();
+        if (is_file(__DIR__ . '/brand_ambassador_lib.php')) {
+            require_once __DIR__ . '/brand_ambassador_lib.php';
+            if (function_exists('ba_credit_order_commission')) ba_credit_order_commission($conn, $orderId, (int)$uid);
+        }
         $o = nx_get($conn, 'order_id = ?', 's', $orderId);
         $pub = nx_pub($o);
         if (!empty($user['email'])) {
@@ -320,6 +324,10 @@ if ($action === 'admin_deliver') {
     if ($st->affected_rows !== 1) nx_out(['ok' => false, 'message' => 'Pesanan ini sudah diproses.'], 409);
     $st->close();
     cp_q($conn, "UPDATE riwayat_pesanan SET status = 'selesai' WHERE order_id = ? AND user_id = ?", 'si', $o['order_id'], (int)$o['user_id'])->close();
+    if (is_file(__DIR__ . '/brand_ambassador_lib.php')) {
+        require_once __DIR__ . '/brand_ambassador_lib.php';
+        if (function_exists('ba_credit_order_commission')) ba_credit_order_commission($conn, $o['order_id'], (int)$o['user_id']);
+    }
     $buyer = nx_user($conn, (int)$o['user_id']);
     if (!empty($buyer['email'])) {
         $mail = nx_mail_html('Server NexSpace Pro kamu sudah siap', 'Data login sudah tersedia. Kembali ke Boosteryuk untuk mengambilnya — demi keamanan, password tidak dikirim lewat email.',

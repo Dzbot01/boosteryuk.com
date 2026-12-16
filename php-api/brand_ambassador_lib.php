@@ -1,0 +1,518 @@
+<?php
+/**
+ * brand_ambassador_lib.php — skema, komisi 1% transaksi sukses root domain, dan withdraw Brand Ambassador.
+ *
+ * Aturan bisnis:
+ *  - Role user: 'brand_ambassador' (diubah oleh admin lewat halaman Data User).
+ *  - Komisi: 1% dari harga setiap transaksi sukses ('selesai') user di ROOT DOMAIN.
+ *  - Transaksi child panel (tercatat di child_panel_orders atau detail JSON memiliki child_panel_id) TIDAK dihitung.
+ *  - Komisi disimpan secara idempoten di brand_ambassador_commissions (UNIQUE ambassador_user_id, riwayat_id)
+ *    untuk transaksi sejak tanggal bergabung (joined_at) sebagai Brand Ambassador (atau saat transisi status ke 'selesai').
+ *  - Pendapatan tersedia = total komisi - (withdraw berstatus 'proses' + withdraw berstatus 'sukses').
+ *  - Minimal withdraw: Rp5.000 (5k), metode pembayaran: DANA.
+ *  - Status withdraw yang bisa diubah admin: 'proses' dan 'sukses'.
+ */
+
+if (!defined('BA_COMMISSION_RATE')) define('BA_COMMISSION_RATE', 0.01);
+if (!defined('BA_WD_MIN')) define('BA_WD_MIN', 5000);
+if (!defined('BA_ROLE')) define('BA_ROLE', 'brand_ambassador');
+if (!defined('BA_METHODS')) define('BA_METHODS', ['dana' => 'DANA']);
+
+if (!function_exists('ba_q')) {
+    function ba_q($conn, $sql, $types = '', ...$params) {
+        $st = $conn->prepare($sql);
+        if (!$st) throw new Exception('Query gagal: ' . $conn->error);
+        if ($types !== '') $st->bind_param($types, ...$params);
+        if (!$st->execute()) throw new Exception('Query gagal dieksekusi.');
+        return $st;
+    }
+}
+
+if (!function_exists('ba_str')) {
+    function ba_str($v, $max) {
+        return mb_substr(trim(strip_tags((string)$v)), 0, $max);
+    }
+}
+
+if (!function_exists('ba_has_table')) {
+    function ba_has_table($conn, $table) {
+        static $cache = [];
+        if (array_key_exists($table, $cache)) return $cache[$table];
+        try {
+            $safe = preg_replace('/[^a-zA-Z0-9_]/', '', (string)$table);
+            $r = $conn->query("SHOW TABLES LIKE '$safe'");
+            return $cache[$table] = ($r && $r->num_rows > 0);
+        } catch (Throwable $e) {
+            return $cache[$table] = false;
+        }
+    }
+}
+
+if (!function_exists('ba_table_cols')) {
+    function ba_table_cols($conn, $table) {
+        static $cache = [];
+        if (isset($cache[$table])) return $cache[$table];
+        $out = [];
+        try {
+            $safe = preg_replace('/[^a-zA-Z0-9_]/', '', (string)$table);
+            $r = $conn->query("SHOW COLUMNS FROM `$safe`");
+            while ($r && ($c = $r->fetch_assoc())) $out[strtolower($c['Field'])] = strtolower($c['Type']);
+        } catch (Throwable $e) { /* tabel belum ada */ }
+        return $cache[$table] = $out;
+    }
+}
+
+if (!function_exists('ba_ensure_schema')) {
+    function ba_ensure_schema($conn) {
+        static $done = false;
+        if ($done) return;
+        $done = true;
+        $conn->query("CREATE TABLE IF NOT EXISTS brand_ambassadors (
+            user_id    INT NOT NULL PRIMARY KEY,
+            joined_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $conn->query("CREATE TABLE IF NOT EXISTS brand_ambassador_commissions (
+            id                 INT AUTO_INCREMENT PRIMARY KEY,
+            ambassador_user_id INT NOT NULL,
+            riwayat_id         INT NOT NULL,
+            order_id           VARCHAR(64) NOT NULL,
+            buyer_user_id      INT NOT NULL,
+            service_name       VARCHAR(255) NOT NULL,
+            price              DECIMAL(15,2) NOT NULL,
+            commission         DECIMAL(15,2) NOT NULL,
+            trx_created_at     DATETIME NULL,
+            created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uniq_amb_riwayat (ambassador_user_id, riwayat_id),
+            KEY idx_amb_time (ambassador_user_id, trx_created_at),
+            KEY idx_order (order_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $conn->query("CREATE TABLE IF NOT EXISTS brand_ambassador_withdrawals (
+            id             INT AUTO_INCREMENT PRIMARY KEY,
+            user_id        INT NOT NULL,
+            method         VARCHAR(20) NOT NULL DEFAULT 'dana',
+            account_number VARCHAR(40) NOT NULL DEFAULT '',
+            account_name   VARCHAR(80) NOT NULL DEFAULT '',
+            amount         DECIMAL(15,2) NOT NULL,
+            status         VARCHAR(12) NOT NULL DEFAULT 'proses' COMMENT 'proses | sukses',
+            created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            processed_at   DATETIME NULL,
+            processed_by   INT NULL,
+            KEY idx_user_status (user_id, status),
+            KEY idx_status_time (status, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
+}
+
+/** Catat tanggal bergabung brand ambassador jika belum ada. */
+if (!function_exists('ba_ensure_ambassador')) {
+    function ba_ensure_ambassador($conn, $userId) {
+        try {
+            ba_ensure_schema($conn);
+            $uid = (int)$userId;
+            if ($uid <= 0) return;
+            ba_q($conn, "INSERT IGNORE INTO brand_ambassadors (user_id, joined_at) VALUES (?, NOW())", 'i', $uid)->close();
+        } catch (Throwable $e) {
+            /* abaikan */
+        }
+    }
+}
+
+/**
+ * Daftar brand ambassador aktif beserta joined_at (otomatis mengisi baris brand_ambassadors
+ * bila ada user ber-role 'brand_ambassador' yang belum tercatat).
+ */
+if (!function_exists('ba_active_ambassadors')) {
+    function ba_active_ambassadors($conn, $onlyAmbId = null) {
+        ba_ensure_schema($conn);
+        $params = [];
+        $types = '';
+        $extra = '';
+        if ($onlyAmbId !== null && (int)$onlyAmbId > 0) {
+            $extra = ' AND u.id = ?';
+            $types = 'i';
+            $params[] = (int)$onlyAmbId;
+        }
+        $st = ba_q($conn, "SELECT u.id, ba.joined_at
+                           FROM users u
+                           LEFT JOIN brand_ambassadors ba ON ba.user_id = u.id
+                           WHERE LOWER(COALESCE(u.role, '')) = 'brand_ambassador'$extra", $types, ...$params);
+        $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+        $st->close();
+        $out = [];
+        foreach ($rows as $row) {
+            $id = (int)$row['id'];
+            $joined = $row['joined_at'];
+            if (!$joined) {
+                ba_q($conn, "INSERT IGNORE INTO brand_ambassadors (user_id, joined_at) VALUES (?, NOW())", 'i', $id)->close();
+                $st2 = ba_q($conn, "SELECT joined_at FROM brand_ambassadors WHERE user_id = ? LIMIT 1", 'i', $id);
+                $j = $st2->get_result()->fetch_assoc();
+                $st2->close();
+                $joined = $j['joined_at'] ?? date('Y-m-d H:i:s');
+            }
+            $out[] = ['id' => $id, 'joined_at' => (string)$joined];
+        }
+        return $out;
+    }
+}
+
+/**
+ * Kondisi SQL NOT EXISTS untuk mengecualikan pesanan child_panel_orders secara aman dari beda collation.
+ * Alias tabel riwayat_pesanan wajib `r`.
+ */
+if (!function_exists('ba_not_child_panel_sql')) {
+    function ba_not_child_panel_sql($conn) {
+        static $sql = null;
+        if ($sql !== null) return $sql;
+        if (!ba_has_table($conn, 'child_panel_orders')) return $sql = '1=1';
+        $cands = ['cpo.order_id = r.order_id'];
+        try {
+            $r = $conn->query("SELECT CHARACTER_SET_NAME cs, COLLATION_NAME co FROM information_schema.COLUMNS
+                               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'child_panel_orders' AND COLUMN_NAME = 'order_id' LIMIT 1");
+            $c = $r ? $r->fetch_assoc() : null;
+            if ($c && preg_match('/^[a-z0-9_]+$/i', (string)$c['cs']) && preg_match('/^[a-z0-9_]+$/i', (string)$c['co'])) {
+                $cands[] = "cpo.order_id = CONVERT(r.order_id USING {$c['cs']}) COLLATE {$c['co']}";
+            }
+        } catch (Throwable $e) { /* abaikan */ }
+        foreach ($cands as $cond) {
+            $try = "NOT EXISTS (SELECT 1 FROM child_panel_orders cpo WHERE $cond AND cpo.user_id = r.user_id)";
+            try {
+                $conn->query("SELECT r.id FROM riwayat_pesanan r WHERE $try LIMIT 1");
+                return $sql = $try;
+            } catch (Throwable $e) { /* coba kandidat collation berikutnya */ }
+        }
+        return $sql = '1=1';
+    }
+}
+
+/** Cek apakah detail JSON menandai pesanan milik child panel. */
+if (!function_exists('ba_is_child_panel_detail')) {
+    function ba_is_child_panel_detail($detail) {
+        if (!is_string($detail) || $detail === '') return false;
+        $d = json_decode($detail, true);
+        if (!is_array($d)) return false;
+        return !empty($d['child_panel_id']) && (int)$d['child_panel_id'] > 0;
+    }
+}
+
+/** Cek apakah satu transaksi riwayat_pesanan termasuk child panel. */
+if (!function_exists('ba_is_child_panel_order')) {
+    function ba_is_child_panel_order($conn, $orderId, $buyerUserId, $detail = null) {
+        if (ba_is_child_panel_detail($detail)) return true;
+        if (!ba_has_table($conn, 'child_panel_orders')) return false;
+        try {
+            $st = ba_q($conn, "SELECT 1 FROM child_panel_orders WHERE order_id = ? AND user_id = ? LIMIT 1", 'si', (string)$orderId, (int)$buyerUserId);
+            $hit = (bool)$st->get_result()->fetch_assoc();
+            $st->close();
+            return $hit;
+        } catch (Throwable $e) {
+            // fallback jika beda collation
+            try {
+                $res = $conn->query("SELECT order_id, user_id FROM child_panel_orders WHERE user_id = " . (int)$buyerUserId . " ORDER BY id DESC LIMIT 200");
+                while ($res && ($row = $res->fetch_assoc())) {
+                    if ((string)$row['order_id'] === (string)$orderId) return true;
+                }
+            } catch (Throwable $e2) { /* abaikan */ }
+            return false;
+        }
+    }
+}
+
+/** Hitung nilai komisi 1% dari harga transaksi. */
+if (!function_exists('ba_calc_commission')) {
+    function ba_calc_commission($price) {
+        $p = (float)$price;
+        if (!is_finite($p) || $p <= 0) return 0.0;
+        return round($p * BA_COMMISSION_RATE, 2);
+    }
+}
+
+/**
+ * Kreditkan komisi 1% ke semua Brand Ambassador aktif saat satu transaksi sukses ('selesai').
+ * Aman dipanggil dari order_status_lib, tokovoucher, agent_lifecycle, nexspace, otp, plan_upgrade,
+ * event_game, dan admin_data.php: dibungkus try/catch agar tidak pernah mengganggu transaksi utama.
+ */
+if (!function_exists('ba_credit_order_commission')) {
+    function ba_credit_order_commission($conn, $orderId, $buyerUserId = null) {
+        try {
+            if (!$conn || !($conn instanceof mysqli) || trim((string)$orderId) === '') return 0;
+            $ambs = ba_active_ambassadors($conn);
+            if (!$ambs) return 0;
+            if (!ba_has_table($conn, 'riwayat_pesanan')) return 0;
+            $rc = ba_table_cols($conn, 'riwayat_pesanan');
+            $detailSel = isset($rc['detail']) ? 'r.detail' : 'NULL';
+            $sql = "SELECT r.id, r.order_id, r.user_id, r.service_name, r.price, r.status, r.created_at, $detailSel AS detail
+                    FROM riwayat_pesanan r
+                    WHERE r.order_id = ? AND LOWER(r.status) = 'selesai'" . ($buyerUserId !== null ? ' AND r.user_id = ?' : '') . "
+                    ORDER BY r.id DESC LIMIT 5";
+            $st = $buyerUserId !== null
+                ? ba_q($conn, $sql, 'si', (string)$orderId, (int)$buyerUserId)
+                : ba_q($conn, $sql, 's', (string)$orderId);
+            $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+            $st->close();
+            $inserted = 0;
+            foreach ($rows as $row) {
+                $price = (float)($row['price'] ?? 0);
+                if ($price <= 0) continue;
+                if (ba_is_child_panel_order($conn, $row['order_id'], (int)$row['user_id'], $row['detail'] ?? null)) continue;
+                $commission = ba_calc_commission($price);
+                if ($commission <= 0) continue;
+                $svc = mb_substr((string)($row['service_name'] ?? ''), 0, 255);
+                $trxTime = !empty($row['created_at']) ? (string)$row['created_at'] : date('Y-m-d H:i:s');
+                foreach ($ambs as $amb) {
+                    $stIns = ba_q($conn, "INSERT IGNORE INTO brand_ambassador_commissions
+                        (ambassador_user_id, riwayat_id, order_id, buyer_user_id, service_name, price, commission, trx_created_at)
+                        VALUES (?,?,?,?,?,?,?,?)",
+                        'iisissds',
+                        $amb['id'],
+                        (int)$row['id'],
+                        (string)$row['order_id'],
+                        (int)$row['user_id'],
+                        $svc,
+                        round($price, 2),
+                        $commission,
+                        $trxTime
+                    );
+                    if ($stIns->affected_rows > 0) $inserted++;
+                    $stIns->close();
+                }
+            }
+            return $inserted;
+        } catch (Throwable $e) {
+            return 0;
+        }
+    }
+}
+
+/**
+ * Sinkronisasi idempoten transaksi sukses root domain sejak tanggal bergabung (joined_at)
+ * setiap Brand Ambassador aktif. Dipanggil saat halaman Brand Ambassador (user/admin) dibuka
+ * agar tidak ada komisi yang tertinggal walau status diupdate di luar hook.
+ */
+if (!function_exists('ba_sync_commissions')) {
+    function ba_sync_commissions($conn, $onlyAmbId = null) {
+        try {
+            $ambs = ba_active_ambassadors($conn, $onlyAmbId);
+            if (!$ambs || !ba_has_table($conn, 'riwayat_pesanan')) return 0;
+            $earliest = null;
+            foreach ($ambs as $amb) {
+                $ts = strtotime($amb['joined_at']);
+                if ($ts !== false && ($earliest === null || $ts < $earliest)) $earliest = $ts;
+            }
+            if ($earliest === null) return 0;
+            $earliestSql = date('Y-m-d H:i:s', $earliest);
+            $rc = ba_table_cols($conn, 'riwayat_pesanan');
+            $detailSel = isset($rc['detail']) ? 'r.detail' : 'NULL';
+            $notChild = ba_not_child_panel_sql($conn);
+            $st = ba_q($conn, "SELECT r.id, r.order_id, r.user_id, r.service_name, r.price, r.created_at, $detailSel AS detail
+                               FROM riwayat_pesanan r
+                               WHERE LOWER(r.status) = 'selesai' AND r.price > 0 AND r.created_at >= ? AND $notChild
+                               ORDER BY r.id ASC LIMIT 5000", 's', $earliestSql);
+            $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+            $st->close();
+            $inserted = 0;
+            foreach ($rows as $row) {
+                if (ba_is_child_panel_detail($row['detail'] ?? null)) continue;
+                $price = (float)$row['price'];
+                $commission = ba_calc_commission($price);
+                if ($commission <= 0) continue;
+                $trxTime = (string)$row['created_at'];
+                $trxTs = strtotime($trxTime);
+                $svc = mb_substr((string)($row['service_name'] ?? ''), 0, 255);
+                foreach ($ambs as $amb) {
+                    $joinTs = strtotime($amb['joined_at']);
+                    if ($trxTs !== false && $joinTs !== false && $trxTs < $joinTs) continue;
+                    $stIns = ba_q($conn, "INSERT IGNORE INTO brand_ambassador_commissions
+                        (ambassador_user_id, riwayat_id, order_id, buyer_user_id, service_name, price, commission, trx_created_at)
+                        VALUES (?,?,?,?,?,?,?,?)",
+                        'iisissds',
+                        $amb['id'],
+                        (int)$row['id'],
+                        (string)$row['order_id'],
+                        (int)$row['user_id'],
+                        $svc,
+                        round($price, 2),
+                        $commission,
+                        $trxTime
+                    );
+                    if ($stIns->affected_rows > 0) $inserted++;
+                    $stIns->close();
+                }
+            }
+            return $inserted;
+        } catch (Throwable $e) {
+            return 0;
+        }
+    }
+}
+
+/** Ringkasan pendapatan & withdraw satu Brand Ambassador. */
+if (!function_exists('ba_balance')) {
+    function ba_balance($conn, $ambUserId) {
+        ba_ensure_schema($conn);
+        $uid = (int)$ambUserId;
+        $st = ba_q($conn, "SELECT joined_at FROM brand_ambassadors WHERE user_id = ? LIMIT 1", 'i', $uid);
+        $jRow = $st->get_result()->fetch_assoc();
+        $st->close();
+
+        $st = ba_q($conn, "SELECT COUNT(*) n, COALESCE(SUM(commission), 0) total
+                           FROM brand_ambassador_commissions
+                           WHERE ambassador_user_id = ?", 'i', $uid);
+        $cRow = $st->get_result()->fetch_assoc();
+        $st->close();
+
+        $st = ba_q($conn, "SELECT
+                COALESCE(SUM(CASE WHEN status = 'proses' THEN amount END), 0) proses,
+                COALESCE(SUM(CASE WHEN status = 'sukses' THEN amount END), 0) sukses,
+                COALESCE(SUM(status = 'proses'), 0) proses_count
+            FROM brand_ambassador_withdrawals
+            WHERE user_id = ?", 'i', $uid);
+        $wRow = $st->get_result()->fetch_assoc();
+        $st->close();
+
+        $earned = round((float)($cRow['total'] ?? 0), 2);
+        $proses = round((float)($wRow['proses'] ?? 0), 2);
+        $sukses = round((float)($wRow['sukses'] ?? 0), 2);
+        $available = round(max(0.0, $earned - $proses - $sukses), 2);
+        return [
+            'joined_at'          => $jRow['joined_at'] ?? null,
+            'total_earned'       => $earned,
+            'withdrawn_proses'   => $proses,
+            'withdrawn_sukses'   => $sukses,
+            'proses_count'       => (int)($wRow['proses_count'] ?? 0),
+            'available'          => $available,
+            'total_transactions' => (int)($cRow['n'] ?? 0),
+            'commission_rate'    => 1,
+            'min_withdraw'       => BA_WD_MIN,
+        ];
+    }
+}
+
+/** Normalisasi baris withdraw untuk respons API. */
+if (!function_exists('ba_withdraw_row_public')) {
+    function ba_withdraw_row_public($r) {
+        $m = strtolower((string)($r['method'] ?? 'dana'));
+        $out = [
+            'id'             => (int)$r['id'],
+            'user_id'        => (int)$r['user_id'],
+            'method'         => $m,
+            'method_label'   => BA_METHODS[$m] ?? strtoupper($m),
+            'account_number' => (string)($r['account_number'] ?? ''),
+            'account_name'   => (string)($r['account_name'] ?? ''),
+            'amount'         => (float)($r['amount'] ?? 0),
+            'status'         => (string)($r['status'] ?? 'proses'),
+            'created_at'     => $r['created_at'] ?? null,
+            'processed_at'   => $r['processed_at'] ?? null,
+        ];
+        if (array_key_exists('user_name', $r)) $out['user_name'] = $r['user_name'];
+        if (array_key_exists('username', $r)) $out['username'] = $r['username'];
+        if (array_key_exists('user_email', $r)) $out['user_email'] = $r['user_email'];
+        return $out;
+    }
+}
+
+/** Ajukan request withdraw baru (transaksi atomik dengan lock baris user). */
+if (!function_exists('ba_withdraw_request')) {
+    function ba_withdraw_request($conn, $uid, $in) {
+        ba_ensure_schema($conn);
+        $method = strtolower(trim((string)($in['method'] ?? 'dana')));
+        if (!isset(BA_METHODS[$method])) return [false, 'Alamat pembayaran tidak valid. Pilih Dana.', 400];
+        $number = preg_replace('/[\s.-]+/', '', (string)($in['account_number'] ?? ''));
+        if (preg_match('/^(\+?62)/', $number)) $number = '0' . preg_replace('/^\+?62/', '', $number);
+        if (!preg_match('/^08\d{8,12}$/', $number)) return [false, 'Nomor DANA harus nomor HP aktif, contoh 081234567890.', 400];
+        $accName = ba_str($in['account_name'] ?? '', 80);
+        $amount = floor((float)($in['amount'] ?? 0));
+        if ($amount < BA_WD_MIN) return [false, 'Minimal withdraw Rp' . number_format(BA_WD_MIN, 0, ',', '.') . '.', 400];
+
+        $conn->begin_transaction();
+        try {
+            $st = ba_q($conn, "SELECT id, role FROM users WHERE id = ? FOR UPDATE", 'i', (int)$uid);
+            $u = $st->get_result()->fetch_assoc();
+            $st->close();
+            if (!$u || strtolower((string)($u['role'] ?? '')) !== BA_ROLE) {
+                $conn->rollback();
+                return [false, 'Hanya Brand Ambassador yang dapat mengajukan withdraw.', 403];
+            }
+            $bal = ba_balance($conn, (int)$uid);
+            if ($amount > $bal['available']) {
+                $conn->rollback();
+                return [false, 'Total pendapatan yang dapat ditarik tidak mencukupi (Rp' . number_format($bal['available'], 0, ',', '.') . ').', 400];
+            }
+            ba_q($conn, "INSERT INTO brand_ambassador_withdrawals (user_id, method, account_number, account_name, amount, status)
+                         VALUES (?, ?, ?, ?, ?, 'proses')", 'isssd', (int)$uid, $method, $number, $accName, $amount)->close();
+            $id = (int)$conn->insert_id;
+            $conn->commit();
+        } catch (Throwable $e) {
+            try { $conn->rollback(); } catch (Throwable $e2) { /* abaikan */ }
+            return [false, 'Gagal menyimpan permintaan withdraw.', 500];
+        }
+        $st = ba_q($conn, "SELECT * FROM brand_ambassador_withdrawals WHERE id = ? LIMIT 1", 'i', $id);
+        $row = $st->get_result()->fetch_assoc();
+        $st->close();
+        return [true, $row ? ba_withdraw_row_public($row) : null, 200];
+    }
+}
+
+/** Ambil daftar member Brand Ambassador untuk admin panel. */
+if (!function_exists('ba_admin_members')) {
+    function ba_admin_members($conn) {
+        ba_ensure_schema($conn);
+        $uc = ba_table_cols($conn, 'users');
+        $un = isset($uc['username']) ? 'u.username' : 'NULL';
+        $st = ba_q($conn, "SELECT u.id, u.name, $un AS username, u.email, ba.joined_at
+                           FROM users u
+                           LEFT JOIN brand_ambassadors ba ON ba.user_id = u.id
+                           WHERE LOWER(COALESCE(u.role, '')) = 'brand_ambassador'
+                           ORDER BY ba.joined_at DESC, u.id DESC");
+        $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+        $st->close();
+        $out = [];
+        foreach ($rows as $r) {
+            $uid = (int)$r['id'];
+            $bal = ba_balance($conn, $uid);
+            $out[] = [
+                'id'                 => $uid,
+                'name'               => (string)($r['name'] ?? ''),
+                'username'           => $r['username'] ?? null,
+                'email'              => (string)($r['email'] ?? ''),
+                'joined_at'          => $bal['joined_at'] ?? $r['joined_at'] ?? null,
+                'total_earned'       => $bal['total_earned'],
+                'withdrawn_proses'   => $bal['withdrawn_proses'],
+                'withdrawn_sukses'   => $bal['withdrawn_sukses'],
+                'available'          => $bal['available'],
+                'total_transactions' => $bal['total_transactions'],
+            ];
+        }
+        return $out;
+    }
+}
+
+/** Ambil daftar request withdraw Brand Ambassador untuk admin panel. */
+if (!function_exists('ba_admin_withdrawals')) {
+    function ba_admin_withdrawals($conn, $status = 'all') {
+        ba_ensure_schema($conn);
+        $uc = ba_table_cols($conn, 'users');
+        $un = isset($uc['username']) ? 'u.username' : 'NULL';
+        $where = in_array($status, ['proses', 'sukses'], true) ? "WHERE w.status = ?" : '';
+        $sql = "SELECT w.*, u.name AS user_name, $un AS username, u.email AS user_email
+                FROM brand_ambassador_withdrawals w
+                LEFT JOIN users u ON u.id = w.user_id
+                $where
+                ORDER BY (w.status = 'proses') DESC, w.id DESC LIMIT 500";
+        $st = $where !== '' ? ba_q($conn, $sql, 's', $status) : ba_q($conn, $sql);
+        $rows = array_map('ba_withdraw_row_public', $st->get_result()->fetch_all(MYSQLI_ASSOC));
+        $st->close();
+
+        $counts = ['proses' => 0, 'sukses' => 0];
+        $totals = ['proses' => 0.0, 'sukses' => 0.0];
+        $res = $conn->query("SELECT status, COUNT(*) n, COALESCE(SUM(amount), 0) s FROM brand_ambassador_withdrawals GROUP BY status");
+        while ($res && ($c = $res->fetch_assoc())) {
+            $k = (string)$c['status'];
+            if (isset($counts[$k])) {
+                $counts[$k] = (int)$c['n'];
+                $totals[$k] = (float)$c['s'];
+            }
+        }
+        return ['withdrawals' => $rows, 'counts' => $counts, 'totals' => $totals];
+    }
+}

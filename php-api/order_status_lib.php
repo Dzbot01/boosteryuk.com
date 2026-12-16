@@ -200,6 +200,10 @@ if (!function_exists('osx_is_pending_slug')) {
             $st->execute();
             $done = $st->affected_rows === 1;
             $st->close();
+            if ($done && $map === 'selesai' && is_file(__DIR__ . '/brand_ambassador_lib.php')) {
+                require_once __DIR__ . '/brand_ambassador_lib.php';
+                if (function_exists('ba_credit_order_commission')) ba_credit_order_commission($conn, $oid);
+            }
             return $done ? $map : null;
         } catch (Throwable $e) {
             return null;
