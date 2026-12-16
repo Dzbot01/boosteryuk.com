@@ -16,7 +16,25 @@
 if (!defined('BA_COMMISSION_RATE')) define('BA_COMMISSION_RATE', 0.01);
 if (!defined('BA_WD_MIN')) define('BA_WD_MIN', 5000);
 if (!defined('BA_ROLE')) define('BA_ROLE', 'brand_ambassador');
+if (!defined('BA_RESIGN_MIN_MONTHS')) define('BA_RESIGN_MIN_MONTHS', 3);
 if (!defined('BA_METHODS')) define('BA_METHODS', ['dana' => 'DANA']);
+if (!defined('BA_BANNER_SLOTS')) define('BA_BANNER_SLOTS', [
+    'dashboard_after_hero' => [
+        'page' => 'Dashboard',
+        'label' => 'Dashboard — Setelah Hero Section',
+        'desc' => 'Tampil tepat di bawah hero section pada halaman Dashboard.',
+    ],
+    'dashboard_before_reviews' => [
+        'page' => 'Dashboard',
+        'label' => 'Dashboard — Sebelum Modal Kata Mereka',
+        'desc' => 'Tampil tepat sebelum bagian ulasan "Apa kata mereka." pada halaman Dashboard.',
+    ],
+    'overview_top' => [
+        'page' => 'Overview',
+        'label' => 'Overview — Atas Sebelum Grid Statistik',
+        'desc' => 'Tampil di bagian atas halaman Overview sebelum grid card data statistik (di mobile menyesuaikan tampilan desktop).',
+    ],
+]);
 
 if (!function_exists('ba_q')) {
     function ba_q($conn, $sql, $types = '', ...$params) {
@@ -100,6 +118,18 @@ if (!function_exists('ba_ensure_schema')) {
             processed_by   INT NULL,
             KEY idx_user_status (user_id, status),
             KEY idx_status_time (status, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $conn->query("CREATE TABLE IF NOT EXISTS brand_ambassador_banners (
+            slot               VARCHAR(40) NOT NULL PRIMARY KEY,
+            ambassador_user_id INT NULL,
+            image_data         LONGTEXT NULL COMMENT 'data URL gambar (JPEG/PNG/WebP) atau URL https',
+            link_url           VARCHAR(500) NULL,
+            alt_text           VARCHAR(160) NULL,
+            version            VARCHAR(32) NOT NULL DEFAULT '',
+            active             TINYINT(1) NOT NULL DEFAULT 1,
+            updated_by         INT NULL,
+            updated_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            KEY idx_amb (ambassador_user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     }
 }
@@ -514,5 +544,311 @@ if (!function_exists('ba_admin_withdrawals')) {
             }
         }
         return ['withdrawals' => $rows, 'counts' => $counts, 'totals' => $totals];
+    }
+}
+
+/** Hitung kelayakan tombol Resign BA (minimal BA_RESIGN_MIN_MONTHS bulan sejak bergabung). */
+if (!function_exists('ba_resign_eligibility')) {
+    function ba_resign_eligibility($joinedAt) {
+        $minMonths = (int)BA_RESIGN_MIN_MONTHS;
+        if (!$joinedAt) {
+            return [
+                'eligible'       => false,
+                'min_months'     => $minMonths,
+                'joined_at'      => null,
+                'eligible_at'    => null,
+                'days_remaining' => null,
+            ];
+        }
+        try {
+            $joinDt = new DateTimeImmutable((string)$joinedAt);
+            $eligibleDt = $joinDt->modify('+' . $minMonths . ' months');
+            $now = new DateTimeImmutable('now');
+            $eligible = $now >= $eligibleDt;
+            $days = $eligible ? 0 : max(1, (int)ceil(($eligibleDt->getTimestamp() - $now->getTimestamp()) / 86400));
+            return [
+                'eligible'       => $eligible,
+                'min_months'     => $minMonths,
+                'joined_at'      => $joinDt->format('Y-m-d H:i:s'),
+                'eligible_at'    => $eligibleDt->format('Y-m-d H:i:s'),
+                'days_remaining' => $days,
+            ];
+        } catch (Throwable $e) {
+            return [
+                'eligible'       => false,
+                'min_months'     => $minMonths,
+                'joined_at'      => (string)$joinedAt,
+                'eligible_at'    => null,
+                'days_remaining' => null,
+            ];
+        }
+    }
+}
+
+/** Sanitasi URL eksternal untuk tautan atau gambar banner BA. */
+if (!function_exists('ba_clean_https_url')) {
+    function ba_clean_https_url($url) {
+        $u = trim((string)$url);
+        if ($u === '') return '';
+        if (strlen($u) > 500) return null;
+        if (!preg_match('#^https?://[^\s<>"]+$#i', $u)) return null;
+        return $u;
+    }
+}
+
+/** Validasi data gambar banner BA: data URL JPEG/PNG/WebP maks ~2 MB atau URL https/http. */
+if (!function_exists('ba_clean_banner_image')) {
+    function ba_clean_banner_image($raw) {
+        $s = trim((string)$raw);
+        if ($s === '') return '';
+        if (stripos($s, 'data:image/') === 0) {
+            if (!preg_match('#^data:image/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$#i', $s, $m)) {
+                return null;
+            }
+            $mime = strtolower($m[1]) === 'jpg' ? 'jpeg' : strtolower($m[1]);
+            $b64 = preg_replace('/\s+/', '', $m[2]);
+            $bin = base64_decode($b64, true);
+            if ($bin === false || strlen($bin) === 0 || strlen($bin) > 2 * 1024 * 1024) {
+                return null;
+            }
+            return 'data:image/' . $mime . ';base64,' . base64_encode($bin);
+        }
+        return ba_clean_https_url($s);
+    }
+}
+
+/** URL publik ringan untuk gambar banner BA. */
+if (!function_exists('ba_banner_public_url')) {
+    function ba_banner_public_url($slot, $imageData, $version) {
+        $img = trim((string)$imageData);
+        if ($img === '') return '';
+        if (stripos($img, 'data:image/') === 0) {
+            return 'brand_ambassador.php?banner_img=' . rawurlencode((string)$slot) . '&v=' . rawurlencode((string)$version);
+        }
+        return $img;
+    }
+}
+
+/** Daftar 3 slot peta posisi gambar BA (admin, user BA sendiri, atau publik aktif). */
+if (!function_exists('ba_list_banners')) {
+    function ba_list_banners($conn, $opts = []) {
+        ba_ensure_schema($conn);
+        $onlyAmbId = isset($opts['only_amb_id']) && $opts['only_amb_id'] !== null ? (int)$opts['only_amb_id'] : null;
+        $onlyActive = !empty($opts['only_active']);
+
+        $uc = ba_table_cols($conn, 'users');
+        $un = isset($uc['username']) ? 'u.username' : 'NULL';
+        $sql = "SELECT b.slot, b.ambassador_user_id, b.image_data, b.link_url, b.alt_text,
+                       b.version, b.active, b.updated_at,
+                       u.name AS ambassador_name, $un AS ambassador_username
+                FROM brand_ambassador_banners b
+                LEFT JOIN users u ON u.id = b.ambassador_user_id";
+        $st = ba_q($conn, $sql);
+        $bySlot = [];
+        $res = $st->get_result();
+        while ($res && ($r = $res->fetch_assoc())) {
+            $bySlot[(string)$r['slot']] = $r;
+        }
+        $st->close();
+
+        $out = [];
+        foreach (BA_BANNER_SLOTS as $slot => $meta) {
+            $row = $bySlot[$slot] ?? null;
+            $hasRow = $row !== null && trim((string)($row['image_data'] ?? '')) !== '';
+            $ambId = $row && $row['ambassador_user_id'] !== null ? (int)$row['ambassador_user_id'] : null;
+            $isOwned = $onlyAmbId === null || ($hasRow && $ambId === $onlyAmbId);
+            $active = $row ? ((int)($row['active'] ?? 0) === 1) : false;
+
+            if ($onlyActive) {
+                if (!$hasRow || !$active) continue;
+            }
+
+            if ($hasRow && $isOwned) {
+                $ver = (string)($row['version'] ?? '');
+                if ($ver === '') $ver = substr(md5((string)$row['image_data']), 0, 12);
+                $out[] = [
+                    'slot'                => $slot,
+                    'page'                => $meta['page'],
+                    'label'               => $meta['label'],
+                    'description'         => $meta['desc'],
+                    'installed'           => true,
+                    'active'              => $active,
+                    'ambassador_user_id'  => $ambId,
+                    'ambassador_name'     => (string)($row['ambassador_name'] ?? ''),
+                    'ambassador_username' => $row['ambassador_username'] ?? null,
+                    'image_url'           => ba_banner_public_url($slot, $row['image_data'], $ver),
+                    'is_data_url'         => stripos((string)$row['image_data'], 'data:image/') === 0,
+                    'link_url'            => (string)($row['link_url'] ?? ''),
+                    'alt_text'            => (string)($row['alt_text'] ?? ''),
+                    'version'             => $ver,
+                    'updated_at'          => $row['updated_at'] ?? null,
+                ];
+            } else {
+                $out[] = [
+                    'slot'                => $slot,
+                    'page'                => $meta['page'],
+                    'label'               => $meta['label'],
+                    'description'         => $meta['desc'],
+                    'installed'           => false,
+                    'active'              => false,
+                    'ambassador_user_id'  => null,
+                    'ambassador_name'     => '',
+                    'ambassador_username' => null,
+                    'image_url'           => '',
+                    'is_data_url'         => false,
+                    'link_url'            => '',
+                    'alt_text'            => '',
+                    'version'             => '',
+                    'updated_at'          => null,
+                ];
+            }
+        }
+        return $out;
+    }
+}
+
+/** Simpan/perbarui posisi gambar promo BA oleh admin. */
+if (!function_exists('ba_save_banner')) {
+    function ba_save_banner($conn, $adminId, $in) {
+        ba_ensure_schema($conn);
+        $slot = trim((string)($in['slot'] ?? ''));
+        if (!isset(BA_BANNER_SLOTS[$slot])) {
+            return [false, 'Slot posisi gambar tidak valid.', 400];
+        }
+        $ambId = isset($in['ambassador_user_id']) && (int)$in['ambassador_user_id'] > 0
+            ? (int)$in['ambassador_user_id'] : null;
+        if ($ambId !== null) {
+            $st = ba_q($conn, "SELECT id, role FROM users WHERE id = ? LIMIT 1", 'i', $ambId);
+            $u = $st->get_result()->fetch_assoc();
+            $st->close();
+            if (!$u || strtolower((string)($u['role'] ?? '')) !== BA_ROLE) {
+                return [false, 'User Brand Ambassador tidak ditemukan atau tidak aktif.', 400];
+            }
+        }
+
+        $linkUrl = ba_clean_https_url($in['link_url'] ?? '');
+        if ($linkUrl === null) return [false, 'Tautan klik harus diawali https:// atau http:// (maks 500 karakter).', 400];
+
+        $altText = trim((string)($in['alt_text'] ?? ''));
+        if (function_exists('mb_substr')) $altText = mb_substr($altText, 0, 160);
+        else $altText = substr($altText, 0, 160);
+
+        $active = !isset($in['active']) || !empty($in['active']) ? 1 : 0;
+
+        $existing = null;
+        $st = ba_q($conn, "SELECT image_data, version FROM brand_ambassador_banners WHERE slot = ? LIMIT 1", 's', $slot);
+        $existing = $st->get_result()->fetch_assoc();
+        $st->close();
+
+        $rawImg = array_key_exists('image_data', $in) ? (string)$in['image_data'] : '';
+        if (trim($rawImg) !== '') {
+            $cleanImg = ba_clean_banner_image($rawImg);
+            if ($cleanImg === null) {
+                return [false, 'Gambar tidak valid. Gunakan JPEG/PNG/WebP maks 2 MB atau URL https://.', 400];
+            }
+            $version = substr(md5($cleanImg), 0, 12);
+        } elseif ($existing && trim((string)($existing['image_data'] ?? '')) !== '') {
+            $cleanImg = (string)$existing['image_data'];
+            $version = (string)($existing['version'] ?? substr(md5($cleanImg), 0, 12));
+        } else {
+            return [false, 'Unggah foto promote atau masukkan URL gambar terlebih dahulu.', 400];
+        }
+
+        $aid = (int)$adminId;
+        $ambBind = $ambId ?? 0;
+        $st = ba_q($conn, "INSERT INTO brand_ambassador_banners
+                (slot, ambassador_user_id, image_data, link_url, alt_text, version, active, updated_by)
+                VALUES (?, NULLIF(?, 0), ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    ambassador_user_id = VALUES(ambassador_user_id),
+                    image_data = VALUES(image_data),
+                    link_url = VALUES(link_url),
+                    alt_text = VALUES(alt_text),
+                    version = VALUES(version),
+                    active = VALUES(active),
+                    updated_by = VALUES(updated_by)",
+            'sissssii', $slot, $ambBind, $cleanImg, $linkUrl, $altText, $version, $active, $aid);
+        $st->close();
+
+        $all = ba_list_banners($conn);
+        foreach ($all as $item) {
+            if ($item['slot'] === $slot) return [true, $item, 200];
+        }
+        return [true, null, 200];
+    }
+}
+
+/** Hapus gambar promo BA dari slot tertentu. */
+if (!function_exists('ba_delete_banner')) {
+    function ba_delete_banner($conn, $slot) {
+        ba_ensure_schema($conn);
+        $slot = trim((string)$slot);
+        if (!isset(BA_BANNER_SLOTS[$slot])) return [false, 'Slot posisi gambar tidak valid.', 400];
+        $st = ba_q($conn, "DELETE FROM brand_ambassador_banners WHERE slot = ?", 's', $slot);
+        $st->close();
+        return [true, ['slot' => $slot], 200];
+    }
+}
+
+/** Resign Brand Ambassador: wajib >= 3 bulan, hapus permanen komisi, withdraw, foto promote, dan cabut role ke user biasa. */
+if (!function_exists('ba_resign')) {
+    function ba_resign($conn, $uid) {
+        ba_ensure_schema($conn);
+        $uid = (int)$uid;
+        if ($uid <= 0) return [false, 'User tidak valid.', 400];
+
+        $conn->begin_transaction();
+        try {
+            $st = ba_q($conn, "SELECT id, role FROM users WHERE id = ? LIMIT 1 FOR UPDATE", 'i', $uid);
+            $u = $st->get_result()->fetch_assoc();
+            $st->close();
+            if (!$u || strtolower((string)($u['role'] ?? '')) !== BA_ROLE) {
+                $conn->rollback();
+                return [false, 'Akun ini bukan Brand Ambassador.', 403];
+            }
+
+            $st = ba_q($conn, "SELECT joined_at FROM brand_ambassadors WHERE user_id = ? LIMIT 1 FOR UPDATE", 'i', $uid);
+            $jRow = $st->get_result()->fetch_assoc();
+            $st->close();
+            $elig = ba_resign_eligibility($jRow['joined_at'] ?? null);
+            if (!$elig['eligible']) {
+                $conn->rollback();
+                $days = $elig['days_remaining'];
+                $msg = 'Tombol Resign BA baru bisa digunakan setelah minimal 3 bulan menjadi Brand Ambassador.';
+                if ($days !== null && $days > 0) {
+                    $msg .= ' Sisa waktu: ' . $days . ' hari lagi.';
+                }
+                return [false, $msg, 403];
+            }
+
+            $st = ba_q($conn, "DELETE FROM brand_ambassador_commissions WHERE ambassador_user_id = ?", 'i', $uid);
+            $deletedCommissions = $st->affected_rows;
+            $st->close();
+
+            $st = ba_q($conn, "DELETE FROM brand_ambassador_withdrawals WHERE user_id = ?", 'i', $uid);
+            $deletedWithdrawals = $st->affected_rows;
+            $st->close();
+
+            $st = ba_q($conn, "DELETE FROM brand_ambassador_banners WHERE ambassador_user_id = ?", 'i', $uid);
+            $deletedBanners = $st->affected_rows;
+            $st->close();
+
+            $st = ba_q($conn, "DELETE FROM brand_ambassadors WHERE user_id = ?", 'i', $uid);
+            $st->close();
+
+            $st = ba_q($conn, "UPDATE users SET role = 'user' WHERE id = ?", 'i', $uid);
+            $st->close();
+
+            $conn->commit();
+            return [true, [
+                'role'                => 'user',
+                'deleted_commissions' => max(0, (int)$deletedCommissions),
+                'deleted_withdrawals' => max(0, (int)$deletedWithdrawals),
+                'deleted_banners'     => max(0, (int)$deletedBanners),
+            ], 200];
+        } catch (Throwable $e) {
+            $conn->rollback();
+            return [false, 'Gagal memproses Resign BA. Coba lagi.', 500];
+        }
     }
 }

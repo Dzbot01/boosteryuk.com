@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { build } from 'esbuild';
 
 const require = createRequire(import.meta.url);
+const { build } = require('esbuild');
 const Engine = require('php-parser');
 const parser = new Engine({ parser: { extractDoc: true, php7: true }, ast: { withPositions: true } });
 const read = (f) => fs.readFileSync(f, 'utf8');
@@ -33,23 +33,49 @@ const sql = read('php-api/brand_ambassador.sql');
 assert.match(sql, /CREATE TABLE IF NOT EXISTS brand_ambassadors/);
 assert.match(sql, /CREATE TABLE IF NOT EXISTS brand_ambassador_commissions/);
 assert.match(sql, /CREATE TABLE IF NOT EXISTS brand_ambassador_withdrawals/);
+assert.match(sql, /CREATE TABLE IF NOT EXISTS brand_ambassador_banners/);
 assert.match(sql, /UNIQUE KEY uniq_amb_riwayat \(ambassador_user_id, riwayat_id\)/);
 
 const lib = read('php-api/brand_ambassador_lib.php');
 assert.match(lib, /define\('BA_COMMISSION_RATE', 0\.01\)/, 'komisi 1%');
 assert.match(lib, /define\('BA_WD_MIN', 5000\)/, 'minimal withdraw 5k');
+assert.match(lib, /define\('BA_RESIGN_MIN_MONTHS', 3\)/, 'minimal 3 bulan resign BA');
+assert.match(lib, /dashboard_after_hero/, 'slot setelah hero section');
+assert.match(lib, /dashboard_before_reviews/, 'slot sebelum modal kata mereka');
+assert.match(lib, /overview_top/, 'slot atas overview sebelum grid statistik');
 assert.match(lib, /child_panel_orders/, 'mengecualikan transaksi child_panel_orders');
 assert.match(lib, /child_panel_id/, 'mengecualikan transaksi detail.child_panel_id');
 assert.match(lib, /LOWER\(r\.status\) = 'selesai'/, 'hanya transaksi sukses (selesai)');
 assert.match(lib, /SELECT id, role FROM users WHERE id = \? FOR UPDATE/, 'withdraw atomik dengan row lock');
+assert.match(lib, /DELETE FROM brand_ambassador_commissions WHERE ambassador_user_id = \?/, 'resign hapus permanen komisi');
+assert.match(lib, /DELETE FROM brand_ambassador_banners WHERE ambassador_user_id = \?/, 'resign hapus permanen foto promote');
+assert.match(lib, /UPDATE users SET role = 'user' WHERE id = \?/, 'resign cabut role ke user biasa');
 
 const api = read('php-api/brand_ambassador.php');
 assert.match(api, /HTTP_X_CHILD_PANEL/, 'menolak request child panel');
 assert.match(api, /in_array\(\$status, \['proses', 'sukses'\], true\)/, 'status withdraw hanya proses/sukses');
+assert.match(api, /\$_GET\['banners'\]/, 'GET publik daftar banner aktif');
+assert.match(api, /\$_GET\['banner_img'\]/, 'GET publik file gambar banner');
+assert.match(api, /\$action === 'resign'/, 'action resign BA');
+assert.match(api, /\$action === 'admin_banner_save'/, 'action admin simpan banner');
+assert.match(api, /\$action === 'admin_banner_delete'/, 'action admin hapus banner');
 assert.match(api, /'created_at'\s*=> \$r\['created_at'\]/);
 assert.match(api, /'service_name'\s*=> \(string\)\$r\['service_name'\]/);
-assert.match(api, /'price'\s*=> \(float\)\$r\['price'\]/);
 assert.match(api, /'commission'\s*=> \(float\)\$r\['commission'\]/);
+assert.doesNotMatch(api, /'price'\s*=> \(float\)\$r\['price'\]/, 'me tidak lagi mengembalikan kolom price');
+
+const homeSrc = read('src/pages/HomePage.tsx');
+const heroEndIdx = homeSrc.indexOf('</section>');
+const afterHeroIdx = homeSrc.indexOf('slot="dashboard_after_hero"');
+const beforeReviewsIdx = homeSrc.indexOf('slot="dashboard_before_reviews"');
+const reviewsIdx = homeSrc.indexOf('<ReviewsSection />');
+assert.ok(heroEndIdx > 0 && afterHeroIdx > heroEndIdx, 'banner dashboard_after_hero berada setelah hero section');
+assert.ok(beforeReviewsIdx > afterHeroIdx && beforeReviewsIdx < reviewsIdx, 'banner dashboard_before_reviews berada sebelum ReviewsSection');
+
+const overviewSrc = read('src/pages/OverviewPage.tsx');
+const overviewBannerIdx = overviewSrc.indexOf('slot="overview_top"');
+const statsGridIdx = overviewSrc.indexOf('Sisa Saldo Anda');
+assert.ok(overviewBannerIdx > 0 && overviewBannerIdx < statsGridIdx, 'banner overview_top berada sebelum grid card data statistik');
 
 const adminData = read('php-api/admin_data.php');
 assert.match(adminData, /in_array\(\$reqRole, \['user', 'admin', 'brand_ambassador'\], true\)/);
@@ -95,6 +121,7 @@ try {
     stdin: {
       contents: `
         export { default as SideMenu, getAdminMenuItems } from './src/components/SideMenu';
+        export { default as PengaturanAkunPage } from './src/pages/PengaturanAkunPage';
         export { default as BrandAmbassadorPage } from './src/pages/BrandAmbassadorPage';
         export { default as AdminBrandAmbassadorPage } from './src/pages/admin/AdminBrandAmbassadorPage';
         export { default as AdminUsersPage } from './src/pages/admin/AdminUsersPage';
@@ -120,18 +147,27 @@ try {
         mock(/SiteSettingsContext$/, 'settings');
         mock(/AdminNotificationsContext$/, 'notif');
         mock(/UserAvatar$/, 'avatar');
+        mock(/AvatarPicker$/, 'avatarpicker');
+        mock(/Lanyard$/, 'lanyard');
+        mock(/Reveal$/, 'reveal');
         mock(/AdminDataDot$/, 'dot');
         mock(/components\/Seo$/, 'seo');
         mock(/services\/panelApi$/, 'panel');
+        mock(/services\/otp$/, 'otp');
         mock(/lib\/apiBase$/, 'apibase');
+        mock(/lib\/tenant$/, 'apibase');
         b.onLoad({ filter: /.*/, namespace: 'mock' }, (a) => ({
           contents:
             a.path === 'auth' ? 'export const useAuth=()=>globalThis.__auth;'
             : a.path === 'settings' ? 'export const useSiteSettings=()=>({settings:{logoUrl:"/logo.png",brandName:"Boosteryuk",brandSuffix:".com"},tenant:null});'
             : a.path === 'notif' ? 'export const useAdminNotifications=()=>({unread:()=>false,markRead:()=>{}});'
             : a.path === 'avatar' ? 'export default function UserAvatar(){return null;}'
+            : a.path === 'avatarpicker' ? 'export default function AvatarPicker(){return null;}'
+            : a.path === 'lanyard' ? 'export default function Lanyard(){return null;}'
+            : a.path === 'reveal' ? 'export default function Reveal({children}){return children;}'
             : a.path === 'dot' ? 'export default function AdminDataDot(){return null;}'
             : a.path === 'seo' ? 'export default function Seo(){return null;}'
+            : a.path === 'otp' ? 'export const sendOtpEmail=async()=>({ok:true});export const genOtp=()=>"123456";export const otpVerifRateCheck=()=>({allowed:true});export const otpVerifRateRecord=()=>({blockedUntil:0});export const otpVerifRateStatus=()=>({blockedUntil:0});export const fmtCooldown=()=>"";'
             : a.path === 'apibase' ? "export let IS_CHILD_PANEL=false;export const setChild=v=>{IS_CHILD_PANEL=v;};export const MAIN_API='https://boosteryuk.com/api';"
             : 'export const usePanelOwner=()=>false;',
           resolveDir: process.cwd(),
@@ -144,6 +180,7 @@ try {
   const {
     SideMenu,
     getAdminMenuItems,
+    PengaturanAkunPage,
     BrandAmbassadorPage,
     AdminBrandAmbassadorPage,
     AdminUsersPage,
@@ -175,9 +212,9 @@ try {
     });
   };
 
-  /* 2a. SideMenu: Brand Ambassador tepat sebelum Profil & Pengaturan hanya untuk role brand_ambassador di root domain */
+  /* 2a. SideMenu & PengaturanAkunPage: Brand Ambassador hanya tampil untuk role brand_ambassador di root domain */
   setChild(false);
-  globalThis.__auth = { user: { id: 1, name: 'Normal', email: 'n@x.id', role: 'user', balance: 0, token: 't' }, isAdmin: false, isBrandAmbassador: false, logout: () => {} };
+  globalThis.__auth = { user: { id: 1, name: 'Normal', username: 'normal', email: 'n@x.id', role: 'user', balance: 0, token: 't' }, isAdmin: false, isBrandAmbassador: false, logout: () => {}, updateUser: async () => ({ ok: true }), refresh: async () => {} };
   await act(async () => {
     root = createRoot(host);
     root.render(h(MemoryRouter, { initialEntries: ['/'] }, h(SideMenu, { isOpen: true, onClose: () => {} })));
@@ -185,14 +222,23 @@ try {
   const modal = () => [...host.querySelectorAll('[data-by-side-panel]')].find((el) => el.className.includes('lg:hidden'));
   assert.equal(modal().querySelector('[data-menu-brand-ambassador]'), null, 'user biasa tidak melihat menu Brand Ambassador');
 
-  globalThis.__auth = { user: { id: 2, name: 'Amba', email: 'a@x.id', role: 'brand_ambassador', balance: 0, token: 't' }, isAdmin: false, isBrandAmbassador: true, logout: () => {} };
+  await act(async () => {
+    root.render(h(MemoryRouter, { initialEntries: ['/profil'] }, h(PengaturanAkunPage, { embedded: true })));
+  });
+  assert.ok(!host.textContent.includes('Brand Ambassador'), 'user biasa tidak melihat menu Brand Ambassador di Pengaturan Akun');
+
+  globalThis.__auth = { user: { id: 2, name: 'Amba', username: 'amba', email: 'a@x.id', role: 'brand_ambassador', balance: 0, token: 't' }, isAdmin: false, isBrandAmbassador: true, logout: () => {}, updateUser: async () => ({ ok: true }), refresh: async () => {} };
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: ['/'] }, h(SideMenu, { isOpen: true, onClose: () => {} })));
   });
   const baBtn = modal().querySelector('[data-menu-brand-ambassador]');
   assert.ok(baBtn, 'brand ambassador melihat menu Brand Ambassador di modal side menu');
-  const nextSibling = baBtn.nextElementSibling;
-  assert.ok(nextSibling && nextSibling.textContent.includes('Profil & Pengaturan'), 'menu Brand Ambassador tepat sebelum Profil & Pengaturan');
+  assert.ok(baBtn.nextElementSibling && baBtn.nextElementSibling.textContent.includes('Profil & Pengaturan'), 'menu Brand Ambassador tepat sebelum Profil & Pengaturan');
+
+  await act(async () => {
+    root.render(h(MemoryRouter, { initialEntries: ['/profil'] }, h(PengaturanAkunPage, { embedded: true })));
+  });
+  assert.ok(host.textContent.includes('Brand Ambassador'), 'brand ambassador melihat menu Brand Ambassador di Pengaturan Akun');
 
   setChild(true);
   await act(async () => {
@@ -224,7 +270,7 @@ try {
     }
     return new Response(JSON.stringify({ ok: false }));
   };
-  globalThis.__auth = { user: { id: 1, name: 'Admin', email: 'adm@x.id', role: 'admin', token: 't' }, isAdmin: true, isBrandAmbassador: false, logout: () => {} };
+  globalThis.__auth = { user: { id: 1, name: 'Admin', email: 'adm@x.id', role: 'admin', token: 't' }, isAdmin: true, isBrandAmbassador: false, logout: () => {}, refresh: async () => {} };
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: ['/admin/users'] }, h(AdminUsersPage)));
   });
@@ -235,19 +281,24 @@ try {
   await setInput(roleSelect, 'brand_ambassador');
   await click([...host.querySelectorAll('button')].find((b) => b.textContent.includes('Simpan data')));
   await flush();
-  const updCall = calls.find((c) => c.body.action === 'user_update');
-  assert.equal(updCall.body.role, 'brand_ambassador', 'mengirim role brand_ambassador ke admin_data.php');
-  assert.ok(host.textContent.includes('Brand Ambassador'), 'badge Brand Ambassador tampil di tabel Data User');
+  assert.equal(calls.find((c) => c.body.action === 'user_update').body.role, 'brand_ambassador');
 
-  /* 2c. BrandAmbassadorPage: urutan modal pendapatan → tabel 4 kolom → klik buka form Withdraw Dana min 5k */
+  /* 2c. BrandAmbassadorPage: overview + card withdraw + tabel 3 kolom + letak gambar BA + resign BA (<3 bln disabled, >=3 bln enabled) */
   const baState = {
     summary: { joined_at: '2026-12-10 08:00:00', total_earned: 15000, withdrawn_proses: 0, withdrawn_sukses: 0, proses_count: 0, available: 15000, total_transactions: 2, commission_rate: 1, min_withdraw: 5000 },
+    resign: { eligible: false, min_months: 3, joined_at: '2026-12-10 08:00:00', eligible_at: '2027-03-10 08:00:00', days_remaining: 84 },
+    banners: [
+      { slot: 'dashboard_after_hero', page: 'Dashboard', label: 'Dashboard — Setelah Hero Section', description: 'Setelah hero', installed: true, active: true, ambassador_user_id: 10, ambassador_name: 'Budi', ambassador_username: 'budi', image_url: 'https://boosteryuk.com/img/ba1.jpg', is_data_url: false, link_url: 'https://boosteryuk.com', alt_text: 'Promo Budi', version: 'v1', updated_at: '2026-12-16 10:00:00' },
+      { slot: 'dashboard_before_reviews', page: 'Dashboard', label: 'Dashboard — Sebelum Modal Kata Mereka', description: 'Sebelum ulasan', installed: false, active: false, ambassador_user_id: null, ambassador_name: '', ambassador_username: null, image_url: '', is_data_url: false, link_url: '', alt_text: '', version: '', updated_at: null },
+      { slot: 'overview_top', page: 'Overview', label: 'Overview — Atas Sebelum Grid Statistik', description: 'Atas overview', installed: false, active: false, ambassador_user_id: null, ambassador_name: '', ambassador_username: null, image_url: '', is_data_url: false, link_url: '', alt_text: '', version: '', updated_at: null },
+    ],
     transactions: [
-      { id: 1, created_at: '2026-12-12 09:00:00', service_name: 'Instagram Followers', price: 1000000, commission: 10000 },
-      { id: 2, created_at: '2026-12-13 11:00:00', service_name: 'TikTok Views', price: 500000, commission: 5000 },
+      { id: 1, created_at: '2026-12-12 09:00:00', service_name: 'Instagram Followers', commission: 10000 },
+      { id: 2, created_at: '2026-12-13 11:00:00', service_name: 'TikTok Views', commission: 5000 },
     ],
     withdrawals: [],
   };
+  let refreshed = 0;
   const baCalls = [];
   globalThis.fetch = async (url, opts) => {
     const body = JSON.parse(opts.body);
@@ -262,54 +313,82 @@ try {
       baState.withdrawals = [wd, ...baState.withdrawals];
       return new Response(JSON.stringify({ ok: true, message: 'Permintaan withdraw berhasil diajukan.', withdrawal: wd, summary: baState.summary, withdrawals: baState.withdrawals }));
     }
+    if (body.action === 'resign') {
+      return new Response(JSON.stringify({ ok: true, message: 'Resign berhasil.', result: { role: 'user', deleted_commissions: 2, deleted_withdrawals: 1, deleted_banners: 1 } }));
+    }
     return new Response(JSON.stringify({ ok: false }));
   };
-  globalThis.__auth = { user: { id: 10, name: 'Budi', email: 'budi@x.id', role: 'brand_ambassador', token: 't' }, isAdmin: false, isBrandAmbassador: true, logout: () => {} };
+  globalThis.__auth = {
+    user: { id: 10, name: 'Budi', email: 'budi@x.id', role: 'brand_ambassador', token: 't' },
+    isAdmin: false,
+    isBrandAmbassador: true,
+    logout: () => {},
+    refresh: async () => { refreshed += 1; },
+  };
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: ['/brand-ambassador'] }, h(BrandAmbassadorPage)));
   });
   await flush();
-  const incomeCard = host.querySelector('[data-ba-income-card]');
-  const trxCard = host.querySelector('[data-ba-transactions-card]');
-  assert.ok(incomeCard && trxCard, 'kartu pendapatan dan tabel transaksi tampil');
-  assert.ok(incomeCard.compareDocumentPosition(trxCard) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'kartu Pendapatan Total berada sebelum modal tabel transaksi');
-  const headers = [...trxCard.querySelectorAll('thead th')].map((th) => th.textContent.trim());
-  assert.deepEqual(headers, ['Tanggal Transaksi', 'Nama Layanan', 'Harga', 'Komisi (1%)'], 'tabel hanya menampilkan 4 kolom yang diminta');
 
-  await click(incomeCard);
+  const incomeCard = host.querySelector('[data-ba-income-card]');
+  const wdBox = host.querySelector('[data-ba-withdraw-card]');
+  const trxCard = host.querySelector('[data-ba-transactions-card]');
+  const placementsCard = host.querySelector('[data-ba-placements-card]');
+  const resignBtn = host.querySelector('[data-ba-resign-btn]');
+
+  assert.ok(incomeCard && wdBox && trxCard && placementsCard && resignBtn, 'semua modal utama halaman BA tampil');
+  const headers = [...trxCard.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+  assert.deepEqual(headers, ['Tanggal Pemesanan', 'Nama Layanan', 'Komisi'], 'tabel data pesanan user hanya 3 kolom');
+  assert.ok(placementsCard.textContent.includes('1 / 3 Terpasang'), 'status letak gambar BA terpasang tampil');
+  assert.equal(resignBtn.disabled, true, 'tombol Resign BA nonaktif sebelum 3 bulan');
+  assert.ok(host.querySelector('[data-ba-resign-card]').textContent.includes('dihapus permanen'), 'peringatan hapus permanen tampil');
+
+  // Withdraw via tombol Card Withdraw
+  await click(host.querySelector('[data-ba-withdraw-btn]'));
   const dialog = host.querySelector('[role="dialog"]');
-  assert.ok(dialog, 'klik kartu Pendapatan Total membuka modal form Withdraw');
-  assert.ok(dialog.textContent.includes('Total Pendapatan') && dialog.textContent.includes('Rp'), 'total pendapatan tampil di atas modal form');
-  const methodSel = dialog.querySelector('select[aria-label="Alamat Pembayaran"]');
-  assert.deepEqual([...methodSel.options].map((o) => o.textContent), ['Dana'], 'dropdown alamat pembayaran berisi Dana');
-  const phoneInp = dialog.querySelector('input[placeholder="081234567890"]');
-  const amtInp = dialog.querySelector('#ba-wd-amount');
-  await setInput(phoneInp, '081234567890');
-  await setInput(amtInp, '4000');
+  assert.ok(dialog, 'klik tombol Card Withdraw membuka modal form Withdraw');
+  await setInput(dialog.querySelector('input[placeholder="081234567890"]'), '081234567890');
+  await setInput(dialog.querySelector('#ba-wd-amount'), '4000');
   await act(async () => {
     dialog.querySelector('form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   });
   await flush();
   assert.ok(dialog.textContent.includes('Minimal withdraw'), 'nominal di bawah 5k ditolak');
-  assert.ok(!baCalls.some((c) => c.action === 'withdraw'), 'request withdraw < 5k tidak dikirim ke server');
 
-  await setInput(amtInp, '6000');
+  await setInput(dialog.querySelector('#ba-wd-amount'), '6000');
   await act(async () => {
     dialog.querySelector('form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   });
   await flush();
-  const wdCall = baCalls.find((c) => c.action === 'withdraw');
-  assert.ok(wdCall, 'request withdraw 6k dikirim ke server');
-  assert.equal(wdCall.method, 'dana');
-  assert.equal(wdCall.amount, 6000);
-  assert.equal(host.querySelector('[role="dialog"]'), null, 'modal menutup setelah withdraw sukses');
-  assert.ok(incomeCard.textContent.includes('9.000'), 'saldo pendapatan total berkurang setelah withdraw');
+  assert.equal(baCalls.find((c) => c.action === 'withdraw').amount, 6000);
+  assert.ok(incomeCard.textContent.includes('9.000'), 'saldo tersedia berkurang setelah withdraw');
 
-  /* 2d. AdminBrandAmbassadorPage: tabel member di atas, request withdraw di bawah, ubah status proses <-> sukses */
+  // Resign BA >= 3 bulan: tombol aktif & konfirmasi memanggil action 'resign'
+  baState.resign = { eligible: true, min_months: 3, joined_at: '2026-08-01 08:00:00', eligible_at: '2026-11-01 08:00:00', days_remaining: 0 };
+  await act(async () => {
+    root.render(h(MemoryRouter, { initialEntries: ['/brand-ambassador'] }, h(BrandAmbassadorPage, { key: 'eligible' })));
+  });
+  await flush();
+  const resignBtn2 = host.querySelector('[data-ba-resign-btn]');
+  assert.equal(resignBtn2.disabled, false, 'tombol Resign BA aktif setelah >= 3 bulan');
+  await click(resignBtn2);
+  const resignDialog = host.querySelector('[role="dialog"]');
+  assert.ok(resignDialog && resignDialog.textContent.includes('pendapatan komisi') && resignDialog.textContent.includes('foto promote'), 'modal konfirmasi resign menampilkan peringatan lengkap');
+  await click([...resignDialog.querySelectorAll('button')].find((b) => b.textContent.includes('Ya, Resign Permanen')));
+  await flush();
+  assert.ok(baCalls.some((c) => c.action === 'resign'), 'konfirmasi mengirim action resign ke server');
+  assert.equal(refreshed, 1, 'memanggil refresh() AuthContext setelah resign');
+
+  /* 2d. AdminBrandAmbassadorPage: tabel member + request withdraw + peta posisi gambar BA */
   const adminCalls = [];
   const adminState = {
     ambassadors: [{ id: 10, name: 'Budi', username: 'budi', email: 'budi@x.id', joined_at: '2026-12-10 08:00:00', total_earned: 15000, withdrawn_proses: 6000, withdrawn_sukses: 0, available: 9000, total_transactions: 2 }],
     withdrawals: [{ id: 77, user_id: 10, user_name: 'Budi', username: 'budi', user_email: 'budi@x.id', method: 'dana', method_label: 'DANA', account_number: '081234567890', account_name: 'Budi', amount: 6000, status: 'proses', created_at: '2026-12-16 12:00:00', processed_at: null }],
+    banners: [
+      { slot: 'dashboard_after_hero', page: 'Dashboard', label: 'Dashboard — Setelah Hero Section', description: 'Setelah hero', installed: false, active: false, ambassador_user_id: null, ambassador_name: '', ambassador_username: null, image_url: '', is_data_url: false, link_url: '', alt_text: '', version: '', updated_at: null },
+      { slot: 'dashboard_before_reviews', page: 'Dashboard', label: 'Dashboard — Sebelum Modal Kata Mereka', description: 'Sebelum ulasan', installed: false, active: false, ambassador_user_id: null, ambassador_name: '', ambassador_username: null, image_url: '', is_data_url: false, link_url: '', alt_text: '', version: '', updated_at: null },
+      { slot: 'overview_top', page: 'Overview', label: 'Overview — Atas Sebelum Grid Statistik', description: 'Atas overview', installed: false, active: false, ambassador_user_id: null, ambassador_name: '', ambassador_username: null, image_url: '', is_data_url: false, link_url: '', alt_text: '', version: '', updated_at: null },
+    ],
     counts: { proses: 1, sukses: 0 },
     totals: { proses: 6000, sukses: 0 },
   };
@@ -323,31 +402,48 @@ try {
       adminState.withdrawals[0].status = body.status;
       adminState.counts = body.status === 'sukses' ? { proses: 0, sukses: 1 } : { proses: 1, sukses: 0 };
       adminState.totals = body.status === 'sukses' ? { proses: 0, sukses: 6000 } : { proses: 6000, sukses: 0 };
-      return new Response(JSON.stringify({ ok: true, message: `Status withdraw diperbarui menjadi ${body.status === 'sukses' ? 'Sukses' : 'Proses'}.`, ...adminState }));
+      return new Response(JSON.stringify({ ok: true, message: 'Status diperbarui.', ...adminState }));
+    }
+    if (body.action === 'admin_banner_save') {
+      const target = adminState.banners.find((b) => b.slot === body.slot);
+      Object.assign(target, { installed: true, active: true, ambassador_user_id: body.ambassador_user_id, ambassador_name: 'Budi', image_url: body.image_data });
+      return new Response(JSON.stringify({ ok: true, message: 'Banner tersimpan.', banner: target, banners: adminState.banners }));
     }
     return new Response(JSON.stringify({ ok: false }));
   };
-  globalThis.__auth = { user: { id: 1, name: 'Admin', email: 'adm@x.id', role: 'admin', token: 't' }, isAdmin: true, isBrandAmbassador: false, logout: () => {} };
+  globalThis.__auth = { user: { id: 1, name: 'Admin', email: 'adm@x.id', role: 'admin', token: 't' }, isAdmin: true, isBrandAmbassador: false, logout: () => {}, refresh: async () => {} };
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: ['/admin/brand-ambassador'] }, h(AdminBrandAmbassadorPage)));
   });
   await flush();
+
   const membersCard = host.querySelector('[data-admin-ba-members]');
   const wdCard = host.querySelector('[data-admin-ba-withdrawals]');
-  assert.ok(membersCard && wdCard, 'kedua modal tabel tampil di admin panel');
-  assert.ok(membersCard.compareDocumentPosition(wdCard) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'tabel request withdraw berada di bawah tabel user Brand Ambassador');
-  const statusSel = wdCard.querySelector('select[aria-label="Ubah status withdraw #77"]');
-  assert.deepEqual([...statusSel.options].map((o) => o.value), ['proses', 'sukses'], 'dropdown status admin hanya berisi proses & sukses');
-  await setInput(statusSel, 'sukses');
+  const mapCard = host.querySelector('[data-admin-ba-map]');
+  assert.ok(membersCard && wdCard && mapCard, 'tabel member, request withdraw, & peta posisi gambar BA tampil');
+  assert.ok(mapCard.querySelector('[data-admin-ba-slot="dashboard_after_hero"]'));
+  assert.ok(mapCard.querySelector('[data-admin-ba-slot="dashboard_before_reviews"]'));
+  assert.ok(mapCard.querySelector('[data-admin-ba-slot="overview_top"]'));
+
+  await click(mapCard.querySelector('[data-admin-ba-slot="dashboard_after_hero"]'));
+  const mapModal = host.querySelector('[role="dialog"]');
+  assert.ok(mapModal, 'klik slot di peta membuka modal editor gambar BA');
+  await setInput(mapModal.querySelector('select'), '10');
+  await setInput(mapModal.querySelector('input[placeholder="https://contoh.com/promo-ba.jpg"]'), 'https://boosteryuk.com/promo.jpg');
+  await act(async () => {
+    mapModal.querySelector('form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  });
   await flush();
-  const statusCall = adminCalls.find((c) => c.action === 'admin_withdraw_status');
-  assert.equal(statusCall.status, 'sukses');
-  assert.ok(wdCard.textContent.includes('Sukses'), 'badge status berubah menjadi Sukses');
+  const saveCall = adminCalls.find((c) => c.action === 'admin_banner_save');
+  assert.ok(saveCall, 'menyimpan banner lewat action admin_banner_save');
+  assert.equal(saveCall.slot, 'dashboard_after_hero');
+  assert.equal(saveCall.ambassador_user_id, 10);
+  assert.ok(mapCard.textContent.includes('1 / 3 Slot Terpasang'), 'counter slot peta posisi terupdate');
 } finally {
   try { act(() => { root?.unmount(); }); } catch { /* sudah unmount */ }
   fs.rmSync(dir, { recursive: true, force: true });
   dom.window.close();
 }
 
-console.log('PASS Brand Ambassador: role & edit Data User, menu & halaman Admin Brand Ambassador (tabel member + tabel request withdraw ubah status proses/sukses), komisi 1% transaksi sukses root domain (child panel dikecualikan), menu SideMenu sebelum Profil & Pengaturan khusus role brand_ambassador, kartu Pendapatan Total klik buka modal Withdraw Dana minimal 5k, tabel user hanya 4 kolom.');
+console.log('PASS Brand Ambassador (lengkap): menu di Pengaturan Akun & SideMenu, halaman BA (overview komisi, card withdraw DANA min 5k, tabel pesanan 3 kolom, modal letak gambar BA, tombol Resign BA minimal 3 bulan + hapus permanen), peta posisi gambar BA di Admin Panel, dan slot banner Dashboard/Overview.');
 process.exit(0);

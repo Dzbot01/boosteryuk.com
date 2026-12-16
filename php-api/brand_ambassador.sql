@@ -37,3 +37,16 @@ CREATE TABLE IF NOT EXISTS brand_ambassador_withdrawals (
   KEY idx_user_status (user_id, status),
   KEY idx_status_time (status, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS brand_ambassador_banners (
+  slot               VARCHAR(40) NOT NULL PRIMARY KEY,
+  ambassador_user_id INT NULL,
+  image_data         LONGTEXT NULL COMMENT 'data URL gambar (JPEG/PNG/WebP) atau URL https',
+  link_url           VARCHAR(500) NULL,
+  alt_text           VARCHAR(160) NULL,
+  version            VARCHAR(32) NOT NULL DEFAULT '',
+  active             TINYINT(1) NOT NULL DEFAULT 1,
+  updated_by         INT NULL,
+  updated_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_amb (ambassador_user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

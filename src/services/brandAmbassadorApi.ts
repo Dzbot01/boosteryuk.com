@@ -27,6 +27,33 @@ async function call<T>(action: string, body: Record<string, unknown> = {}): Prom
 }
 
 export type BaWithdrawStatus = 'proses' | 'sukses';
+export type BaBannerSlot = 'dashboard_after_hero' | 'dashboard_before_reviews' | 'overview_top';
+
+export interface BaBanner {
+  slot: BaBannerSlot;
+  page: string;
+  label: string;
+  description: string;
+  installed: boolean;
+  active: boolean;
+  ambassador_user_id: number | null;
+  ambassador_name: string;
+  ambassador_username: string | null;
+  image_url: string;
+  is_data_url: boolean;
+  link_url: string;
+  alt_text: string;
+  version: string;
+  updated_at: string | null;
+}
+
+export interface BaResignEligibility {
+  eligible: boolean;
+  min_months: number;
+  joined_at: string | null;
+  eligible_at: string | null;
+  days_remaining: number | null;
+}
 
 export interface BaSummary {
   joined_at: string | null;
@@ -44,7 +71,6 @@ export interface BaTransaction {
   id: number;
   created_at: string | null;
   service_name: string;
-  price: number;
   commission: number;
 }
 
@@ -85,10 +111,52 @@ export interface BaCounts {
   sukses: number;
 }
 
+/** Ubah path relatif `brand_ambassador.php?banner_img=...` dari server menjadi URL penuh siap pakai di `<img src>`. */
+export function resolveBaBannerUrl(url: string | null | undefined): string {
+  const s = (url || '').trim();
+  if (!s) return '';
+  if (/^https?:\/\//i.test(s) || s.startsWith('data:image/')) return s;
+  if (s.startsWith('/')) return s;
+  return `${MAIN_API}/${s.replace(/^\.?\//, '')}`;
+}
+
+export const BA_BANNER_SLOT_META: Record<
+  BaBannerSlot,
+  { page: string; label: string; shortLabel: string; description: string }
+> = {
+  dashboard_after_hero: {
+    page: 'Dashboard',
+    label: 'Dashboard — Setelah Hero Section',
+    shortLabel: 'Setelah Hero Section',
+    description: 'Tampil tepat di bawah hero section pada halaman Dashboard.',
+  },
+  dashboard_before_reviews: {
+    page: 'Dashboard',
+    label: 'Dashboard — Sebelum Modal Kata Mereka',
+    shortLabel: 'Sebelum Kata Mereka',
+    description: 'Tampil tepat sebelum bagian ulasan "Apa kata mereka." pada halaman Dashboard.',
+  },
+  overview_top: {
+    page: 'Overview',
+    label: 'Overview — Atas Sebelum Grid Statistik',
+    shortLabel: 'Atas Sebelum Grid Statistik',
+    description:
+      'Tampil di bagian atas halaman Overview sebelum grid card data statistik (di mobile menyesuaikan tampilan desktop).',
+  },
+};
+
+export const BA_BANNER_SLOT_ORDER: BaBannerSlot[] = [
+  'dashboard_after_hero',
+  'dashboard_before_reviews',
+  'overview_top',
+];
+
 export const brandAmbassadorApi = {
   me: (page = 1) =>
     call<{
       summary?: BaSummary;
+      resign?: BaResignEligibility;
+      banners?: BaBanner[];
       transactions?: BaTransaction[];
       withdrawals?: BaWithdrawal[];
       total?: number;
@@ -101,12 +169,31 @@ export const brandAmbassadorApi = {
       summary?: BaSummary;
       withdrawals?: BaWithdrawal[];
     }>('withdraw', d),
+  resign: () =>
+    call<{
+      result?: {
+        role: string;
+        deleted_commissions: number;
+        deleted_withdrawals: number;
+        deleted_banners: number;
+      };
+    }>('resign'),
+  publicBanners: async (): Promise<BaBanner[]> => {
+    try {
+      const r = await fetch(`${API}?banners=1`, { cache: 'no-store' });
+      const data = (await r.json().catch(() => null)) as { ok?: boolean; banners?: BaBanner[] } | null;
+      return data?.ok && Array.isArray(data.banners) ? data.banners : [];
+    } catch {
+      return [];
+    }
+  },
   adminList: (status: 'all' | BaWithdrawStatus = 'all') =>
     call<{
       ambassadors?: BaAdminMember[];
       withdrawals?: BaAdminWithdrawal[];
       counts?: BaCounts;
       totals?: BaCounts;
+      banners?: BaBanner[];
     }>('admin_list', { status }),
   adminSetWithdrawStatus: (id: number, status: BaWithdrawStatus, filter: 'all' | BaWithdrawStatus = 'all') =>
     call<{
@@ -115,10 +202,28 @@ export const brandAmbassadorApi = {
       withdrawals?: BaAdminWithdrawal[];
       counts?: BaCounts;
       totals?: BaCounts;
+      banners?: BaBanner[];
     }>('admin_withdraw_status', { id, status, filter }),
+  adminSaveBanner: (d: {
+    slot: BaBannerSlot;
+    ambassador_user_id: number | null;
+    image_data?: string;
+    link_url?: string;
+    alt_text?: string;
+    active?: boolean;
+  }) =>
+    call<{
+      banner?: BaBanner | null;
+      banners?: BaBanner[];
+    }>('admin_banner_save', d),
+  adminDeleteBanner: (slot: BaBannerSlot) =>
+    call<{
+      banners?: BaBanner[];
+    }>('admin_banner_delete', { slot }),
 };
 
 export const BA_WD_MIN = 5000;
+export const BA_RESIGN_MIN_MONTHS = 3;
 
 export const rupiahBa = (n: number | null | undefined) => {
   if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
