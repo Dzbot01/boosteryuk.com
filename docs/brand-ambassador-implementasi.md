@@ -2,9 +2,11 @@
 
 Jangan aktifkan fitur atau jalankan `php-api/brand_ambassador.sql` di produksi sampai
 integrasi dan pengujian di bawah selesai. Fungsi role, ledger, withdraw, handler
-API, dan halaman sudah disiapkan; perubahan status pesanan dan pengeditan role
-belum terhubung secara atomik. API selalu mengembalikan 503 dan menu/route masih
-terkunci lewat konstanta build. Alur PHP diuji dengan stub dan query SQL diuji di
+API, dan halaman sudah disiapkan; perubahan status pesanan belum terhubung ke
+ledger. Jalur role dan profil dalam satu transaksi sudah disiapkan tetapi belum
+aktif atau teruji end-to-end. API selalu mengembalikan 503, role baru terkunci
+melalui `AD_BA_ROLE_READY = false`, dan menu/route masih terkunci lewat konstanta
+build. Alur PHP diuji dengan stub dan query SQL diuji di
 MariaDB 13 WASM; belum diuji dengan PHP/MySQL hosting atau transaksi bersamaan.
 
 ## Keputusan pemilik
@@ -64,6 +66,17 @@ memeriksa kelayakan terbaru sebelum mentransfer manual; API harus mengembalikan
 alasan bila saldo sudah tidak mencukupi. Tes stub tidak membuktikan keamanan DB.
 Asal child harus diverifikasi dari mekanisme yang tepercaya; header tenant yang
 dapat dipalsukan atau dihilangkan tidak boleh menjadi bukti tunggal asal root.
+`cp_request_host()` menerima header atau parameter permintaan, sementara Worker
+app meneruskan header non-hop ke origin. Akses langsung ke origin juga harus
+masuk dalam model ancaman. Belum ada bukti origin root yang tepercaya; jangan
+hubungkan helper ledger hanya berdasarkan tidak adanya metadata child.
+
+Pemeriksaan awal skema menolak tabel non-InnoDB dan kolom role yang tidak dapat
+menampung nilai ambassador. Pemeriksaan ini bukan verifikasi lengkap migrasi,
+indeks, atau integritas data di hosting. Jalur admin yang disiapkan memakai mutex
+untuk perubahan role dan menyimpan profil dalam transaksi yang sama; hasil stub
+rollback dan SQL MariaDB WASM tidak membuktikan endpoint admin, lingkungan
+hosting, maupun perilaku transaksi bersamaan. Flag tetap harus nonaktif.
 
 Tes lokal: `php scripts/test-brand-ambassador-money.php`,
 `php scripts/test-brand-ambassador-lib.php`,

@@ -76,7 +76,10 @@ try {
   assert.match(api,/const BA_RELEASE_READY = false/); assert.ok(api.indexOf('if (!BA_RELEASE_READY)') < api.indexOf("require __DIR__ . '/configdb.php'"));
   assert.match(readFileSync('src/lib/brandAmbassadorFeature.ts','utf8'),/BRAND_AMBASSADOR_READY: boolean = false/);
   assert.match(readFileSync('src/App.tsx','utf8'),/BRAND_AMBASSADOR_READY && !IS_CHILD_PANEL/);
-  assert.match(readFileSync('php-api/admin_data.php','utf8'),/Pengaturan role ambassador belum tersedia/);
+  const adminSource=readFileSync('php-api/admin_data.php','utf8');
+  assert.match(adminSource,/const AD_BA_ROLE_READY = false/);
+  assert.match(adminSource,/Pengaturan role ambassador belum tersedia/);
+  assert.ok(adminSource.indexOf('ba_transaction($conn, function') < adminSource.indexOf('ba_change_role_locked($conn'),'perubahan role dan profil satu transaksi');
   const menu=readFileSync('src/components/SideMenu.tsx','utf8');
   assert.ok(menu.indexOf("navigate('/brand-ambassador')") < menu.indexOf("navigate('/profil'); onClose(); }",menu.indexOf("navigate('/brand-ambassador')")),'menu ambassador sebelum profil');
   console.log('PASS UI ambassador/admin tiruan, retry idempoten, format dan pengaman nonaktif.');

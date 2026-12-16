@@ -37,6 +37,7 @@ try {
     }
     $uid = cp_user_id($conn, $data['token']);
     if (!$uid) ba_api_out(['ok'=>false,'message'=>'Sesi tidak valid. Silakan masuk kembali.'],401);
+    ba_assert_schema_ready($conn);
     ba_api_out(ba_dispatch($conn, (int)$uid, $data['action'] ?? '', $data));
 } catch (InvalidArgumentException $e) {
     ba_api_out(['ok'=>false,'message'=>$e->getMessage()],400);

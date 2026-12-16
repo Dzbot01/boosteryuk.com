@@ -44,6 +44,8 @@ $action = (string)($in['action'] ?? '');
    (semua riwayat > 1 tahun). Tidak pernah menggagalkan halaman walau tabelnya belum ada. */
 dr_maybe_run($conn);
 const AD_PAGE = 25;
+// Tetap nonaktif sampai seluruh jalur transaksi dan migrasi ambassador siap.
+const AD_BA_ROLE_READY = false;
 
 /* ---------- util skema ---------- */
 function ad_cols($conn, $table) {
@@ -294,7 +296,7 @@ if ($action === 'user_update') {
     $u = $st->get_result()->fetch_assoc(); $st->close();
     if (!$u) ad_out(['ok' => false, 'message' => 'User tidak ditemukan.'], 404);
     $c = ad_cols($conn, 'users');
-    $set = []; $types = ''; $args = [];
+    $set = []; $types = ''; $args = []; $baRole = null;
     if (isset($in['name'])) { $v = cp_str($in['name'], 80); if (mb_strlen($v) < 2) ad_out(['ok' => false, 'message' => 'Nama minimal 2 karakter.'], 400); $set[] = 'name = ?'; $types .= 's'; $args[] = $v; }
     if (isset($in['email'])) {
         $v = strtolower(trim((string)$in['email']));
@@ -311,19 +313,47 @@ if ($action === 'user_update') {
     $phoneCol = ad_pick($c, ['phone', 'whatsapp', 'no_hp', 'nomor']);
     if (isset($in['phone']) && $phoneCol) { $set[] = "`$phoneCol` = ?"; $types .= 's'; $args[] = mb_substr(preg_replace('/[^0-9+]/', '', (string)$in['phone']), 0, 20); }
     if (isset($in['role'])) {
-        // Jangan sampai nilai role baru diam-diam diubah menjadi user sebelum ledger siap.
-        if ($in['role'] === 'brand_ambassador' || ($u['role'] ?? '') === 'brand_ambassador') {
-            ad_out(['ok' => false, 'message' => 'Pengaturan role ambassador belum tersedia.'], 503);
+        if (AD_BA_ROLE_READY) {
+            if (!is_string($in['role']) || !in_array($in['role'], ['user', 'admin', 'brand_ambassador'], true)) {
+                ad_out(['ok' => false, 'message' => 'Role tidak valid.'], 400);
+            }
+            if (!empty($_SERVER['HTTP_X_CHILD_PANEL']) || cp_request_host() !== null) ad_out(['ok' => false, 'message' => 'Pengaturan role hanya untuk domain utama.'], 403);
+            // Semua perubahan role harus melewati mutex, bukan hanya yang awalnya ambassador.
+            $baRole = $in['role'];
+        } else {
+            // Jangan sampai nilai role baru diam-diam diubah menjadi user sebelum ledger siap.
+            if ($in['role'] === 'brand_ambassador' || ($u['role'] ?? '') === 'brand_ambassador') {
+                ad_out(['ok' => false, 'message' => 'Pengaturan role ambassador belum tersedia.'], 503);
+            }
+            $v = $in['role'] === 'admin' ? 'admin' : 'user';
+            if ($id === (int)$adminId && $v !== 'admin') ad_out(['ok' => false, 'message' => 'Tidak bisa mencabut role admin dari akun sendiri.'], 400);
+            $set[] = 'role = ?'; $types .= 's'; $args[] = $v;
         }
-        $v = $in['role'] === 'admin' ? 'admin' : 'user';
-        if ($id === (int)$adminId && $v !== 'admin') ad_out(['ok' => false, 'message' => 'Tidak bisa mencabut role admin dari akun sendiri.'], 400);
-        $set[] = 'role = ?'; $types .= 's'; $args[] = $v;
     }
     $plusCol = ad_pick($c, ['plus_active', 'is_plus']);
     if (isset($in['plus']) && $plusCol) { $set[] = "`$plusCol` = ?"; $types .= 'i'; $args[] = $in['plus'] ? 1 : 0; }
-    if (!$set) ad_out(['ok' => false, 'message' => 'Tidak ada perubahan.'], 400);
-    $types .= 'i'; $args[] = $id;
-    cp_q($conn, "UPDATE users SET " . implode(', ', $set) . " WHERE id = ?", $types, ...$args)->close();
+    if (!$set && $baRole === null) ad_out(['ok' => false, 'message' => 'Tidak ada perubahan.'], 400);
+    if ($baRole !== null) {
+        require_once __DIR__ . '/brand_ambassador_lib.php';
+        try {
+            ba_assert_schema_ready($conn);
+            ba_transaction($conn, function () use ($conn, $adminId, $id, $baRole, $set, $types, $args) {
+                ba_change_role_locked($conn, (int)$adminId, $id, $baRole);
+                if ($set) {
+                    $values = $args; $values[] = $id;
+                    cp_q($conn, "UPDATE users SET " . implode(', ', $set) . " WHERE id = ?", $types . 'i', ...$values)->close();
+                }
+            });
+        } catch (DomainException $e) {
+            ad_out(['ok' => false, 'message' => $e->getMessage()], 403);
+        } catch (Throwable $e) {
+            error_log('admin_data: perubahan role ambassador gagal');
+            ad_out(['ok' => false, 'message' => 'Data belum dapat disimpan. Periksa kesiapan sistem ambassador.'], 503);
+        }
+    } else {
+        $types .= 'i'; $args[] = $id;
+        cp_q($conn, "UPDATE users SET " . implode(', ', $set) . " WHERE id = ?", $types, ...$args)->close();
+    }
     $st = cp_q($conn, "SELECT * FROM users WHERE id = ? LIMIT 1", 'i', $id);
     ad_out(['ok' => true, 'user' => ad_user_row($conn, $st->get_result()->fetch_assoc()), 'message' => 'Data user tersimpan.']);
 }

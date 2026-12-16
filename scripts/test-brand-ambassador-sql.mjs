@@ -13,9 +13,19 @@ if (!process.env.BA_MARIADB_MODULE) {
   const actions = readFileSync('php-api/brand_ambassador_actions.php','utf8');
   // Ambil SQL aktual dari sumber PHP, bukan salinan yang bisa menyimpang.
   function sql(source, fragment) {
-    const double = [...source.matchAll(/"([^"\n]*(?:\n[^"\n]*)*)"/g)].map(m=>m[1]);
-    const single = [...source.matchAll(/'([^'\n]*(?:\n[^'\n]*)*)'/g)].map(m=>m[1]);
-    const found = [...double,...single].filter(s=>s.includes(fragment));
+    const starts = [...source.matchAll(/(?:cp_q|ba_row|ba_rows)\(\s*\$conn\s*,\s*(['"])/g)];
+    const found = [];
+    for (const start of starts) {
+      const quote = start[1], begin = start.index + start[0].length;
+      let end = begin;
+      while (end < source.length) {
+        if (source[end] === '\\') { end += 2; continue; }
+        if (source[end] === quote) break;
+        end++;
+      }
+      const text = source.slice(begin, end);
+      if (text.includes(fragment)) found.push(text);
+    }
     assert.equal(found.length,1,`query unik: ${fragment}`);
     return found[0].replaceAll('$offset','0').replaceAll('$mo','0').replaceAll('$wo','0');
   }
@@ -24,7 +34,26 @@ if (!process.env.BA_MARIADB_MODULE) {
     db.exec('CREATE TABLE riwayat_pesanan (id BIGINT PRIMARY KEY, status VARCHAR(16), price DECIMAL(15,2), service_name VARCHAR(255), created_at DATETIME(6)) ENGINE=InnoDB');
     db.execMulti(readFileSync('php-api/brand_ambassador.sql','utf8'));
     db.execMulti(readFileSync('php-api/brand_ambassador.sql','utf8'));
+    const engines = db.query(sql(lib,'SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES'));
+    assert.equal(engines.length,7, 'tabel transaksi ditemukan');
+    assert.ok(engines.every(row => String(row.ENGINE).toLowerCase() === 'innodb'), 'seluruh tabel transaksi InnoDB');
+    assert.match(db.query(sql(lib,"SHOW COLUMNS FROM users LIKE 'role'"))[0].Type,/^varchar\(32\)$/i);
     db.exec("INSERT INTO users VALUES (1,'Admin','admin@example.test','admin'),(2,'Satu','satu@example.test','brand_ambassador'),(3,'Dua','dua@example.test','brand_ambassador'),(4,'Lain','lain@example.test','user')");
+    const lock=sql(lib,'SELECT id FROM ba_mutex WHERE id=1 FOR UPDATE');
+    const role=sql(lib,'SELECT role FROM users WHERE id=? FOR UPDATE');
+    const active=sql(lib,'SELECT id FROM ba_memberships WHERE user_id=? AND ended_at IS NULL');
+    const setRole=sql(lib,'UPDATE users SET role=? WHERE id=?');
+    const join=sql(lib,'INSERT INTO ba_memberships (user_id, joined_at)');
+    db.exec('START TRANSACTION'); db.query(lock); assert.equal(db.query(role,[1])[0].role,'admin');
+    assert.equal(db.query(role,[4])[0].role,'user'); assert.equal(db.query(active,[4]).length,0);
+    db.exec(setRole,['brand_ambassador',4]); db.exec(join,[4]); db.exec('ROLLBACK');
+    assert.equal(db.query(role,[4])[0].role,'user'); assert.equal(db.query(active,[4]).length,0,'role dan periode rollback bersama');
+    db.exec('START TRANSACTION'); db.query(lock); db.exec(setRole,['brand_ambassador',4]); db.exec(join,[4]); db.exec('COMMIT');
+    assert.equal(db.query(active,[4]).length,1,'role membentuk satu periode');
+    const membership=db.query(active,[4])[0].id;
+    db.exec('START TRANSACTION'); db.query(lock); db.exec(setRole,['user',4]);
+    assert.equal(db.exec(sql(lib,'UPDATE ba_memberships SET ended_at=NOW(6)'),[membership]).affected,1); db.exec('COMMIT');
+    assert.equal(db.query(active,[4]).length,0,'role dicabut menutup periode');
     db.exec("INSERT INTO ba_memberships (user_id,joined_at) VALUES (2,NOW(6)),(3,NOW(6))");
     db.exec("INSERT INTO riwayat_pesanan VALUES (10,'pending',10000.01,'Layanan SMM',NOW(6)),(20,'pending',10000.00,'OTP Child',NOW(6))");
     db.exec('START TRANSACTION');

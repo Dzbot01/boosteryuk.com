@@ -10,7 +10,7 @@ class BaResult {
 }
 class BaConnection {
     public $users = [1 => 'admin', 2 => 'user', 3 => 'user'];
-    public $members = [], $withdrawals = [], $ledger = [], $insert_id = 0, $backup, $coerce = false, $locked = false;
+    public $members = [], $withdrawals = [], $ledger = [], $insert_id = 0, $backup, $coerce = false, $locked = false, $schemaOk = true, $roleType = 'varchar(32)';
     function begin_transaction() { $this->backup = serialize([$this->users, $this->members, $this->withdrawals, $this->insert_id]); $this->locked = false; return true; }
     function commit() { $this->backup = null; $this->locked = false; return true; }
     function rollback() { [$this->users, $this->members, $this->withdrawals, $this->insert_id] = unserialize($this->backup); $this->locked = false; return true; }
@@ -25,6 +25,11 @@ class BaStatement {
     function get_result() { return new BaResult($this->rows); }
     function execute() {
         $d = $this->db; $s = $this->sql; $p = $this->p;
+        if (str_starts_with($s, 'SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES')) {
+            foreach (['users','riwayat_pesanan','ba_mutex','ba_memberships','ba_orders','ba_commission_ledger','ba_withdrawals'] as $name) $this->rows[] = ['TABLE_NAME'=>$name, 'ENGINE'=>!$d->schemaOk && $name === 'users' ? 'MyISAM' : 'InnoDB'];
+            return true;
+        }
+        if (str_starts_with($s, 'SHOW COLUMNS FROM users')) { $this->rows = [['Type'=>$d->roleType]]; return true; }
         if ($s === 'SELECT id FROM ba_mutex WHERE id=1 FOR UPDATE') { $d->locked = true; $this->rows = [['id'=>1]]; return true; }
         if (!$d->locked) throw new RuntimeException('Query tanpa kunci.');
         if (str_starts_with($s, 'SELECT role FROM users')) { if (isset($d->users[$p[0]])) $this->rows = [['role'=>$d->users[$p[0]]]]; }
@@ -62,13 +67,31 @@ class BaStatement {
 }
 function eq($expected, $actual, $message) { if ($expected !== $actual) throw new RuntimeException($message . ': ' . var_export($actual, true)); }
 function rejected($fn, $message) { try { $fn(); } catch (DomainException | InvalidArgumentException | RuntimeException $e) { return; } throw new RuntimeException($message); }
+eq(true, ba_role_type_supported('varchar(16)'), 'varchar cukup panjang');
+eq(true, ba_role_type_supported("enum('user','admin','brand_ambassador')"), 'enum berisi semua role');
+eq(false, ba_role_type_supported('varchar(15)'), 'varchar terlalu pendek');
+eq(false, ba_role_type_supported("enum('user','admin')"), 'enum belum memiliki ambassador');
+eq(false, ba_role_type_supported('text'), 'tipe tidak diverifikasi ditolak');
 $db = new BaConnection();
+ba_assert_schema_ready($db);
+$db->schemaOk = false;
+rejected(fn()=>ba_assert_schema_ready($db), 'tabel non-InnoDB ditolak');
+$db->schemaOk = true; $db->roleType = 'varchar(15)';
+rejected(fn()=>ba_assert_schema_ready($db), 'role terlalu pendek ditolak');
+$db->roleType = 'varchar(32)';
 rejected(fn()=>ba_change_role($db, 3, 2, 'brand_ambassador'), 'non-admin mengubah role');
 rejected(fn()=>ba_change_role($db, 1, 1, 'user'), 'admin menghapus role sendiri');
 $db->coerce = true;
 rejected(fn()=>ba_change_role($db, 1, 2, 'brand_ambassador'), 'kolom enum tidak mendukung');
 eq('user', $db->users[2], 'rollback role gagal');
 $db->coerce = false;
+rejected(fn()=>ba_transaction($db, function () use ($db) {
+    ba_change_role_locked($db, 1, 2, 'brand_ambassador');
+    // Simulasi update nama/email dalam request yang sama gagal.
+    throw new RuntimeException('Gagal memperbarui data user.');
+}), 'gagal simpan gabungan harus rollback');
+eq('user', $db->users[2], 'role gabungan di-rollback');
+eq(0, count($db->members), 'periode gabungan di-rollback');
 eq(true, ba_change_role($db, 1, 2, 'brand_ambassador'), 'buka periode');
 eq(false, ba_change_role($db, 1, 2, 'brand_ambassador'), 'pengulangan role');
 eq(1, count($db->members), 'tidak ada periode ganda');

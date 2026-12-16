@@ -12,6 +12,32 @@
 require_once __DIR__ . '/brand_ambassador_money.php';
 require_once __DIR__ . '/child_panel_lib.php'; // cp_q
 
+/** Pastikan kolom role menyimpan semua nilai tanpa pemotongan atau perubahan ENUM. */
+function ba_role_type_supported($type) {
+    if (!is_string($type)) return false;
+    if (preg_match('/^(?:var)?char\((\d+)\)$/iD', $type, $m)) return (int)$m[1] >= strlen('brand_ambassador');
+    if (!preg_match('/^enum\((.*)\)$/iD', $type, $m)) return false;
+    preg_match_all("/'((?:[^'\\\\]|\\\\.)*)'/", $m[1], $matches);
+    $values = array_map('stripcslashes', $matches[1]);
+    return count(array_intersect(['user', 'admin', 'brand_ambassador'], $values)) === 3;
+}
+
+/** Fail closed bila tabel transaksi belum ada/ bukan InnoDB atau role terlalu pendek. */
+function ba_assert_schema_ready($conn) {
+    $required = ['users','riwayat_pesanan','ba_mutex','ba_memberships','ba_orders','ba_commission_ledger','ba_withdrawals'];
+    $st = cp_q($conn, "SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('users','riwayat_pesanan','ba_mutex','ba_memberships','ba_orders','ba_commission_ledger','ba_withdrawals')");
+    try { $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC); }
+    finally { $st->close(); }
+    $seen = [];
+    foreach ($rows as $r) {
+        $name = strtolower((string)($r['TABLE_NAME'] ?? ''));
+        if (in_array($name, $required, true) && strtolower((string)($r['ENGINE'] ?? '')) === 'innodb') $seen[$name] = true;
+    }
+    foreach ($required as $name) if (empty($seen[$name])) throw new RuntimeException('Skema transaksi ambassador belum siap.');
+    $col = ba_row($conn, "SHOW COLUMNS FROM users LIKE 'role'");
+    if (!$col || !ba_role_type_supported((string)($col['Type'] ?? ''))) throw new RuntimeException('Kolom role belum mendukung ambassador.');
+}
+
 /** @return array|null */
 function ba_row($conn, $sql, $types = '', ...$args) {
     $st = cp_q($conn, $sql, $types, ...$args);
@@ -57,35 +83,40 @@ function ba_open_membership($conn, $uid) {
     return $rows ? (int)$rows[0]['id'] : null;
 }
 
-/** Ubah role saja, atomik dengan periode ambassador. Admin dan target harus ID sesi DB. */
-function ba_change_role($conn, $adminId, $userId, $newRole) {
+/** Harus di dalam ba_transaction; dapat digabung dengan perubahan data user. */
+function ba_change_role_locked($conn, $adminId, $userId, $newRole) {
     if (!is_int($adminId) || $adminId < 1 || !is_int($userId) || $userId < 1 ||
         !in_array($newRole, ['user', 'admin', 'brand_ambassador'], true)) {
         throw new InvalidArgumentException('Role atau user tidak valid.');
     }
-    return ba_transaction($conn, function () use ($conn, $adminId, $userId, $newRole) {
-        ba_require_admin_role($conn, $adminId);
-        $oldRole = ba_user_role($conn, $userId);
-        if ($adminId === $userId && $newRole !== 'admin') throw new DomainException('Tidak bisa mencabut role admin dari akun sendiri.');
-        $open = ba_open_membership($conn, $userId);
-        if (($oldRole === 'brand_ambassador') !== ($open !== null)) {
-            throw new RuntimeException('Periode ambassador tidak sesuai dengan role.');
-        }
-        if ($oldRole === $newRole) return false;
-        $st = cp_q($conn, 'UPDATE users SET role=? WHERE id=?', 'si', $newRole, $userId);
+    ba_require_admin_role($conn, $adminId);
+    $oldRole = ba_user_role($conn, $userId);
+    if ($adminId === $userId && $newRole !== 'admin') throw new DomainException('Tidak bisa mencabut role admin dari akun sendiri.');
+    $open = ba_open_membership($conn, $userId);
+    if (($oldRole === 'brand_ambassador') !== ($open !== null)) {
+        throw new RuntimeException('Periode ambassador tidak sesuai dengan role.');
+    }
+    if ($oldRole === $newRole) return false;
+    $st = cp_q($conn, 'UPDATE users SET role=? WHERE id=?', 'si', $newRole, $userId);
+    $st->close();
+    // ENUM/VARCHAR yang terlalu pendek dapat menyimpan nilai berbeda tanpa error.
+    if (ba_user_role($conn, $userId) !== $newRole) throw new RuntimeException('Kolom role belum mendukung Brand Ambassador.');
+    if ($oldRole === 'brand_ambassador') {
+        $st = cp_q($conn, 'UPDATE ba_memberships SET ended_at=NOW(6) WHERE id=? AND ended_at IS NULL', 'i', $open);
+        $n = $st->affected_rows; $st->close();
+        if ($n !== 1) throw new RuntimeException('Gagal menutup periode ambassador.');
+    }
+    if ($newRole === 'brand_ambassador') {
+        $st = cp_q($conn, 'INSERT INTO ba_memberships (user_id, joined_at) VALUES (?, NOW(6))', 'i', $userId);
         $st->close();
-        // ENUM/VARCHAR yang terlalu pendek dapat menyimpan nilai berbeda tanpa error.
-        if (ba_user_role($conn, $userId) !== $newRole) throw new RuntimeException('Kolom role belum mendukung Brand Ambassador.');
-        if ($oldRole === 'brand_ambassador') {
-            $st = cp_q($conn, 'UPDATE ba_memberships SET ended_at=NOW(6) WHERE id=? AND ended_at IS NULL', 'i', $open);
-            $n = $st->affected_rows; $st->close();
-            if ($n !== 1) throw new RuntimeException('Gagal menutup periode ambassador.');
-        }
-        if ($newRole === 'brand_ambassador') {
-            $st = cp_q($conn, 'INSERT INTO ba_memberships (user_id, joined_at) VALUES (?, NOW(6))', 'i', $userId);
-            $st->close();
-        }
-        return true;
+    }
+    return true;
+}
+
+/** Ubah role saja, atomik dengan periode ambassador. Admin dan target harus ID sesi DB. */
+function ba_change_role($conn, $adminId, $userId, $newRole) {
+    return ba_transaction($conn, function () use ($conn, $adminId, $userId, $newRole) {
+        return ba_change_role_locked($conn, $adminId, $userId, $newRole);
     });
 }
 
