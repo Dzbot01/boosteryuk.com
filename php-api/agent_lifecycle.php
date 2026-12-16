@@ -107,6 +107,9 @@ function agent_mark_linked($conn, $orderId, $uid) {
             $base = isset($d['harga_dasar']) ? (float)$d['harga_dasar'] : (float)$row['price'];
             cp_record_order($conn, (int)$d['child_panel_id'], (int)$uid, $orderId, 'agent', $row['service_name'], $row['quantity'], $row['price'], $base);
         } catch (Throwable $e) { /* pencatatan pendapatan gagal tidak membatalkan status */ }
+    } elseif (is_file(__DIR__ . '/brand_ambassador_lib.php')) {
+        require_once __DIR__ . '/brand_ambassador_lib.php';
+        if (function_exists('ba_credit_order_commission')) ba_credit_order_commission($conn, $orderId, (int)$uid);
     }
     return true;
 }

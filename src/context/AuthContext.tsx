@@ -50,6 +50,7 @@ type AuthContextType = {
   user: User | null;
   loading: boolean;
   isAdmin: boolean;
+  isBrandAmbassador: boolean;
   login: (username: string, password: string) => Promise<{ok: boolean, message?: string}>;
   /** Login/daftar via Google (ID token dari Google Identity Services) -> google_auth.php. */
   loginWithGoogle: (credential: string) => Promise<{ok: boolean, message?: string}>;
@@ -69,6 +70,7 @@ export function AuthProvider({children}: {children: React.ReactNode}){
   const [loading, setLoading] = useState(true);
 
   const isAdmin = user?.role === 'admin';
+  const isBrandAmbassador = String(user?.role || '').toLowerCase() === 'brand_ambassador';
   // Refresh saat sudah login dilakukan diam-diam (tanpa layar loading) agar halaman tidak di-unmount.
   const userRef = useRef<User | null>(null);
   userRef.current = user;
@@ -320,7 +322,7 @@ const refresh = async () => {
     setUser(null);
   }
 
-  return <AuthContext.Provider value={{user, loading, isAdmin, login, loginWithGoogle, register, logout, refresh, updateUser, topUp, activatePlus, setAvatar}}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{user, loading, isAdmin, isBrandAmbassador, login, loginWithGoogle, register, logout, refresh, updateUser, topUp, activatePlus, setAvatar}}>{children}</AuthContext.Provider>
 }
 
 export const useAuth = () => {

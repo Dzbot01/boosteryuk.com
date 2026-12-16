@@ -224,6 +224,9 @@ function otp_complete($conn, $o, $code, $notify = true) {
         try { otp_call('setStatus', ['id' => $o['activation_id'], 'status' => 6]); } catch (Throwable $e) { /* abaikan */ }
         if ($o['child_panel_id']) {
             try { cp_record_order($conn, (int)$o['child_panel_id'], (int)$o['user_id'], $o['order_id'], 'otp', 'OTP ' . $o['service_name'] . ' • ' . $o['country_name'], 1, $o['price'], $o['base_price']); } catch (Throwable $e) { /* abaikan */ }
+        } elseif (is_file(__DIR__ . '/brand_ambassador_lib.php')) {
+            require_once __DIR__ . '/brand_ambassador_lib.php';
+            if (function_exists('ba_credit_order_commission')) ba_credit_order_commission($conn, $o['order_id'], (int)$o['user_id']);
         }
     }
 }

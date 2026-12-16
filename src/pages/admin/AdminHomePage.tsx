@@ -2,9 +2,10 @@ import AdminDataDot from '../../components/AdminDataDot';
 import { useAdminNotifications } from '../../context/AdminNotificationsContext';
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { Gift, Settings, Server, Shield, ArrowUpRight, Database, DollarSign, Globe, Banknote, Crown, ClipboardList, Users, Wallet } from 'lucide-react';
+import { Award, Gift, Settings, Server, Shield, ArrowUpRight, Database, DollarSign, Globe, Banknote, Crown, ClipboardList, Users, Wallet } from 'lucide-react';
 import { nexspaceApi } from '../../services/nexspaceApi';
 import { withdrawApi } from '../../services/childPanelApi';
+import { brandAmbassadorApi } from '../../services/brandAmbassadorApi';
 import Reveal from '../../components/Reveal';
 import { useAuth } from '../../context/AuthContext';
 import { useSiteSettings } from '../../context/SiteSettingsContext';
@@ -63,6 +64,13 @@ const CARDS = [
     color: 'from-amber-500 to-orange-600',
   },
   {
+    path: '/admin/brand-ambassador',
+    icon: Award,
+    title: 'Brand Ambassador',
+    desc: 'Data user role Brand Ambassador, tanggal bergabung, pendapatan komisi 1%, dan request withdraw.',
+    color: 'from-emerald-500 to-teal-600',
+  },
+  {
     path: '/admin/nexspace',
     icon: Crown,
     title: 'NexSpace Pro Request',
@@ -92,9 +100,13 @@ export default function AdminHomePage() {
   const { settings } = useSiteSettings();
   const [pendingWd, setPendingWd] = useState(0);
   const [pendingNx, setPendingNx] = useState(0);
+  const [pendingBa, setPendingBa] = useState(0);
   useEffect(() => {
     void withdrawApi.list('pending').then((r) => r.ok && setPendingWd(r.counts?.pending || 0));
     void nexspaceApi.adminList('pending').then((r) => r.ok && setPendingNx(r.counts?.pending || 0));
+    if (!IS_CHILD_PANEL) {
+      void brandAmbassadorApi.adminList('proses').then((r) => r.ok && setPendingBa(r.counts?.proses || 0));
+    }
   }, []);
 
   return (
@@ -124,7 +136,7 @@ export default function AdminHomePage() {
       </Reveal>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {CARDS.filter((c) => !IS_CHILD_PANEL || c.path !== '/admin/squad-verified-ml').map((c, i) => (
+        {CARDS.filter((c) => !IS_CHILD_PANEL || !['/admin/squad-verified-ml', '/admin/brand-ambassador'].includes(c.path)).map((c, i) => (
           <Reveal key={c.path} delay={60 + i * 50}>
             <button
               onClick={() => { markRead(c.path);navigate(c.path); }}
@@ -141,6 +153,9 @@ export default function AdminHomePage() {
               )}
               {c.path === '/admin/withdraw' && pendingWd > 0 && (
                 <span className="absolute right-5 top-5 rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white">{pendingWd} menunggu</span>
+              )}
+              {c.path === '/admin/brand-ambassador' && pendingBa > 0 && (
+                <span className="absolute right-5 top-5 rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white">{pendingBa} proses</span>
               )}
               <h2 className="mt-4 font-display text-[18px] font-extrabold tracking-tight text-slate-900 dark:text-white">
                 {c.title}

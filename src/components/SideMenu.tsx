@@ -2,6 +2,7 @@ import UserAvatar from './UserAvatar';
 import AdminDataDot from './AdminDataDot';
 import { useAdminNotifications } from '../context/AdminNotificationsContext';
 import {
+  Award,
   Home,
   Gift,
   History,
@@ -217,6 +218,7 @@ export const ADMIN_MENU = [
   { id: 'deposits' as const, icon: Wallet, label: 'Data Deposit', desc: 'Deposit terbaru', path: '/admin/deposit' },
   { id: 'childpanel' as const, icon: Globe, label: 'Child Panel', desc: 'Subdomain reseller', path: '/admin/child-panel' },
   { id: 'withdraw' as const, icon: Wallet, label: 'Request Withdraw Child Panel', desc: 'Permintaan pencairan pendapatan', path: '/admin/withdraw' },
+  { id: 'brand-ambassador' as const, icon: Award, label: 'Brand Ambassador', desc: 'Data ambassador & request withdraw', path: '/admin/brand-ambassador' },
   { id: 'profit' as const, icon: DollarSign, label: 'My Profit', desc: 'Ringkasan keuangan', path: '/admin/profit' },
   { id: 'website' as const, icon: Settings, label: 'Pengaturan Website', desc: 'Logo, brand & musik', path: '/admin/website' },
   { id: 'ppob-news' as const, icon: Newspaper, label: 'News Update PPOB', desc: 'Berita & kartu promo halaman PPOB', path: '/admin/ppob-news' },
@@ -267,7 +269,7 @@ export function getUserMenuItems(signedIn: boolean, isAdmin: boolean, child: boo
 }
 
 export function getAdminMenuItems(child: boolean) {
-  return ADMIN_MENU.filter(item => !['withdraw','events','squad-verified-ml'].includes(item.id) || !child);
+  return ADMIN_MENU.filter(item => !['withdraw','events','squad-verified-ml','brand-ambassador'].includes(item.id) || !child);
 }
 
 const rupiah = (n?: number | null) =>
@@ -283,7 +285,7 @@ const rupiah = (n?: number | null) =>
  *           Ikon profil, saldo, Profil & Pengaturan & Keluar berada di footer side menu ini. Playground tetap di header.
  */
 export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, isBrandAmbassador, logout } = useAuth();
   const { markRead } = useAdminNotifications();
   const { settings } = useSiteSettings();
   // Child panel: pemilik panel (admin ke-2) mendapat menu Admin Panel Toko.
@@ -361,7 +363,11 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
     : menuItems;
   const adminTampil = qMenu ? adminItems.filter((item) => kenaCari(item.label, item.desc)) : adminItems;
   const panelOwnerCocok = kenaCari('Admin Panel Toko', 'Pendapatan, pesanan & user panel');
-  const hasilCari = (isAdmin ? adminTampil.length : menuTampil.length) + (!isAdmin && isPanelOwner && panelOwnerCocok ? 1 : 0);
+  const showBrandAmbassadorMenu = !isAdmin && (Boolean(isBrandAmbassador) || String(user?.role || '').toLowerCase() === 'brand_ambassador') && !IS_CHILD_PANEL;
+  const baCocok = kenaCari('Brand Ambassador', 'Komisi 1% & request withdraw');
+  const hasilCari = (isAdmin ? adminTampil.length : menuTampil.length)
+    + (!isAdmin && isPanelOwner && panelOwnerCocok ? 1 : 0)
+    + (showBrandAmbassadorMenu && baCocok ? 1 : 0);
   const cariKosong = !!qMenu && hasilCari === 0;
 
   const handleNav = (id: PageId) => {
@@ -687,6 +693,21 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
                   <p className="truncate font-display text-[12px] font-extrabold text-cyan-700 dark:text-cyan-400">{rupiah(user.balance)}</p>
                 </div>
               </div>
+              {showBrandAmbassadorMenu && (
+                <button
+                  onClick={() => { navigate('/brand-ambassador'); onClose(); }}
+                  aria-current={pathname.startsWith('/brand-ambassador') ? 'page' : undefined}
+                  data-menu-brand-ambassador="true"
+                  className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                    pathname.startsWith('/brand-ambassador')
+                      ? 'by-menu-text'
+                      : 'text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/20'
+                  }`}
+                >
+                  <Award className="h-[17px] w-[17px] shrink-0" strokeWidth={2} />
+                  Brand Ambassador
+                </button>
+              )}
               <button
                 onClick={() => { navigate('/profil'); onClose(); }}
                 className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
@@ -704,6 +725,17 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
             </div>
           ) : (
             <>
+              {showBrandAmbassadorMenu && (
+                <button
+                  onClick={() => { navigate('/brand-ambassador'); onClose(); }}
+                  title="Brand Ambassador"
+                  aria-label="Brand Ambassador"
+                  aria-current={pathname.startsWith('/brand-ambassador') ? 'page' : undefined}
+                  className={railRow(pathname.startsWith('/brand-ambassador'))}
+                >
+                  <Award className="h-5 w-5" strokeWidth={2} />
+                </button>
+              )}
               <button
                 onClick={() => { navigate('/profil'); onClose(); }}
                 title="Profil & Pengaturan"

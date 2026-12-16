@@ -159,10 +159,11 @@ if ($action === 'order_id') {
         $duplicate=$st->get_result()->fetch_assoc(); $st->close();
         if ($duplicate) { $conn->rollback(); ad_out(['ok'=>false,'message'=>'ID sudah digunakan pesanan lain.'],409); }
         cp_q($conn,'UPDATE riwayat_pesanan SET order_id=? WHERE id=?','si',$new,$id)->close();
-        foreach (['smm_order_profit','child_panel_orders'] as $table) {
+        foreach (['smm_order_profit','child_panel_orders','brand_ambassador_commissions'] as $table) {
             if (ad_cols($conn,$table)) {
                 $kind = $table === 'child_panel_orders' ? " AND kind='smm'" : '';
-                cp_q($conn,"UPDATE $table SET order_id=? WHERE order_id=? AND user_id=?$kind",'ssi',$new,$o['order_id'],(int)$o['user_id'])->close();
+                $ucol = $table === 'brand_ambassador_commissions' ? 'buyer_user_id' : 'user_id';
+                cp_q($conn,"UPDATE $table SET order_id=? WHERE order_id=? AND $ucol=?$kind",'ssi',$new,$o['order_id'],(int)$o['user_id'])->close();
             }
         }
         cp_q($conn,'INSERT INTO admin_order_id_log (history_id,admin_id,old_id,new_id) VALUES (?,?,?,?)','iiss',$id,$adminId,$o['order_id'],$new)->close();
@@ -250,8 +251,18 @@ if ($action === 'orders') {
 if ($action === 'order_status') {
     $status = (string)($in['status'] ?? '');
     if (!in_array($status, ['pending', 'proses', 'selesai', 'batal'], true)) ad_out(['ok' => false, 'message' => 'Status tidak valid.'], 400);
-    $st = cp_q($conn, "UPDATE riwayat_pesanan SET status = ? WHERE id = ? AND order_id NOT LIKE 'EVG%' AND service_name NOT LIKE 'Event Merchant:%'", 'si', $status, (int)($in['id'] ?? 0));
+    $ordId = (int)($in['id'] ?? 0);
+    $st = cp_q($conn, "UPDATE riwayat_pesanan SET status = ? WHERE id = ? AND order_id NOT LIKE 'EVG%' AND service_name NOT LIKE 'Event Merchant:%'", 'si', $status, $ordId);
     $st->close();
+    if ($status === 'selesai' && $ordId > 0 && is_file(__DIR__ . '/brand_ambassador_lib.php')) {
+        require_once __DIR__ . '/brand_ambassador_lib.php';
+        $stOrd = cp_q($conn, "SELECT order_id, user_id FROM riwayat_pesanan WHERE id = ? AND status = 'selesai' LIMIT 1", 'i', $ordId);
+        $ordRow = $stOrd->get_result()->fetch_assoc();
+        $stOrd->close();
+        if ($ordRow && function_exists('ba_credit_order_commission')) {
+            ba_credit_order_commission($conn, $ordRow['order_id'], (int)$ordRow['user_id']);
+        }
+    }
     ad_out(['ok' => true, 'message' => 'Status diperbarui bila pesanan dapat diubah (transaksi Event tetap final; saldo user tidak berubah).']);
 }
 
@@ -310,9 +321,12 @@ if ($action === 'user_update') {
     }
     $phoneCol = ad_pick($c, ['phone', 'whatsapp', 'no_hp', 'nomor']);
     if (isset($in['phone']) && $phoneCol) { $set[] = "`$phoneCol` = ?"; $types .= 's'; $args[] = mb_substr(preg_replace('/[^0-9+]/', '', (string)$in['phone']), 0, 20); }
+    $newRole = null;
     if (isset($in['role'])) {
-        $v = $in['role'] === 'admin' ? 'admin' : 'user';
+        $reqRole = strtolower(trim((string)$in['role']));
+        $v = in_array($reqRole, ['user', 'admin', 'brand_ambassador'], true) ? $reqRole : 'user';
         if ($id === (int)$adminId && $v !== 'admin') ad_out(['ok' => false, 'message' => 'Tidak bisa mencabut role admin dari akun sendiri.'], 400);
+        $newRole = $v;
         $set[] = 'role = ?'; $types .= 's'; $args[] = $v;
     }
     $plusCol = ad_pick($c, ['plus_active', 'is_plus']);
@@ -320,6 +334,10 @@ if ($action === 'user_update') {
     if (!$set) ad_out(['ok' => false, 'message' => 'Tidak ada perubahan.'], 400);
     $types .= 'i'; $args[] = $id;
     cp_q($conn, "UPDATE users SET " . implode(', ', $set) . " WHERE id = ?", $types, ...$args)->close();
+    if ($newRole === 'brand_ambassador' && is_file(__DIR__ . '/brand_ambassador_lib.php')) {
+        require_once __DIR__ . '/brand_ambassador_lib.php';
+        if (function_exists('ba_ensure_ambassador')) ba_ensure_ambassador($conn, $id);
+    }
     $st = cp_q($conn, "SELECT * FROM users WHERE id = ? LIMIT 1", 'i', $id);
     ad_out(['ok' => true, 'user' => ad_user_row($conn, $st->get_result()->fetch_assoc()), 'message' => 'Data user tersimpan.']);
 }
