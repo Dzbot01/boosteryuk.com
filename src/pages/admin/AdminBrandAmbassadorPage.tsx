@@ -1,12 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Award, Check, CircleAlert, Loader2, X } from 'lucide-react';
-import AdminShell, { adminCard } from './AdminShell';
 import {
+  Award,
+  Check,
+  CircleAlert,
+  ImageIcon,
+  Loader2,
+  MapPin,
+  Save,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import AdminShell, { adminCard } from './AdminShell';
+import { invalidateBaBannerCache } from '../../components/BrandAmbassadorBanner';
+import {
+  BA_BANNER_SLOT_META,
   brandAmbassadorApi,
   formatWaktuBa,
+  resolveBaBannerUrl,
   rupiahBa,
   type BaAdminMember,
   type BaAdminWithdrawal,
+  type BaBanner,
+  type BaBannerSlot,
   type BaCounts,
   type BaWithdrawStatus,
 } from '../../services/brandAmbassadorApi';
@@ -30,14 +46,45 @@ const STATUS_BADGE: Record<BaWithdrawStatus, { label: string; cls: string }> = {
   },
 };
 
-/** Admin utama: data user role Brand Ambassador + tabel request withdraw di bawahnya. */
+const inputCls =
+  'h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-[13px] text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-900 dark:text-white';
+
+const MAX_BANNER_BYTES = 2 * 1024 * 1024;
+
+function getSlotBanner(banners: BaBanner[], slot: BaBannerSlot): BaBanner {
+  const found = banners.find((b) => b.slot === slot);
+  const meta = BA_BANNER_SLOT_META[slot];
+  return (
+    found || {
+      slot,
+      page: meta.page,
+      label: meta.label,
+      description: meta.description,
+      installed: false,
+      active: false,
+      ambassador_user_id: null,
+      ambassador_name: '',
+      ambassador_username: null,
+      image_url: '',
+      is_data_url: false,
+      link_url: '',
+      alt_text: '',
+      version: '',
+      updated_at: null,
+    }
+  );
+}
+
+/** Admin utama: data user role Brand Ambassador, tabel request withdraw, & peta posisi gambar BA. */
 export default function AdminBrandAmbassadorPage() {
   const [members, setMembers] = useState<BaAdminMember[] | null>(null);
   const [withdrawals, setWithdrawals] = useState<BaAdminWithdrawal[] | null>(null);
+  const [banners, setBanners] = useState<BaBanner[]>([]);
   const [counts, setCounts] = useState<BaCounts>({ proses: 0, sukses: 0 });
   const [totals, setTotals] = useState<BaCounts>({ proses: 0, sukses: 0 });
   const [filter, setFilter] = useState<Filter>('all');
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [editingSlot, setEditingSlot] = useState<BaBannerSlot | null>(null);
   const [err, setErr] = useState('');
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
 
@@ -54,6 +101,7 @@ export default function AdminBrandAmbassadorPage() {
     }
     setMembers(r.ambassadors || []);
     setWithdrawals(r.withdrawals || []);
+    setBanners(r.banners || []);
     if (r.counts) setCounts(r.counts);
     if (r.totals) setTotals(r.totals);
   }, [filter]);
@@ -79,18 +127,23 @@ export default function AdminBrandAmbassadorPage() {
     }
     if (r.ambassadors) setMembers(r.ambassadors);
     if (r.withdrawals) setWithdrawals(r.withdrawals);
+    if (r.banners) setBanners(r.banners);
     if (r.counts) setCounts(r.counts);
     if (r.totals) setTotals(r.totals);
     setToast({ ok: true, msg: r.message || 'Status withdraw diperbarui.' });
   };
 
   const totalSaldoTersedia = (members || []).reduce((acc, m) => acc + (m.available || 0), 0);
+  const slotAfterHero = getSlotBanner(banners, 'dashboard_after_hero');
+  const slotBeforeReviews = getSlotBanner(banners, 'dashboard_before_reviews');
+  const slotOverviewTop = getSlotBanner(banners, 'overview_top');
+  const installedBannerCount = [slotAfterHero, slotBeforeReviews, slotOverviewTop].filter((b) => b.installed).length;
 
   return (
     <AdminShell
       wide
       title="Brand Ambassador"
-      desc="Data user dengan role Brand Ambassador, tanggal bergabung, pendapatan komisi 1% (khusus transaksi sukses root domain), serta tabel request withdraw di bawahnya."
+      desc="Data user dengan role Brand Ambassador, tanggal bergabung, pendapatan komisi 1% (khusus transaksi sukses root domain), request withdraw, serta peta posisi gambar BA."
       loading={members === null || withdrawals === null}
       onRefresh={() => void load(filter)}
     >
@@ -195,7 +248,7 @@ export default function AdminBrandAmbassadorPage() {
         </div>
       </div>
 
-      {/* Modal Tabel 2 (Bawah): Request Withdraw Brand Ambassador */}
+      {/* Modal Tabel 2 (Tengah): Request Withdraw Brand Ambassador */}
       <div className={`${adminCard} mt-6 overflow-hidden`} data-admin-ba-withdrawals="true">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-700/60">
           <div>
@@ -312,6 +365,122 @@ export default function AdminBrandAmbassadorPage() {
         </div>
       </div>
 
+      {/* Modal 3 (Peta Posisi Gambar BA): Dashboard & Overview */}
+      <div className={`${adminCard} mt-6 overflow-hidden`} data-admin-ba-map="true">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4 dark:border-slate-700/60">
+          <div>
+            <h2 className="flex items-center gap-2 font-display text-[17px] font-extrabold text-slate-900 dark:text-white">
+              <MapPin className="h-5 w-5 text-violet-600 dark:text-violet-400" />
+              Peta Posisi Gambar BA
+            </h2>
+            <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
+              Klik salah satu slot pada peta halaman Dashboard atau Overview untuk memasang, mengganti, atau menghapus foto promote Brand Ambassador.
+            </p>
+          </div>
+          <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[11px] font-bold text-violet-700 ring-1 ring-violet-200 dark:bg-violet-900/30 dark:text-violet-300 dark:ring-violet-700/50">
+            {installedBannerCount} / 3 Slot Terpasang
+          </span>
+        </div>
+
+        <div className="grid gap-5 p-5 lg:grid-cols-2">
+          {/* Peta Halaman Dashboard */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-900/40">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-[13.5px] font-extrabold text-slate-900 dark:text-white">
+                Halaman Dashboard (/)
+              </h3>
+              <span className="rounded-md bg-slate-200/80 px-2 py-0.5 text-[10.5px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                Desktop &amp; Mobile
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white/80 px-3 py-2.5 text-center text-[11.5px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400">
+                Hero Section
+              </div>
+
+              <MapSlotButton
+                banner={slotAfterHero}
+                positionTag="Slot 1 · Setelah Hero Section"
+                onClick={() => setEditingSlot('dashboard_after_hero')}
+              />
+
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white/80 px-3 py-2.5 text-center text-[11.5px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400">
+                Top Service &amp; Video Dashboard
+              </div>
+
+              <MapSlotButton
+                banner={slotBeforeReviews}
+                positionTag="Slot 2 · Sebelum Modal Kata Mereka"
+                onClick={() => setEditingSlot('dashboard_before_reviews')}
+              />
+
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white/80 px-3 py-2.5 text-center text-[11.5px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400">
+                Modal “Apa kata mereka.” (Ulasan)
+              </div>
+            </div>
+          </div>
+
+          {/* Peta Halaman Overview */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-900/40">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="text-[13.5px] font-extrabold text-slate-900 dark:text-white">
+                Halaman Overview (/overview)
+              </h3>
+              <span className="rounded-md bg-slate-200/80 px-2 py-0.5 text-[10.5px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                Mobile Ikuti Desktop
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              <MapSlotButton
+                banner={slotOverviewTop}
+                positionTag="Slot 3 · Bagian Atas Sebelum Grid Data Statistik"
+                onClick={() => setEditingSlot('overview_top')}
+              />
+
+              <div className="grid grid-cols-2 gap-2 rounded-xl border border-dashed border-slate-300 bg-white/80 p-2.5 dark:border-slate-700 dark:bg-slate-800/70">
+                {['Sisa Saldo', 'Pesanan Bulan Ini', 'VPS Aktif', 'AI Agent Aktif'].map((lbl) => (
+                  <div
+                    key={lbl}
+                    className="rounded-lg bg-slate-100 px-2 py-2 text-center text-[10.5px] font-semibold text-slate-500 dark:bg-slate-900/60 dark:text-slate-400"
+                  >
+                    {lbl}
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="rounded-xl border border-dashed border-slate-300 bg-white/80 px-3 py-3 text-center text-[11px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400">
+                  Layanan Rekomendasi
+                </div>
+                <div className="rounded-xl border border-dashed border-slate-300 bg-white/80 px-3 py-3 text-center text-[11px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400">
+                  Berita / Informasi
+                </div>
+              </div>
+              <p className="pt-1 text-[11.5px] leading-relaxed text-slate-500 dark:text-slate-400">
+                Catatan tampilan mobile: banner di bagian atas Overview otomatis menyesuaikan lebar &amp; proporsi tampilan desktop agar tidak terpotong.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {editingSlot && (
+        <BannerEditorModal
+          slot={editingSlot}
+          banner={getSlotBanner(banners, editingSlot)}
+          members={members || []}
+          onClose={() => setEditingSlot(null)}
+          onSaved={(updatedList, msg) => {
+            invalidateBaBannerCache();
+            setBanners(updatedList);
+            setEditingSlot(null);
+            setToast({ ok: true, msg });
+          }}
+        />
+      )}
+
       {toast && (
         <div
           role="alert"
@@ -325,5 +494,305 @@ export default function AdminBrandAmbassadorPage() {
         </div>
       )}
     </AdminShell>
+  );
+}
+
+function MapSlotButton({
+  banner,
+  positionTag,
+  onClick,
+}: {
+  banner: BaBanner;
+  positionTag: string;
+  onClick: () => void;
+}) {
+  const imgSrc = resolveBaBannerUrl(banner.image_url);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-admin-ba-slot={banner.slot}
+      className={`group flex w-full items-center gap-3 rounded-xl border-2 p-2.5 text-left transition-all hover:-translate-y-0.5 ${
+        banner.installed && banner.active
+          ? 'border-emerald-400 bg-emerald-50/70 dark:border-emerald-600 dark:bg-emerald-950/30'
+          : banner.installed
+            ? 'border-amber-300 bg-amber-50/70 dark:border-amber-600 dark:bg-amber-950/30'
+            : 'border-violet-300 border-dashed bg-violet-50/60 hover:border-violet-500 dark:border-violet-700 dark:bg-violet-950/25'
+      }`}
+    >
+      {banner.installed && imgSrc ? (
+        <img
+          src={imgSrc}
+          alt={banner.alt_text || banner.label}
+          className="h-14 w-24 shrink-0 rounded-lg border border-slate-200 bg-white object-cover dark:border-slate-700 dark:bg-slate-800"
+        />
+      ) : (
+        <div className="flex h-14 w-24 shrink-0 items-center justify-center rounded-lg border border-violet-200 bg-white/80 text-violet-400 dark:border-violet-800 dark:bg-slate-900">
+          <ImageIcon className="h-5 w-5" />
+        </div>
+      )}
+
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-extrabold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+          {positionTag}
+        </p>
+        <p className="mt-0.5 truncate text-[12.5px] font-bold text-slate-800 dark:text-slate-100">
+          {banner.installed
+            ? banner.ambassador_name
+              ? `Milik: ${banner.ambassador_name}`
+              : 'Gambar promo terpasang'
+            : 'Klik untuk pasang gambar BA'}
+        </p>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          {banner.installed && banner.active
+            ? 'Status: Aktif tampil di situs'
+            : banner.installed
+              ? 'Status: Nonaktif (disembunyikan)'
+              : 'Status: Belum dipasang'}
+        </p>
+      </div>
+    </button>
+  );
+}
+
+function BannerEditorModal({
+  slot,
+  banner,
+  members,
+  onClose,
+  onSaved,
+}: {
+  slot: BaBannerSlot;
+  banner: BaBanner;
+  members: BaAdminMember[];
+  onClose: () => void;
+  onSaved: (banners: BaBanner[], msg: string) => void;
+}) {
+  const [ambId, setAmbId] = useState<string>(banner.ambassador_user_id ? String(banner.ambassador_user_id) : '');
+  const [imageData, setImageData] = useState<string>('');
+  const [imageUrlInput, setImageUrlInput] = useState<string>(
+    banner.installed && !banner.is_data_url ? banner.image_url : '',
+  );
+  const [linkUrl, setLinkUrl] = useState<string>(banner.link_url || '');
+  const [altText, setAltText] = useState<string>(banner.alt_text || '');
+  const [active, setActive] = useState<boolean>(banner.installed ? banner.active : true);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+
+  const onPickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+      setErr('Format gambar harus JPEG, PNG, atau WebP.');
+      return;
+    }
+    if (file.size > MAX_BANNER_BYTES) {
+      setErr('Ukuran gambar maksimal 2 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setErr('');
+      setImageData(String(reader.result || ''));
+      setImageUrlInput('');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const previewUrl =
+    imageData ||
+    imageUrlInput.trim() ||
+    (banner.installed ? resolveBaBannerUrl(banner.image_url) : '');
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr('');
+    const payloadImage = imageData || imageUrlInput.trim();
+    const r = await brandAmbassadorApi.adminSaveBanner({
+      slot,
+      ambassador_user_id: ambId ? Number(ambId) : null,
+      ...(payloadImage ? { image_data: payloadImage } : {}),
+      link_url: linkUrl.trim(),
+      alt_text: altText.trim(),
+      active,
+    });
+    setBusy(false);
+    if (!r.ok) {
+      setErr(r.message || 'Gagal menyimpan posisi gambar BA.');
+      return;
+    }
+    onSaved(r.banners || [], r.message || 'Posisi gambar BA berhasil disimpan.');
+  };
+
+  const remove = async () => {
+    if (!banner.installed || busy) return;
+    setBusy(true);
+    setErr('');
+    const r = await brandAmbassadorApi.adminDeleteBanner(slot);
+    setBusy(false);
+    if (!r.ok) {
+      setErr(r.message || 'Gagal menghapus gambar BA.');
+      return;
+    }
+    onSaved(r.banners || [], r.message || 'Gambar BA dihapus dari slot ini.');
+  };
+
+  const lbl = 'mb-1 block text-[11.5px] font-semibold text-slate-500 dark:text-slate-400';
+
+  return (
+    <div
+      className="fixed inset-0 z-[85] flex items-end justify-center bg-slate-900/55 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={() => !busy && onClose()}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Atur gambar ${banner.label}`}
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl dark:bg-slate-900 sm:rounded-2xl"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-violet-600 dark:text-violet-400">
+              Peta Posisi Gambar BA
+            </p>
+            <h2 className="text-[18px] font-extrabold text-slate-900 dark:text-white">
+              {banner.label}
+            </h2>
+            <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">{banner.description}</p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            aria-label="Tutup"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void save(e)} className="mt-4 space-y-3.5">
+          {previewUrl ? (
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+              <img src={previewUrl} alt="Preview gambar BA" className="block max-h-48 w-full object-cover" />
+            </div>
+          ) : (
+            <div className="flex h-28 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-[12px] text-slate-400 dark:border-slate-700 dark:bg-slate-800/50">
+              Belum ada preview gambar
+            </div>
+          )}
+
+          <label className="block">
+            <span className={lbl}>Pemilik Brand Ambassador</span>
+            <select
+              className={inputCls}
+              value={ambId}
+              onChange={(e) => setAmbId(e.target.value)}
+            >
+              <option value="">— Tanpa tautan ke user BA tertentu —</option>
+              {members.map((m) => (
+                <option key={m.id} value={String(m.id)}>
+                  #{m.id} · {m.name || m.username || m.email}
+                </option>
+              ))}
+            </select>
+            <span className="mt-1 block text-[11px] text-slate-400">
+              Jika dipilih, foto promote ini tampil di halaman Brand Ambassador milik user tsb dan ikut terhapus permanen bila ia Resign BA.
+            </span>
+          </label>
+
+          <div>
+            <span className={lbl}>Unggah Foto Promote (JPEG / PNG / WebP, maks 2 MB)</span>
+            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3.5 text-[12.5px] font-bold text-violet-700 transition hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300">
+              <Upload className="h-4 w-4" />
+              Pilih File Gambar
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={onPickFile} />
+            </label>
+          </div>
+
+          <label className="block">
+            <span className={lbl}>Atau Gunakan URL Gambar (https://...)</span>
+            <input
+              className={inputCls}
+              value={imageUrlInput}
+              onChange={(e) => {
+                setImageUrlInput(e.target.value);
+                if (e.target.value.trim()) setImageData('');
+              }}
+              placeholder="https://contoh.com/promo-ba.jpg"
+            />
+          </label>
+
+          <label className="block">
+            <span className={lbl}>Tautan Klik Banner (opsional)</span>
+            <input
+              className={inputCls}
+              value={linkUrl}
+              onChange={(e) => setLinkUrl(e.target.value)}
+              placeholder="https://boosteryuk.com/..."
+            />
+          </label>
+
+          <label className="block">
+            <span className={lbl}>Teks Alt / Keterangan (opsional)</span>
+            <input
+              className={inputCls}
+              value={altText}
+              maxLength={160}
+              onChange={(e) => setAltText(e.target.value)}
+              placeholder="Promo Brand Ambassador"
+            />
+          </label>
+
+          <label className="flex items-center gap-2 text-[13px] font-semibold text-slate-700 dark:text-slate-200">
+            <input
+              type="checkbox"
+              checked={active}
+              onChange={(e) => setActive(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+            />
+            Aktif (tampilkan gambar di halaman publik)
+          </label>
+
+          {err && (
+            <p role="alert" className="flex items-center gap-1.5 text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">
+              <CircleAlert className="h-4 w-4 shrink-0" /> {err}
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            {banner.installed && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void remove()}
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 text-[13px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300"
+              >
+                <Trash2 className="h-4 w-4" />
+                Hapus
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={busy}
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-[13px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {busy ? 'Menyimpan…' : 'Simpan Posisi Gambar'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }

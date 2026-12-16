@@ -1,14 +1,19 @@
 <?php
 /**
  * brand_ambassador.php — endpoint API Brand Ambassador (khusus root domain).
+ * GET  ?banners=1                    → daftar gambar promo BA aktif untuk Dashboard & Overview
+ * GET  ?banner_img=<slot>&v=<ver>    → file gambar promo BA (cache 1 tahun)
  * POST JSON { token, action, ... }:
- *   me                     { page? }          → ringkasan pendapatan, tabel transaksi user (root domain), riwayat withdraw
+ *   me                     { page? }          → ringkasan pendapatan, tabel pesanan (tanggal, layanan, komisi), withdraw, letak gambar BA, kelayakan resign
  *   withdraw               { method, account_number, account_name?, amount } → ajukan withdraw (min Rp5.000, DANA)
- *   admin_list             { status? }        → (admin) data user role brand_ambassador + tabel request withdraw
+ *   resign                 {}                 → (minimal 3 bulan) cabut role ke user & hapus permanen komisi + foto promote
+ *   admin_list             { status? }        → (admin) data user role brand_ambassador, request withdraw, & peta posisi gambar BA
  *   admin_withdraw_status  { id, status }     → (admin) ubah status request withdraw: proses | sukses
+ *   admin_banner_save      { slot, ambassador_user_id?, image_data?, link_url?, alt_text?, active? } → (admin) simpan foto promote pada slot posisi
+ *   admin_banner_delete    { slot }           → (admin) hapus foto promote dari slot posisi
  */
 header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: POST, OPTIONS');
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type');
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -28,6 +33,45 @@ if (!empty($_SERVER['HTTP_X_CHILD_PANEL'])) {
     ba_out(['ok' => false, 'message' => 'Fitur Brand Ambassador hanya tersedia di domain utama.'], 403);
 }
 
+/* ===================== PUBLIK (GET) ===================== */
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    if (isset($_GET['banner_img'])) {
+        $slot = trim((string)$_GET['banner_img']);
+        if (!isset(BA_BANNER_SLOTS[$slot])) ba_out(['ok' => false, 'message' => 'Slot tidak valid.'], 400);
+        ba_ensure_schema($conn);
+        $st = ba_q($conn, "SELECT image_data, version, active FROM brand_ambassador_banners WHERE slot = ? LIMIT 1", 's', $slot);
+        $row = $st->get_result()->fetch_assoc();
+        $st->close();
+        if (!$row || trim((string)($row['image_data'] ?? '')) === '') {
+            http_response_code(404);
+            exit;
+        }
+        $img = trim((string)$row['image_data']);
+        if (preg_match('#^data:image/(jpeg|jpg|png|webp);base64,(.+)$#is', $img, $m)) {
+            $mime = strtolower($m[1]) === 'jpg' ? 'image/jpeg' : 'image/' . strtolower($m[1]);
+            $bin = base64_decode(preg_replace('/\s+/', '', $m[2]), true);
+            if ($bin === false) { http_response_code(404); exit; }
+            header('Content-Type: ' . $mime);
+            header('Cache-Control: public, max-age=31536000, immutable');
+            echo $bin;
+            exit;
+        }
+        if (preg_match('#^https?://#i', $img)) {
+            header('Location: ' . $img, true, 302);
+            exit;
+        }
+        http_response_code(404);
+        exit;
+    }
+
+    if (isset($_GET['banners'])) {
+        $banners = ba_list_banners($conn, ['only_active' => true]);
+        ba_out(['ok' => true, 'banners' => $banners]);
+    }
+
+    ba_out(['ok' => false, 'message' => 'Permintaan GET tidak valid.'], 400);
+}
+
 $in = json_decode(file_get_contents('php://input'), true);
 if (!is_array($in)) ba_out(['ok' => false, 'message' => 'Body JSON tidak valid.'], 400);
 
@@ -36,7 +80,7 @@ $action = (string)($in['action'] ?? '');
 const BA_PAGE = 25;
 
 /* ===================== ADMIN ===================== */
-if ($action === 'admin_list' || $action === 'admin_withdraw_status') {
+if ($action === 'admin_list' || $action === 'admin_withdraw_status' || $action === 'admin_banner_save' || $action === 'admin_banner_delete') {
     $adminId = cp_require_admin($conn, $token, function ($m, $c) { ba_out(['ok' => false, 'message' => $c === 403 ? 'Hanya admin yang boleh membuka halaman ini.' : $m], $c); });
     ba_sync_commissions($conn);
 
@@ -44,12 +88,35 @@ if ($action === 'admin_list' || $action === 'admin_withdraw_status') {
         $status = (string)($in['status'] ?? 'all');
         $ambs = ba_admin_members($conn);
         $wd = ba_admin_withdrawals($conn, $status);
+        $banners = ba_list_banners($conn);
         ba_out([
             'ok'          => true,
             'ambassadors' => $ambs,
             'withdrawals' => $wd['withdrawals'],
             'counts'      => $wd['counts'],
             'totals'      => $wd['totals'],
+            'banners'     => $banners,
+        ]);
+    }
+
+    if ($action === 'admin_banner_save') {
+        [$ok, $res, $code] = ba_save_banner($conn, (int)$adminId, $in);
+        if (!$ok) ba_out(['ok' => false, 'message' => $res], $code);
+        ba_out([
+            'ok'      => true,
+            'message' => 'Posisi gambar Brand Ambassador berhasil disimpan.',
+            'banner'  => $res,
+            'banners' => ba_list_banners($conn),
+        ]);
+    }
+
+    if ($action === 'admin_banner_delete') {
+        [$ok, $res, $code] = ba_delete_banner($conn, (string)($in['slot'] ?? ''));
+        if (!$ok) ba_out(['ok' => false, 'message' => $res], $code);
+        ba_out([
+            'ok'      => true,
+            'message' => 'Gambar Brand Ambassador pada posisi tersebut telah dihapus.',
+            'banners' => ba_list_banners($conn),
         ]);
     }
 
@@ -88,6 +155,7 @@ if ($action === 'admin_list' || $action === 'admin_withdraw_status') {
         'withdrawals' => $wd['withdrawals'],
         'counts'      => $wd['counts'],
         'totals'      => $wd['totals'],
+        'banners'     => ba_list_banners($conn),
     ]);
 }
 
@@ -108,10 +176,12 @@ if ($action === 'me') {
     $page = max(1, (int)($in['page'] ?? 1));
     $off = ($page - 1) * BA_PAGE;
     $summary = ba_balance($conn, (int)$uid);
+    $resign = ba_resign_eligibility($summary['joined_at'] ?? null);
+    $banners = ba_list_banners($conn, ['only_amb_id' => (int)$uid]);
 
-    // Hanya kembalikan kolom yang diperlukan halaman Brand Ambassador:
-    // tanggal transaksi, nama layanan, harga, dan komisi (tanpa data pribadi pembeli).
-    $st = ba_q($conn, "SELECT id, trx_created_at AS created_at, service_name, price, commission
+    // Hanya kembalikan 3 kolom data pesanan sesuai ketentuan:
+    // tanggal pemesanan, nama layanan yang dipesan, dan komisi.
+    $st = ba_q($conn, "SELECT id, trx_created_at AS created_at, service_name, commission
                        FROM brand_ambassador_commissions
                        WHERE ambassador_user_id = ?
                        ORDER BY id DESC LIMIT " . BA_PAGE . " OFFSET $off", 'i', (int)$uid);
@@ -121,7 +191,6 @@ if ($action === 'me') {
             'id'           => (int)$r['id'],
             'created_at'   => $r['created_at'],
             'service_name' => (string)$r['service_name'],
-            'price'        => (float)$r['price'],
             'commission'   => (float)$r['commission'],
         ];
     }
@@ -134,6 +203,8 @@ if ($action === 'me') {
     ba_out([
         'ok'           => true,
         'summary'      => $summary,
+        'resign'       => $resign,
+        'banners'      => $banners,
         'transactions' => $trx,
         'withdrawals'  => $wds,
         'total'        => $summary['total_transactions'],
@@ -155,6 +226,16 @@ if ($action === 'withdraw') {
         'withdrawal'  => $res,
         'summary'     => $summary,
         'withdrawals' => $wds,
+    ]);
+}
+
+if ($action === 'resign') {
+    [$ok, $res, $code] = ba_resign($conn, (int)$uid);
+    if (!$ok) ba_out(['ok' => false, 'message' => $res], $code);
+    ba_out([
+        'ok'      => true,
+        'message' => 'Status Brand Ambassador berhasil dicabut. Akun Anda kini kembali menjadi user biasa, dan semua pendapatan komisi serta foto promote telah dihapus permanen.',
+        'result'  => $res,
     ]);
 }
 

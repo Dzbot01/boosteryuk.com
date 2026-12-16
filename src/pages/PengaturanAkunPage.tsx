@@ -13,16 +13,19 @@ import {
   Save,
   ShieldAlert,
   KeySquare,
+  Award,
+  ChevronRight,
 } from 'lucide-react';
 import Reveal from '../components/Reveal';
 import { useAuth } from '../context/AuthContext';
+import { IS_CHILD_PANEL } from '../lib/apiBase';
 
 /** Kartu ikon profil 3D (three.js) — dependensi animasi yang sama seperti halaman profil. */
 const Lanyard = lazy(() => import('../components/Lanyard'));
 
 export default function PengaturanAkunPage({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate();
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, isBrandAmbassador } = useAuth();
 
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
@@ -209,6 +212,35 @@ export default function PengaturanAkunPage({ embedded = false }: { embedded?: bo
       )}
 
       {!embedded && <div className="mb-6"><AvatarPicker /><a href="/profil" className="mt-3 inline-block text-xs font-semibold text-violet-700 underline dark:text-violet-400">Lihat halaman profil</a></div>}
+
+      {/* Menu khusus role Brand Ambassador (hanya domain utama) */}
+      {isBrandAmbassador && !IS_CHILD_PANEL && (
+        <Reveal delay={50}>
+          <div className="mt-6 overflow-hidden rounded-[28px] border border-violet-200 bg-white shadow-sm dark:border-violet-800/50 dark:bg-slate-800/80">
+            <p className="border-b border-violet-100 px-5 py-3 text-[10.5px] font-bold uppercase tracking-[0.16em] text-violet-600 dark:border-violet-800/40 dark:text-violet-300">
+              Brand Ambassador
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/brand-ambassador')}
+              className="flex w-full items-center gap-3.5 px-5 py-4 text-left transition-colors hover:bg-violet-50/70 active:scale-[0.99] dark:hover:bg-violet-950/30"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white shadow-sm shadow-violet-600/25">
+                <Award className="h-5 w-5" strokeWidth={2.2} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-extrabold text-slate-900 dark:text-white">
+                  Brand Ambassador
+                </span>
+                <span className="mt-0.5 block text-[12px] text-slate-500 dark:text-slate-400">
+                  Komisi total, data pesanan, withdraw, letak gambar BA &amp; resign BA
+                </span>
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" strokeWidth={2.4} />
+            </button>
+          </div>
+        </Reveal>
+      )}
 
       {/* Profile data */}
       <Reveal delay={70}>

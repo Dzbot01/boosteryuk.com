@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSiteSettings, type InfoItem } from '../context/SiteSettingsContext';
 import { fetchServices, type ServiceItem } from '../services/servicesApi';
 import { MAIN_API } from '../lib/apiBase';
+import BrandAmbassadorBanner from '../components/BrandAmbassadorBanner';
 
 const rupiah = (n: number) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n || 0);
@@ -226,6 +227,9 @@ export default function OverviewPage() {
           </button>
         </div>
       )}
+
+      {/* Banner promo Brand Ambassador (atas sebelum grid card data statistik) */}
+      <BrandAmbassadorBanner slot="overview_top" className="mb-4" />
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr]">
         {/* ===== Saldo & pesanan bulan ini (mobile: paling atas) ===== */}

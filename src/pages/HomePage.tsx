@@ -22,6 +22,7 @@ import {
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { useAuth } from '../context/AuthContext';
 import ReviewsSection from '../components/ReviewsSection';
+import BrandAmbassadorBanner from '../components/BrandAmbassadorBanner';
 
 
 
@@ -224,6 +225,10 @@ export default function HomePage() {
         </div>
       </section>
 
+      <div className="mx-auto mt-6 w-full max-w-6xl px-4 sm:px-6 empty:hidden">
+        <BrandAmbassadorBanner slot="dashboard_after_hero" />
+      </div>
+
       <section aria-labelledby="top-service-title" className="mx-auto mt-8 w-full max-w-6xl px-4 sm:px-6">
         <h2 id="top-service-title" className="text-center font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl dark:text-white">Top Service</h2>
         <div aria-hidden className="mx-auto mt-4 h-px w-full max-w-xl bg-slate-200/90 dark:bg-slate-700/70" />
@@ -262,6 +267,7 @@ export default function HomePage() {
 
         {/* ================= BODY LAYER ================= */}
       <main className="mx-auto max-w-6xl px-4 pb-32 sm:px-6">
+        <BrandAmbassadorBanner slot="dashboard_before_reviews" className="mt-8" />
         {/* ================= WHY ================= */}
         <ReviewsSection />
 
