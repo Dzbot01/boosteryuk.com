@@ -21,6 +21,7 @@ type User = {
   timezone: string;
   balance: number;
   role: string;
+  is_brand_ambassador?: boolean;
   plusActive: boolean;
   email_verified?: boolean; // FIX: dipakai PengaturanAkunPage (dikirim server me.php)
   token?: string; // <-- TAMBAH INI
@@ -70,7 +71,9 @@ export function AuthProvider({children}: {children: React.ReactNode}){
   const [loading, setLoading] = useState(true);
 
   const isAdmin = user?.role === 'admin';
-  const isBrandAmbassador = String(user?.role || '').toLowerCase() === 'brand_ambassador';
+  const isBrandAmbassador =
+    !IS_CHILD_PANEL &&
+    (Boolean(user?.is_brand_ambassador) || String(user?.role || '').toLowerCase() === 'brand_ambassador');
   // Refresh saat sudah login dilakukan diam-diam (tanpa layar loading) agar halaman tidak di-unmount.
   const userRef = useRef<User | null>(null);
   userRef.current = user;
@@ -101,6 +104,23 @@ const fetchPlan = async (token: string): Promise<UserPlan | null> => {
     return j?.ok && !j.guest ? (j as UserPlan) : null;
   } catch {
     return null;
+  }
+};
+
+/** Status fitur tambahan Brand Ambassador (status akun di tabel users tetap 'user'). */
+const fetchBrandAmbassadorStatus = async (token: string): Promise<boolean> => {
+  if (IS_CHILD_PANEL || !token) return false;
+  try {
+    const r = await fetch(`${MAIN_API}/brand_ambassador.php`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify({ token, action: 'status' }),
+    });
+    const j = await r.json().catch(() => null);
+    return Boolean(j?.ok && j?.is_brand_ambassador);
+  } catch {
+    return false;
   }
 };
 
@@ -187,8 +207,19 @@ const refresh = async () => {
       return;
     }
     
-    const [plan, avatar] = await Promise.all([fetchPlan(token), avatarPreference(token)]);
-    setUser({ ...data.user, avatar_variant: avatar.ok ? avatar.avatar_variant : (userRef.current?.id === data.user.id ? userRef.current?.avatar_variant : 'male'), token, plan: plan || undefined, plusActive: !!data.user?.plusActive || !!plan?.plus });
+    const [plan, avatar, isBa] = await Promise.all([
+      fetchPlan(token),
+      avatarPreference(token),
+      fetchBrandAmbassadorStatus(token),
+    ]);
+    setUser({
+      ...data.user,
+      avatar_variant: avatar.ok ? avatar.avatar_variant : (userRef.current?.id === data.user.id ? userRef.current?.avatar_variant : 'male'),
+      token,
+      plan: plan || undefined,
+      plusActive: !!data.user?.plusActive || !!plan?.plus,
+      is_brand_ambassador: isBa || String(data.user?.role || '').toLowerCase() === 'brand_ambassador',
+    });
   }catch(err){
     // Gangguan jaringan BUKAN berarti sesi habis: token disimpan, user dicoba lagi saat refresh berikutnya.
     console.error('Auth refresh error:', err);
@@ -215,6 +246,9 @@ const refresh = async () => {
         setUser({ ...data.user, avatar_variant: avatar.avatar_variant || 'male', token: data.token });
         void fetchPlan(data.token).then((plan) => {
           if (plan) setUser((u) => (u ? { ...u, plan, plusActive: u.plusActive || plan.plus } : u));
+        });
+        void fetchBrandAmbassadorStatus(data.token).then((isBa) => {
+          if (isBa) setUser((u) => (u ? { ...u, is_brand_ambassador: true } : u));
         });
       }
       return data;
@@ -250,6 +284,9 @@ const refresh = async () => {
         setUser({ ...data.user, avatar_variant: avatar.avatar_variant || 'male', token: data.token });
         void fetchPlan(data.token).then((plan) => {
           if (plan) setUser((u) => (u ? { ...u, plan, plusActive: u.plusActive || plan.plus } : u));
+        });
+        void fetchBrandAmbassadorStatus(data.token).then((isBa) => {
+          if (isBa) setUser((u) => (u ? { ...u, is_brand_ambassador: true } : u));
         });
       }
       return data;

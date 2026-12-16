@@ -267,13 +267,28 @@ if ($action === 'order_status') {
 }
 
 /* ===================== USER ===================== */
-function ad_user_row($conn, $u) {
+if (is_file(__DIR__ . '/brand_ambassador_lib.php')) {
+    require_once __DIR__ . '/brand_ambassador_lib.php';
+}
+function ad_user_row($conn, $u, $baMap = null) {
     $c = ad_cols($conn, 'users');
     $plusCol = ad_pick($c, ['plus_active', 'is_plus']);
     $phoneCol = ad_pick($c, ['phone', 'whatsapp', 'no_hp', 'nomor']);
-    return ['id' => (int)$u['id'], 'name' => $u['name'] ?? '', 'username' => $u['username'] ?? null, 'email' => $u['email'] ?? '',
+    $rawRole = strtolower(trim((string)($u['role'] ?? '')));
+    $uid = (int)$u['id'];
+    if (is_array($baMap)) {
+        $isBa = !empty($baMap[$uid]);
+    } elseif (function_exists('ba_is_ambassador')) {
+        $isBa = ba_is_ambassador($conn, $uid);
+    } else {
+        $isBa = ($rawRole === 'brand_ambassador');
+    }
+    // Brand Ambassador tetap berstatus 'user' dengan fitur tambahan Brand Ambassador (aman untuk ENUM('user','admin')).
+    $role = ($rawRole === 'admin') ? 'admin' : 'user';
+    return ['id' => $uid, 'name' => $u['name'] ?? '', 'username' => $u['username'] ?? null, 'email' => $u['email'] ?? '',
         'phone' => $phoneCol ? ($u[$phoneCol] ?? null) : null, 'has_phone' => (bool)$phoneCol, 'has_username' => isset($c['username']),
-        'role' => $u['role'] ?? 'user', 'balance' => (float)($u['balance'] ?? 0), 'plus' => $plusCol ? (bool)$u[$plusCol] : false, 'has_plus' => (bool)$plusCol,
+        'role' => $role, 'brand_ambassador' => $isBa,
+        'balance' => (float)($u['balance'] ?? 0), 'plus' => $plusCol ? (bool)$u[$plusCol] : false, 'has_plus' => (bool)$plusCol,
         'created_at' => $u['created_at'] ?? null, 'orders' => isset($u['orders']) ? (int)$u['orders'] : null, 'spend' => isset($u['spend']) ? (float)$u['spend'] : null];
 }
 
@@ -295,7 +310,8 @@ if ($action === 'users') {
     $st = cp_q($conn, "SELECT u.*, (SELECT COUNT(*) FROM riwayat_pesanan r WHERE r.user_id = u.id) AS orders,
                               (SELECT COALESCE(SUM(r.price),0) FROM riwayat_pesanan r WHERE r.user_id = u.id AND r.status <> 'batal') AS spend
                        FROM users u WHERE $where ORDER BY u.id DESC LIMIT " . AD_PAGE . " OFFSET $off", $types, ...$args);
-    $rows = array_map(fn($u) => ad_user_row($conn, $u), $st->get_result()->fetch_all(MYSQLI_ASSOC)); $st->close();
+    $baMap = function_exists('ba_ambassador_ids_map') ? ba_ambassador_ids_map($conn) : null;
+    $rows = array_map(fn($u) => ad_user_row($conn, $u, $baMap), $st->get_result()->fetch_all(MYSQLI_ASSOC)); $st->close();
     ad_out(['ok' => true, 'users' => $rows, 'total' => (int)$tot['n'], 'total_balance' => (float)$tot['saldo'], 'page' => $page, 'per_page' => AD_PAGE]);
 }
 
@@ -321,25 +337,43 @@ if ($action === 'user_update') {
     }
     $phoneCol = ad_pick($c, ['phone', 'whatsapp', 'no_hp', 'nomor']);
     if (isset($in['phone']) && $phoneCol) { $set[] = "`$phoneCol` = ?"; $types .= 's'; $args[] = mb_substr(preg_replace('/[^0-9+]/', '', (string)$in['phone']), 0, 20); }
-    $newRole = null;
+    $setBaActive = null;
     if (isset($in['role'])) {
         $reqRole = strtolower(trim((string)$in['role']));
-        $v = in_array($reqRole, ['user', 'admin', 'brand_ambassador'], true) ? $reqRole : 'user';
-        if ($id === (int)$adminId && $v !== 'admin') ad_out(['ok' => false, 'message' => 'Tidak bisa mencabut role admin dari akun sendiri.'], 400);
-        $newRole = $v;
-        $set[] = 'role = ?'; $types .= 's'; $args[] = $v;
+        if ($reqRole === 'brand_ambassador') {
+            if ($id === (int)$adminId) ad_out(['ok' => false, 'message' => 'Tidak bisa mencabut role admin dari akun sendiri.'], 400);
+            // Status akun di tabel users tetap 'user' (aman untuk ENUM('user','admin')),
+            // dengan fitur tambahan Brand Ambassador disimpan di tabel brand_ambassadors.
+            $set[] = 'role = ?'; $types .= 's'; $args[] = 'user';
+            $setBaActive = true;
+        } else {
+            $v = ($reqRole === 'admin') ? 'admin' : 'user';
+            if ($id === (int)$adminId && $v !== 'admin') ad_out(['ok' => false, 'message' => 'Tidak bisa mencabut role admin dari akun sendiri.'], 400);
+            $set[] = 'role = ?'; $types .= 's'; $args[] = $v;
+            if (!array_key_exists('brand_ambassador', $in)) {
+                $setBaActive = false;
+            }
+        }
+    }
+    if (array_key_exists('brand_ambassador', $in)) {
+        $setBaActive = !empty($in['brand_ambassador']);
     }
     $plusCol = ad_pick($c, ['plus_active', 'is_plus']);
     if (isset($in['plus']) && $plusCol) { $set[] = "`$plusCol` = ?"; $types .= 'i'; $args[] = $in['plus'] ? 1 : 0; }
-    if (!$set) ad_out(['ok' => false, 'message' => 'Tidak ada perubahan.'], 400);
-    $types .= 'i'; $args[] = $id;
-    cp_q($conn, "UPDATE users SET " . implode(', ', $set) . " WHERE id = ?", $types, ...$args)->close();
-    if ($newRole === 'brand_ambassador' && is_file(__DIR__ . '/brand_ambassador_lib.php')) {
-        require_once __DIR__ . '/brand_ambassador_lib.php';
-        if (function_exists('ba_ensure_ambassador')) ba_ensure_ambassador($conn, $id);
+    if (!$set && $setBaActive === null) ad_out(['ok' => false, 'message' => 'Tidak ada perubahan.'], 400);
+    if ($set) {
+        $types .= 'i'; $args[] = $id;
+        cp_q($conn, "UPDATE users SET " . implode(', ', $set) . " WHERE id = ?", $types, ...$args)->close();
+    }
+    if ($setBaActive !== null && function_exists('ba_set_ambassador_active')) {
+        ba_set_ambassador_active($conn, $id, $setBaActive);
     }
     $st = cp_q($conn, "SELECT * FROM users WHERE id = ? LIMIT 1", 'i', $id);
-    ad_out(['ok' => true, 'user' => ad_user_row($conn, $st->get_result()->fetch_assoc()), 'message' => 'Data user tersimpan.']);
+    $savedUser = ad_user_row($conn, $st->get_result()->fetch_assoc());
+    $msg = !empty($savedUser['brand_ambassador'])
+        ? 'Data user tersimpan (status User dengan fitur tambahan Brand Ambassador).'
+        : 'Data user tersimpan.';
+    ad_out(['ok' => true, 'user' => $savedUser, 'message' => $msg]);
 }
 
 if ($action === 'user_balance') {

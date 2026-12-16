@@ -48,6 +48,7 @@ export interface AdminUser {
   has_phone: boolean;
   has_username: boolean;
   role: string;
+  brand_ambassador?: boolean;
   balance: number;
   plus: boolean;
   has_plus: boolean;
@@ -95,7 +96,7 @@ export const adminDataApi = {
     call<{ orders?: AdminOrder[]; total?: number; omzet?: number; page?: number; per_page?: number }>('orders', p),
   setOrderStatus: (id: number, status: OrderStatus) => call<object>('order_status', { id, status }),
   users: (p: { q?: string; page?: number }) => call<{ users?: AdminUser[]; total?: number; total_balance?: number; page?: number; per_page?: number }>('users', p),
-  updateUser: (d: Partial<Pick<AdminUser, 'name' | 'username' | 'email' | 'phone' | 'role' | 'plus'>> & { id: number }) => call<{ user?: AdminUser }>('user_update', d),
+  updateUser: (d: Partial<Pick<AdminUser, 'name' | 'username' | 'email' | 'phone' | 'role' | 'brand_ambassador' | 'plus'>> & { id: number }) => call<{ user?: AdminUser }>('user_update', d),
   balance: (id: number, amount: number, note: string) => call<{ balance?: number }>('user_balance', { id, amount, note }),
   setOrderId: (id: number, order_id: string) => call<{order_id: string}>('order_id', {id, order_id}),
   provider2Balance: () => call<{balance: number; currency: string; idr: number; fx: {rate: number; updated_at: number}}>('provider2_balance'),
