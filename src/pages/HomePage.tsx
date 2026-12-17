@@ -226,7 +226,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <div className="mx-auto mt-6 w-full max-w-6xl px-4 sm:px-6 empty:hidden">
+      <div className="mx-auto mt-1 w-full max-w-6xl px-3 sm:mt-2 sm:px-6 empty:hidden">
         <BrandAmbassadorBanner
           slot="dashboard_after_hero"
           defaultBanner={DEFAULT_BA_DASHBOARD_BANNER}
@@ -234,7 +234,7 @@ export default function HomePage() {
         />
       </div>
 
-      <section aria-labelledby="top-service-title" className="mx-auto mt-8 w-full max-w-6xl px-4 sm:px-6">
+      <section aria-labelledby="top-service-title" className="mx-auto mt-4 w-full max-w-6xl px-4 sm:mt-5 sm:px-6">
         <h2 id="top-service-title" className="text-center font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl dark:text-white">Top Service</h2>
         <div aria-hidden className="mx-auto mt-4 h-px w-full max-w-xl bg-slate-200/90 dark:bg-slate-700/70" />
         <p className="mx-auto mt-3 w-full max-w-xl text-left text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">

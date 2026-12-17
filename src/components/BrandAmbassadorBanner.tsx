@@ -80,7 +80,7 @@ export default function BrandAmbassadorBanner({
         loading="lazy"
         decoding="async"
         onError={() => setFailed(true)}
-        className="mx-auto block h-auto w-full max-w-md object-contain sm:max-w-xl"
+        className="mx-auto block h-auto w-full max-w-full object-contain sm:max-w-2xl lg:max-w-3xl"
       />
     </div>
   ) : (
