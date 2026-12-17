@@ -369,7 +369,7 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
       Boolean(user?.is_brand_ambassador) ||
       String(user?.role || '').toLowerCase() === 'brand_ambassador') &&
     !IS_CHILD_PANEL;
-  const baCocok = kenaCari('Brand Ambassador', 'Komisi 1% & request withdraw');
+  const baCocok = kenaCari('Brand Ambassador', 'Komisi & request withdraw');
   const hasilCari = (isAdmin ? adminTampil.length : menuTampil.length)
     + (!isAdmin && isPanelOwner && panelOwnerCocok ? 1 : 0)
     + (showBrandAmbassadorMenu && baCocok ? 1 : 0);

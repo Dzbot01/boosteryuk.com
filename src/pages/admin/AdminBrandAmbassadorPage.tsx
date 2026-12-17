@@ -15,6 +15,7 @@ import AdminShell, { adminCard } from './AdminShell';
 import { invalidateBaBannerCache } from '../../components/BrandAmbassadorBanner';
 import {
   BA_BANNER_SLOT_META,
+  DEFAULT_BA_DASHBOARD_BANNER,
   brandAmbassadorApi,
   formatWaktuBa,
   resolveBaBannerUrl,
@@ -53,6 +54,8 @@ const MAX_BANNER_BYTES = 2 * 1024 * 1024;
 
 function getSlotBanner(banners: BaBanner[], slot: BaBannerSlot): BaBanner {
   const found = banners.find((b) => b.slot === slot);
+  if (found?.installed) return found;
+  if (slot === 'dashboard_after_hero') return DEFAULT_BA_DASHBOARD_BANNER;
   const meta = BA_BANNER_SLOT_META[slot];
   return (
     found || {
@@ -401,7 +404,7 @@ export default function AdminBrandAmbassadorPage() {
 
               <MapSlotButton
                 banner={slotAfterHero}
-                positionTag="Slot 1 · Setelah Hero Section"
+                positionTag="Slot 1 · Sebelum Modal Top Service"
                 onClick={() => setEditingSlot('dashboard_after_hero')}
               />
 
@@ -507,6 +510,7 @@ function MapSlotButton({
   onClick: () => void;
 }) {
   const imgSrc = resolveBaBannerUrl(banner.image_url);
+  const isDefault = banner.version === DEFAULT_BA_DASHBOARD_BANNER.version;
   return (
     <button
       type="button"
@@ -524,7 +528,9 @@ function MapSlotButton({
         <img
           src={imgSrc}
           alt={banner.alt_text || banner.label}
-          className="h-14 w-24 shrink-0 rounded-lg border border-slate-200 bg-white object-cover dark:border-slate-700 dark:bg-slate-800"
+          className={`h-14 w-24 shrink-0 rounded-lg border border-slate-200 dark:border-slate-700 ${
+            isDefault ? 'bg-slate-100/80 object-contain p-0.5 dark:bg-slate-800/80' : 'bg-white object-cover dark:bg-slate-800'
+          }`}
         />
       ) : (
         <div className="flex h-14 w-24 shrink-0 items-center justify-center rounded-lg border border-violet-200 bg-white/80 text-violet-400 dark:border-violet-800 dark:bg-slate-900">
@@ -544,11 +550,13 @@ function MapSlotButton({
             : 'Klik untuk pasang gambar BA'}
         </p>
         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-          {banner.installed && banner.active
-            ? 'Status: Aktif tampil di situs'
-            : banner.installed
-              ? 'Status: Nonaktif (disembunyikan)'
-              : 'Status: Belum dipasang'}
+          {isDefault
+            ? 'Status: Aktif bawaan (klik untuk ganti)'
+            : banner.installed && banner.active
+              ? 'Status: Aktif tampil di situs'
+              : banner.installed
+                ? 'Status: Nonaktif (disembunyikan)'
+                : 'Status: Belum dipasang'}
         </p>
       </div>
     </button>
@@ -568,10 +576,11 @@ function BannerEditorModal({
   onClose: () => void;
   onSaved: (banners: BaBanner[], msg: string) => void;
 }) {
+  const isDefault = banner.version === DEFAULT_BA_DASHBOARD_BANNER.version;
   const [ambId, setAmbId] = useState<string>(banner.ambassador_user_id ? String(banner.ambassador_user_id) : '');
   const [imageData, setImageData] = useState<string>('');
   const [imageUrlInput, setImageUrlInput] = useState<string>(
-    banner.installed && !banner.is_data_url ? banner.image_url : '',
+    banner.installed && !banner.is_data_url && !isDefault ? banner.image_url : '',
   );
   const [linkUrl, setLinkUrl] = useState<string>(banner.link_url || '');
   const [altText, setAltText] = useState<string>(banner.alt_text || '');
@@ -771,7 +780,7 @@ function BannerEditorModal({
           )}
 
           <div className="flex flex-wrap gap-2 pt-1">
-            {banner.installed && (
+            {banner.installed && !isDefault && (
               <button
                 type="button"
                 disabled={busy}

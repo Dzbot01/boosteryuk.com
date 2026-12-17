@@ -33,15 +33,20 @@ const safeExternalHref = (raw: string | null | undefined) => {
 /**
  * Menampilkan gambar promo Brand Ambassador pada slot halaman Dashboard atau Overview.
  * Otomatis tidak tampil di child panel dan selalu menyesuaikan lebar layar (mobile mengikuti desktop).
+ * Bila `frameless` aktif (gambar transparan tanpa background), tampil tanpa kotak border/background.
  */
 export default function BrandAmbassadorBanner({
   slot,
   className = '',
+  defaultBanner = null,
+  frameless = false,
 }: {
   slot: BaBannerSlot;
   className?: string;
+  defaultBanner?: BaBanner | null;
+  frameless?: boolean;
 }) {
-  const [banner, setBanner] = useState<BaBanner | null>(null);
+  const [banner, setBanner] = useState<BaBanner | null>(defaultBanner);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -50,22 +55,35 @@ export default function BrandAmbassadorBanner({
     loadPublicBanners().then((list) => {
       if (!alive) return;
       const found = list.find((b) => b.slot === slot && b.installed && b.active && b.image_url);
-      setBanner(found || null);
+      setBanner(found || defaultBanner || null);
       setFailed(false);
     });
     return () => {
       alive = false;
     };
-  }, [slot]);
+  }, [slot, defaultBanner]);
 
   if (IS_CHILD_PANEL || !banner || failed) return null;
   const imgSrc = resolveBaBannerUrl(banner.image_url);
   if (!imgSrc) return null;
 
   const href = safeExternalHref(banner.link_url);
-  const alt = banner.alt_text?.trim() || `Promo Brand Ambassador${banner.ambassador_name ? ` — ${banner.ambassador_name}` : ''}`;
+  const alt =
+    banner.alt_text?.trim() ||
+    `Promo Brand Ambassador${banner.ambassador_name ? ` — ${banner.ambassador_name}` : ''}`;
 
-  const content = (
+  const content = frameless ? (
+    <div data-ba-banner-slot={slot} className={className}>
+      <img
+        src={imgSrc}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailed(true)}
+        className="mx-auto block h-auto w-full max-w-md object-contain sm:max-w-xl"
+      />
+    </div>
+  ) : (
     <div
       data-ba-banner-slot={slot}
       className={`overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 ${className}`}
@@ -88,7 +106,7 @@ export default function BrandAmbassadorBanner({
         target="_blank"
         rel="noopener noreferrer"
         aria-label={alt}
-        className="block transition hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded-2xl"
+        className="block rounded-2xl transition hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
       >
         {content}
       </a>

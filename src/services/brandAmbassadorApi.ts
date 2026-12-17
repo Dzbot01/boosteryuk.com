@@ -126,9 +126,9 @@ export const BA_BANNER_SLOT_META: Record<
 > = {
   dashboard_after_hero: {
     page: 'Dashboard',
-    label: 'Dashboard — Setelah Hero Section',
-    shortLabel: 'Setelah Hero Section',
-    description: 'Tampil tepat di bawah hero section pada halaman Dashboard.',
+    label: 'Dashboard — Sebelum Modal Top Service',
+    shortLabel: 'Sebelum Top Service',
+    description: 'Tampil setelah hero section dan tepat sebelum modal Top Service pada halaman Dashboard.',
   },
   dashboard_before_reviews: {
     page: 'Dashboard',
@@ -143,6 +143,25 @@ export const BA_BANNER_SLOT_META: Record<
     description:
       'Tampil di bagian atas halaman Overview sebelum grid card data statistik (di mobile menyesuaikan tampilan desktop).',
   },
+};
+
+/** Gambar BA bawaan tanpa background pada Dashboard sebelum modal Top Service. */
+export const DEFAULT_BA_DASHBOARD_BANNER: BaBanner = {
+  slot: 'dashboard_after_hero',
+  page: 'Dashboard',
+  label: BA_BANNER_SLOT_META.dashboard_after_hero.label,
+  description: BA_BANNER_SLOT_META.dashboard_after_hero.description,
+  installed: true,
+  active: true,
+  ambassador_user_id: null,
+  ambassador_name: 'Adela Juliyanti',
+  ambassador_username: null,
+  image_url: '/images/ba-adela-juliyanti.png',
+  is_data_url: false,
+  link_url: '',
+  alt_text: 'Brand Ambassador Boosteryuk — Adela Juliyanti',
+  version: 'default-adela-1',
+  updated_at: null,
 };
 
 export const BA_BANNER_SLOT_ORDER: BaBannerSlot[] = [
