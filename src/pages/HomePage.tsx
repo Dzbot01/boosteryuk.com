@@ -23,6 +23,7 @@ import { useSiteSettings } from '../context/SiteSettingsContext';
 import { useAuth } from '../context/AuthContext';
 import ReviewsSection from '../components/ReviewsSection';
 import BrandAmbassadorBanner from '../components/BrandAmbassadorBanner';
+import { DEFAULT_BA_DASHBOARD_BANNER } from '../services/brandAmbassadorApi';
 
 
 
@@ -226,7 +227,11 @@ export default function HomePage() {
       </section>
 
       <div className="mx-auto mt-6 w-full max-w-6xl px-4 sm:px-6 empty:hidden">
-        <BrandAmbassadorBanner slot="dashboard_after_hero" />
+        <BrandAmbassadorBanner
+          slot="dashboard_after_hero"
+          defaultBanner={DEFAULT_BA_DASHBOARD_BANNER}
+          frameless
+        />
       </div>
 
       <section aria-labelledby="top-service-title" className="mx-auto mt-8 w-full max-w-6xl px-4 sm:px-6">

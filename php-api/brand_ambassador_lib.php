@@ -21,8 +21,8 @@ if (!defined('BA_METHODS')) define('BA_METHODS', ['dana' => 'DANA']);
 if (!defined('BA_BANNER_SLOTS')) define('BA_BANNER_SLOTS', [
     'dashboard_after_hero' => [
         'page' => 'Dashboard',
-        'label' => 'Dashboard — Setelah Hero Section',
-        'desc' => 'Tampil tepat di bawah hero section pada halaman Dashboard.',
+        'label' => 'Dashboard — Sebelum Modal Top Service',
+        'desc' => 'Tampil setelah hero section dan tepat sebelum modal Top Service pada halaman Dashboard.',
     ],
     'dashboard_before_reviews' => [
         'page' => 'Dashboard',

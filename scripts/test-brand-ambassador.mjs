@@ -71,12 +71,16 @@ assert.match(api, /'service_name'\s*=> \(string\)\$r\['service_name'\]/);
 assert.match(api, /'commission'\s*=> \(float\)\$r\['commission'\]/);
 assert.doesNotMatch(api, /'price'\s*=> \(float\)\$r\['price'\]/, 'me tidak lagi mengembalikan kolom price');
 
+assert.ok(fs.existsSync('public/images/ba-adela-juliyanti.png'), 'gambar BA tanpa background tersimpan di public/images/ba-adela-juliyanti.png');
 const homeSrc = read('src/pages/HomePage.tsx');
 const heroEndIdx = homeSrc.indexOf('</section>');
 const afterHeroIdx = homeSrc.indexOf('slot="dashboard_after_hero"');
+const topServiceIdx = homeSrc.indexOf('aria-labelledby="top-service-title"');
 const beforeReviewsIdx = homeSrc.indexOf('slot="dashboard_before_reviews"');
 const reviewsIdx = homeSrc.indexOf('<ReviewsSection />');
-assert.ok(heroEndIdx > 0 && afterHeroIdx > heroEndIdx, 'banner dashboard_after_hero berada setelah hero section');
+assert.ok(heroEndIdx > 0 && afterHeroIdx > heroEndIdx && afterHeroIdx < topServiceIdx, 'banner dashboard_after_hero berada setelah hero section dan sebelum modal Top Service');
+assert.match(homeSrc, /defaultBanner=\{DEFAULT_BA_DASHBOARD_BANNER\}/, 'Dashboard memakai gambar BA Adela Juliyanti sebagai default');
+assert.match(homeSrc, /frameless/, 'gambar BA tanpa background tampil tanpa kotak/background');
 assert.ok(beforeReviewsIdx > afterHeroIdx && beforeReviewsIdx < reviewsIdx, 'banner dashboard_before_reviews berada sebelum ReviewsSection');
 
 const overviewSrc = read('src/pages/OverviewPage.tsx');
@@ -302,11 +306,7 @@ try {
   const baState = {
     summary: { joined_at: '2026-12-10 08:00:00', total_earned: 15000, withdrawn_proses: 0, withdrawn_sukses: 0, proses_count: 0, available: 15000, total_transactions: 2, commission_rate: 1, min_withdraw: 5000 },
     resign: { eligible: false, min_months: 3, joined_at: '2026-12-10 08:00:00', eligible_at: '2027-03-10 08:00:00', days_remaining: 84 },
-    banners: [
-      { slot: 'dashboard_after_hero', page: 'Dashboard', label: 'Dashboard — Setelah Hero Section', description: 'Setelah hero', installed: true, active: true, ambassador_user_id: 10, ambassador_name: 'Budi', ambassador_username: 'budi', image_url: 'https://boosteryuk.com/img/ba1.jpg', is_data_url: false, link_url: 'https://boosteryuk.com', alt_text: 'Promo Budi', version: 'v1', updated_at: '2026-12-16 10:00:00' },
-      { slot: 'dashboard_before_reviews', page: 'Dashboard', label: 'Dashboard — Sebelum Modal Kata Mereka', description: 'Sebelum ulasan', installed: false, active: false, ambassador_user_id: null, ambassador_name: '', ambassador_username: null, image_url: '', is_data_url: false, link_url: '', alt_text: '', version: '', updated_at: null },
-      { slot: 'overview_top', page: 'Overview', label: 'Overview — Atas Sebelum Grid Statistik', description: 'Atas overview', installed: false, active: false, ambassador_user_id: null, ambassador_name: '', ambassador_username: null, image_url: '', is_data_url: false, link_url: '', alt_text: '', version: '', updated_at: null },
-    ],
+    banners: [],
     transactions: [
       { id: 1, created_at: '2026-12-12 09:00:00', service_name: 'Instagram Followers', commission: 10000 },
       { id: 2, created_at: '2026-12-13 11:00:00', service_name: 'TikTok Views', commission: 5000 },
@@ -352,9 +352,12 @@ try {
   const resignBtn = host.querySelector('[data-ba-resign-btn]');
 
   assert.ok(incomeCard && wdBox && trxCard && placementsCard && resignBtn, 'semua modal utama halaman BA tampil');
+  assert.ok(!host.textContent.includes('%'), 'halaman Brand Ambassador tidak menyebutkan persentase komisi');
   const headers = [...trxCard.querySelectorAll('thead th')].map((th) => th.textContent.trim());
   assert.deepEqual(headers, ['Tanggal Pemesanan', 'Nama Layanan', 'Komisi'], 'tabel data pesanan user hanya 3 kolom');
-  assert.ok(placementsCard.textContent.includes('1 / 3 Terpasang'), 'status letak gambar BA terpasang tampil');
+  assert.ok(placementsCard.textContent.includes('1 / 3 Terpasang'), 'status letak gambar BA terpasang tampil (termasuk gambar default sebelum Top Service)');
+  assert.ok(placementsCard.textContent.includes('Sebelum Modal Top Service'), 'label posisi Sebelum Modal Top Service tampil di halaman BA user');
+  assert.ok(placementsCard.querySelector('img[src="/images/ba-adela-juliyanti.png"]'), 'preview gambar BA tanpa background tampil di data posisi gambar BA user');
   assert.equal(resignBtn.disabled, true, 'tombol Resign BA nonaktif sebelum 3 bulan');
   assert.ok(host.querySelector('[data-ba-resign-card]').textContent.includes('dihapus permanen'), 'peringatan hapus permanen tampil');
 
@@ -362,6 +365,7 @@ try {
   await click(host.querySelector('[data-ba-withdraw-btn]'));
   const dialog = host.querySelector('[role="dialog"]');
   assert.ok(dialog, 'klik tombol Card Withdraw membuka modal form Withdraw');
+  assert.ok(dialog.querySelector('button.transaction-button'), 'form Withdraw memakai TransactionButton (tombol SMM)');
   await setInput(dialog.querySelector('input[placeholder="081234567890"]'), '081234567890');
   await setInput(dialog.querySelector('#ba-wd-amount'), '4000');
   await act(async () => {

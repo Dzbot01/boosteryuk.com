@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import Seo from '../components/Seo';
+import TransactionButton from '../components/TransactionButton';
 import { invalidateBaBannerCache } from '../components/BrandAmbassadorBanner';
 import { useAuth } from '../context/AuthContext';
 import { IS_CHILD_PANEL } from '../lib/apiBase';
@@ -27,6 +28,7 @@ import {
   BA_BANNER_SLOT_ORDER,
   BA_RESIGN_MIN_MONTHS,
   BA_WD_MIN,
+  DEFAULT_BA_DASHBOARD_BANNER,
   brandAmbassadorApi,
   formatWaktuBa,
   resolveBaBannerUrl,
@@ -126,6 +128,8 @@ export default function BrandAmbassadorPage() {
 
   const normalizedBanners = BA_BANNER_SLOT_ORDER.map((slot) => {
     const found = banners.find((b) => b.slot === slot);
+    if (found?.installed) return found;
+    if (slot === 'dashboard_after_hero') return DEFAULT_BA_DASHBOARD_BANNER;
     const meta = BA_BANNER_SLOT_META[slot];
     return (
       found || {
@@ -176,9 +180,6 @@ export default function BrandAmbassadorPage() {
           <h1 className="mt-2 font-display text-[28px] font-extrabold tracking-tight text-slate-900 dark:text-white">
             Brand Ambassador
           </h1>
-          <p className="mt-1 max-w-2xl text-[13.5px] text-slate-500 dark:text-slate-400">
-            Komisi <b>1%</b> dari setiap transaksi sukses user di domain utama (transaksi child panel tidak dihitung).
-          </p>
         </div>
         <button
           type="button"
@@ -221,7 +222,7 @@ export default function BrandAmbassadorPage() {
             )}
             <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-emerald-50/90">
               <span>
-                Total komisi 1%: <b>{rupiahBa(summary?.total_earned ?? 0)}</b>
+                Total komisi: <b>{rupiahBa(summary?.total_earned ?? 0)}</b>
               </span>
               <span>
                 Proses WD: <b>{rupiahBa(summary?.withdrawn_proses ?? 0)}</b>
@@ -401,7 +402,11 @@ export default function BrandAmbassadorPage() {
                   <img
                     src={imgSrc}
                     alt={b.alt_text || b.label}
-                    className="h-32 w-full bg-slate-100 object-cover dark:bg-slate-800"
+                    className={`h-36 w-full ${
+                      b.slot === 'dashboard_after_hero' && b.image_url === '/images/ba-adela-juliyanti.png'
+                        ? 'object-contain p-2'
+                        : 'bg-slate-100 object-cover dark:bg-slate-800'
+                    }`}
                     loading="lazy"
                   />
                 ) : (
@@ -809,14 +814,23 @@ function WithdrawModal({
             </p>
           )}
 
-          <button
+          <TransactionButton
             type="submit"
             disabled={busy}
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-[13.5px] font-bold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-[14px] font-bold text-white shadow-lg shadow-cyan-600/20 transition-all hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            {busy ? 'Memproses…' : 'Withdraw'}
-          </button>
+            {busy ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Memproses…
+              </>
+            ) : (
+              <>
+                <Send className="h-4 w-4" strokeWidth={2.4} />
+                Withdraw
+              </>
+            )}
+          </TransactionButton>
         </form>
       </div>
     </div>
