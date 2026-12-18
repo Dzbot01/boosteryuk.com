@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import { ThumbsUp, ChevronUp, ChevronRight, ShoppingCart, Wallet, Newspaper, Server, Bot, BellRing, X } from 'lucide-react';
 import Seo from '../components/Seo';
+import AppDownloadBanner from '../components/AppDownloadBanner';
 import { useAuth } from '../context/AuthContext';
 import { useSiteSettings, type InfoItem } from '../context/SiteSettingsContext';
 import { fetchServices, type ServiceItem } from '../services/servicesApi';
@@ -99,6 +100,10 @@ function Linkify({ text }: { text: string }) {
 
 export default function OverviewPage() {
   const navigate = useNavigate();
+  const downloadBanner = useOutletContext<{
+    showAppDownloadBanner: boolean;
+    closeAppDownloadBanner: () => void;
+  } | null>();
   const { user } = useAuth();
   // null = sedang dimuat. Selalu milik user yang login (bukan riwayat lokal browser).
   const [stats, setStats] = useState<OverviewStats | null>(null);
@@ -230,6 +235,23 @@ export default function OverviewPage() {
 
       {/* Banner promo Brand Ambassador (atas sebelum grid card data statistik) */}
       <BrandAmbassadorBanner slot="overview_top" className="mb-4" />
+
+      {/* Banner promo mulai bisnis. Informasi download menimpa bagian atas gambar tanpa menambah ruang layout. */}
+      <div className="relative mb-4">
+        <img
+          src="/images/overview-mulai-bisnis.png"
+          alt="Masih bingung mau mulai bisnis? Mulai dari punya website SMM Panel sendiri aja! Selengkapnya."
+          width={1500}
+          height={500}
+          decoding="async"
+          className="block h-auto w-full"
+        />
+        {downloadBanner?.showAppDownloadBanner && (
+          <div className="absolute inset-x-0 top-0 z-30">
+            <AppDownloadBanner onClose={downloadBanner.closeAppDownloadBanner} overlay />
+          </div>
+        )}
+      </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr]">
         {/* ===== Saldo & pesanan bulan ini (mobile: paling atas) ===== */}
