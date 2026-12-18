@@ -25,6 +25,7 @@ export default function Layout() {
   const { user, loading } = useAuth();
   const [appDownloadBannerClosed, setAppDownloadBannerClosed] = useState(false);
   const showAppDownloadBanner = !loading && !!user && !Capacitor.isNativePlatform() && !appDownloadBannerClosed;
+  const isOverview = pathname.replace(/\/+$/, '') === '/overview';
   const closeAppDownloadBanner = () => setAppDownloadBannerClosed(true);
 
   // Setelah login Google (kembali ke /overview), lanjutkan step order yang tertunda
@@ -94,7 +95,7 @@ export default function Layout() {
           <div className="h-[68px]" />
         </>
       )}
-      {pathname !== '/' && showAppDownloadBanner && <AppDownloadBanner onClose={closeAppDownloadBanner} />}
+      {pathname !== '/' && !isOverview && showAppDownloadBanner && <AppDownloadBanner onClose={closeAppDownloadBanner} />}
       {/* Pintu masuk kembali ke Portal Server NexSpace Pro (pesanan belum diambil) */}
       <NexSpaceBanner />
       {/* Notifikasi pesanan selesai → ajakan beri penilaian (mobile: bawah header, desktop: atas) */}

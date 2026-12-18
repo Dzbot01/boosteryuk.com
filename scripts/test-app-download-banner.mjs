@@ -7,6 +7,30 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 
 const require = createRequire(import.meta.url);
+const layoutSrc = fs.readFileSync('src/components/Layout.tsx', 'utf8');
+const overviewSrc = fs.readFileSync('src/pages/OverviewPage.tsx', 'utf8');
+const appDownloadSrc = fs.readFileSync('src/components/AppDownloadBanner.tsx', 'utf8');
+const overviewImage = fs.readFileSync('public/images/overview-mulai-bisnis.png');
+assert.ok(
+  layoutSrc.includes("pathname !== '/' && !isOverview && showAppDownloadBanner"),
+  'banner download tidak mengambil ruang layout Overview',
+);
+const promoImageIdx = overviewSrc.indexOf('src="/images/overview-mulai-bisnis.png"');
+const statsGridIdx = overviewSrc.indexOf('Sisa Saldo Anda');
+assert.ok(
+  promoImageIdx > 0 && promoImageIdx < statsGridIdx,
+  'gambar promo Overview berada sebelum grid card statistik',
+);
+const overlayIdx = overviewSrc.indexOf('className="absolute inset-x-0 top-0 z-30"');
+assert.ok(
+  overlayIdx > promoImageIdx &&
+    overlayIdx < statsGridIdx &&
+    overviewSrc.includes('<AppDownloadBanner onClose={downloadBanner.closeAppDownloadBanner} overlay />'),
+  'banner unduhan menimpa gambar tanpa membuat baris baru',
+);
+assert.match(appDownloadSrc, /overlay \? 'relative z-30'/, 'mode overlay pada banner memiliki lapisan di atas gambar');
+assert.equal(overviewImage.readUInt32BE(16), 1500, 'lebar gambar promo sesuai file sumber');
+assert.equal(overviewImage.readUInt32BE(20), 500, 'tinggi gambar promo sesuai file sumber');
 const { JSDOM } = require('jsdom');
 const dom = new JSDOM('<div id="root"></div>', { url: 'https://boosteryuk.com' });
 globalThis.window = dom.window;
