@@ -1,4 +1,4 @@
-// Uji penutupan banner di website, navigasi, dan posisi banner di dalam hero beranda.
+// Uji penutupan banner, navigasi, tautan promo Upgrade, dan posisi banner di hero beranda.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,17 +16,25 @@ assert.ok(
   'banner download tidak mengambil ruang layout Overview',
 );
 const promoImageIdx = overviewSrc.indexOf('src="/images/overview-mulai-bisnis.png"');
+const promoLinkIdx = overviewSrc.lastIndexOf('<Link', promoImageIdx);
+const promoLinkEndIdx = overviewSrc.indexOf('</Link>', promoImageIdx);
 const statsGridIdx = overviewSrc.indexOf('Sisa Saldo Anda');
 assert.ok(
   promoImageIdx > 0 && promoImageIdx < statsGridIdx,
   'gambar promo Overview berada sebelum grid card statistik',
 );
+assert.ok(
+  promoLinkIdx > 0 &&
+    overviewSrc.slice(promoLinkIdx, promoImageIdx).includes('to="/plus"') &&
+    promoLinkEndIdx > promoImageIdx,
+  'gambar promo dapat diklik menuju halaman Upgrade (/plus)',
+);
 const overlayIdx = overviewSrc.indexOf('className="absolute inset-x-0 top-0 z-30"');
 assert.ok(
-  overlayIdx > promoImageIdx &&
+  overlayIdx > promoLinkEndIdx &&
     overlayIdx < statsGridIdx &&
     overviewSrc.includes('<AppDownloadBanner onClose={downloadBanner.closeAppDownloadBanner} overlay />'),
-  'banner unduhan menimpa gambar tanpa membuat baris baru',
+  'banner unduhan menimpa gambar tanpa membuat baris baru atau menangkap klik upgrade',
 );
 assert.match(appDownloadSrc, /overlay \? 'relative z-30'/, 'mode overlay pada banner memiliki lapisan di atas gambar');
 assert.equal(overviewImage.readUInt32BE(16), 1500, 'lebar gambar promo sesuai file sumber');
