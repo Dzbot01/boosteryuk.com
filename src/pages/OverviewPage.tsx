@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { ThumbsUp, ChevronUp, ChevronRight, ShoppingCart, Wallet, Newspaper, Server, Bot, BellRing, X } from 'lucide-react';
 import Seo from '../components/Seo';
 import AppDownloadBanner from '../components/AppDownloadBanner';
@@ -238,14 +238,20 @@ export default function OverviewPage() {
 
       {/* Banner promo mulai bisnis. Informasi download menimpa bagian atas gambar tanpa menambah ruang layout. */}
       <div className="relative mb-4">
-        <img
-          src="/images/overview-mulai-bisnis.png"
-          alt="Masih bingung mau mulai bisnis? Mulai dari punya website SMM Panel sendiri aja! Selengkapnya."
-          width={1500}
-          height={500}
-          decoding="async"
-          className="block h-auto w-full"
-        />
+        <Link
+          to="/plus"
+          aria-label="Buka halaman Upgrade Boosteryuk"
+          className="group block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+        >
+          <img
+            src="/images/overview-mulai-bisnis.png"
+            alt="Masih bingung mau mulai bisnis? Mulai dari punya website SMM Panel sendiri aja! Selengkapnya."
+            width={1500}
+            height={500}
+            decoding="async"
+            className="block h-auto w-full transition-opacity group-hover:opacity-95"
+          />
+        </Link>
         {downloadBanner?.showAppDownloadBanner && (
           <div className="absolute inset-x-0 top-0 z-30">
             <AppDownloadBanner onClose={downloadBanner.closeAppDownloadBanner} overlay />
