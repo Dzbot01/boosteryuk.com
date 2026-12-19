@@ -6,6 +6,7 @@ import {
   ImageIcon,
   Loader2,
   MapPin,
+  Plus,
   Save,
   Trash2,
   Upload,
@@ -88,6 +89,8 @@ export default function AdminBrandAmbassadorPage() {
   const [filter, setFilter] = useState<Filter>('all');
   const [busyId, setBusyId] = useState<number | null>(null);
   const [editingSlot, setEditingSlot] = useState<BaBannerSlot | null>(null);
+  const [manualCommissionOpen, setManualCommissionOpen] = useState(false);
+  const [manualCommissionBusy, setManualCommissionBusy] = useState(false);
   const [err, setErr] = useState('');
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
 
@@ -134,6 +137,24 @@ export default function AdminBrandAmbassadorPage() {
     if (r.counts) setCounts(r.counts);
     if (r.totals) setTotals(r.totals);
     setToast({ ok: true, msg: r.message || 'Status withdraw diperbarui.' });
+  };
+
+  const addManualCommission = async (data: {
+    ambassador_user_id: number;
+    service_name: string;
+    commission: number;
+    trx_created_at: string;
+  }) => {
+    setManualCommissionBusy(true);
+    const r = await brandAmbassadorApi.adminAddCommission(data);
+    setManualCommissionBusy(false);
+    if (!r.ok) {
+      setToast({ ok: false, msg: r.message || 'Gagal menambahkan komisi manual.' });
+      return;
+    }
+    if (r.ambassadors) setMembers(r.ambassadors);
+    setManualCommissionOpen(false);
+    setToast({ ok: true, msg: r.message || 'Komisi manual berhasil ditambahkan.' });
   };
 
   const totalSaldoTersedia = (members || []).reduce((acc, m) => acc + (m.available || 0), 0);
@@ -196,6 +217,16 @@ export default function AdminBrandAmbassadorPage() {
               Untuk menambah atau mencabut role Brand Ambassador, ubah melalui menu Data User.
             </p>
           </div>
+          <button
+            type="button"
+            disabled={!members?.length}
+            onClick={() => setManualCommissionOpen(true)}
+            data-admin-ba-add-commission="true"
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-[12.5px] font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" />
+            Tambah Komisi Manual
+          </button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[700px] text-left text-[12.5px]">
@@ -469,6 +500,15 @@ export default function AdminBrandAmbassadorPage() {
         </div>
       </div>
 
+      {manualCommissionOpen && members && (
+        <ManualCommissionModal
+          members={members}
+          busy={manualCommissionBusy}
+          onClose={() => setManualCommissionOpen(false)}
+          onSubmit={addManualCommission}
+        />
+      )}
+
       {editingSlot && (
         <BannerEditorModal
           slot={editingSlot}
@@ -623,6 +663,10 @@ function BannerEditorModal({
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (slot === 'overview_top' && !ambId) {
+      setErr('Pilih pemilik Brand Ambassador agar gambar Overview tercatat dan tampil di halaman Brand Ambassador.');
+      return;
+    }
     setBusy(true);
     setErr('');
     const payloadImage = imageData || imageUrlInput.trim();
@@ -716,7 +760,9 @@ function BannerEditorModal({
               ))}
             </select>
             <span className="mt-1 block text-[11px] text-slate-400">
-              Jika dipilih, foto promote ini tampil di halaman Brand Ambassador milik user tsb dan ikut terhapus permanen bila ia Resign BA.
+              {slot === 'overview_top'
+                ? 'Wajib dipilih untuk slot Overview: gambar akan tercatat pada peta letak gambar dan tampil di halaman Brand Ambassador milik user ini.'
+                : 'Jika dipilih, foto promote ini tampil di halaman Brand Ambassador milik user tsb dan ikut terhapus permanen bila ia Resign BA.'}
             </span>
           </label>
 
@@ -802,6 +848,172 @@ function BannerEditorModal({
           </div>
         </form>
       </div>
+    </div>
+  );
+}
+
+function localDateTimeInputValue() {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  return now.toISOString().slice(0, 16);
+}
+
+function ManualCommissionModal({
+  members,
+  busy,
+  onClose,
+  onSubmit,
+}: {
+  members: BaAdminMember[];
+  busy: boolean;
+  onClose: () => void;
+  onSubmit: (data: { ambassador_user_id: number; service_name: string; commission: number; trx_created_at: string }) => Promise<void>;
+}) {
+  const [ambassadorId, setAmbassadorId] = useState(members[0] ? String(members[0].id) : '');
+  const [serviceName, setServiceName] = useState('');
+  const [commissionInput, setCommissionInput] = useState('');
+  const [transactionDate, setTransactionDate] = useState(localDateTimeInputValue);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [busy, onClose]);
+
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const amount = Number(commissionInput);
+    if (!ambassadorId) return setError('Pilih Brand Ambassador terlebih dahulu.');
+    if (!serviceName.trim()) return setError('Nama layanan wajib diisi.');
+    if (!Number.isFinite(amount) || amount <= 0) return setError('Komisi harus lebih besar dari Rp0.');
+    if (!transactionDate) return setError('Tanggal pemesanan wajib diisi.');
+    setError('');
+    void onSubmit({
+      ambassador_user_id: Number(ambassadorId),
+      service_name: serviceName.trim(),
+      commission: amount,
+      trx_created_at: transactionDate,
+    });
+  };
+
+  const previewDate = transactionDate ? formatWaktuBa(transactionDate.replace('T', ' ')) : '—';
+  const previewCommission = Number(commissionInput);
+  const selectedMember = members.find((member) => String(member.id) === ambassadorId);
+
+  return (
+    <div
+      className="fixed inset-0 z-[85] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={() => !busy && onClose()}
+      data-admin-ba-manual-commission-modal="true"
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="admin-ba-manual-commission-title"
+        onClick={(event) => event.stopPropagation()}
+        className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-t-[26px] bg-white p-5 shadow-2xl dark:bg-slate-900 sm:max-h-[90vh] sm:rounded-[26px] sm:p-6"
+      >
+        <header className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-emerald-600 dark:text-emerald-400">
+              Brand Ambassador · Admin
+            </p>
+            <h2 id="admin-ba-manual-commission-title" className="mt-1 text-[18px] font-extrabold text-slate-900 dark:text-white">
+              Tambah Komisi Manual
+            </h2>
+            <p className="mt-1 text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">
+              Catatan ini langsung masuk ke saldo komisi dan tabel Brand Ambassador terpilih.
+            </p>
+          </div>
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Tutup" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800">
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+
+        <form onSubmit={submit} className="mt-5 space-y-3.5">
+          <label className="block">
+            <span className="mb-1 block text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">Brand Ambassador</span>
+            <select className={inputCls} value={ambassadorId} onChange={(event) => setAmbassadorId(event.target.value)} required>
+              <option value="">— Pilih Brand Ambassador —</option>
+              {members.map((member) => (
+                <option key={member.id} value={String(member.id)}>
+                  #{member.id} · {member.name || member.username || member.email}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block">
+            <span className="mb-1 block text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">Tanggal Pemesanan</span>
+            <input
+              className={inputCls}
+              type="datetime-local"
+              value={transactionDate}
+              onChange={(event) => setTransactionDate(event.target.value)}
+              required
+            />
+          </label>
+
+          <label className="block">
+            <span className="mb-1 block text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">Nama Layanan</span>
+            <input
+              className={inputCls}
+              type="text"
+              value={serviceName}
+              maxLength={255}
+              onChange={(event) => setServiceName(event.target.value)}
+              placeholder="Contoh: Instagram Followers Indonesia"
+              required
+            />
+          </label>
+
+          <label className="block">
+            <span className="mb-1 block text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">Komisi (Rp)</span>
+            <input
+              className={inputCls}
+              type="number"
+              inputMode="decimal"
+              min="0.01"
+              step="0.01"
+              max="999999999999.99"
+              value={commissionInput}
+              onChange={(event) => setCommissionInput(event.target.value)}
+              placeholder="Contoh: 5000"
+              required
+            />
+          </label>
+
+          {selectedMember && (
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Preview · data yang tampil ke ambassador</p>
+              <div className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-[11.5px]">
+                <span className="text-slate-500 dark:text-slate-400">Tanggal Pemesanan</span><span className="text-right font-semibold text-slate-700 dark:text-slate-200">{previewDate}</span>
+                <span className="text-slate-500 dark:text-slate-400">Nama Layanan</span><span className="max-w-[200px] truncate text-right font-semibold text-slate-700 dark:text-slate-200">{serviceName || '—'}</span>
+                <span className="text-slate-500 dark:text-slate-400">Komisi</span><span className="text-right font-extrabold text-emerald-700 dark:text-emerald-300">{previewCommission > 0 ? rupiahBa(previewCommission) : '—'}</span>
+              </div>
+            </div>
+          )}
+
+          {error && (
+            <p role="alert" className="flex items-center gap-1.5 text-[12px] font-semibold text-rose-600 dark:text-rose-400">
+              <CircleAlert className="h-4 w-4 shrink-0" /> {error}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" onClick={onClose} disabled={busy} className="h-10 rounded-xl border border-slate-200 px-4 text-[12.5px] font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+              Batal
+            </button>
+            <button type="submit" disabled={busy || !members.length} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-[12.5px] font-bold text-white hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+              {busy ? 'Menyimpan…' : 'Tambah Komisi'}
+            </button>
+          </div>
+        </form>
+      </section>
     </div>
   );
 }

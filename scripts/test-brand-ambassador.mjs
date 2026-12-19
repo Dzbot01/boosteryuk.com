@@ -15,6 +15,7 @@ const read = (f) => fs.readFileSync(f, 'utf8');
 const phpFiles = [
   'php-api/brand_ambassador_lib.php',
   'php-api/brand_ambassador.php',
+  'php-api/site_settings.php',
   'php-api/admin_data.php',
   'php-api/admin_notifications_lib.php',
   'php-api/order_status_lib.php',
@@ -66,6 +67,11 @@ assert.match(api, /\$_GET\['banner_img'\]/, 'GET publik file gambar banner');
 assert.match(api, /\$action === 'resign'/, 'action resign BA');
 assert.match(api, /\$action === 'admin_banner_save'/, 'action admin simpan banner');
 assert.match(api, /\$action === 'admin_banner_delete'/, 'action admin hapus banner');
+assert.match(api, /\$action === 'admin_manual_commission'/, 'action admin menambahkan komisi manual');
+assert.match(lib, /function ba_admin_add_manual_commission/, 'helper komisi manual tersedia');
+assert.match(lib, /\$slot === 'overview_top' && \$ambId === null/, 'banner Overview wajib dihubungkan ke akun BA di server');
+assert.match(lib, /\$manualRiwayatId = \$minId < 0 \? \$minId - 1 : -1/, 'catatan manual memakai riwayat_id negatif unik');
+assert.match(lib, /service_name, price, commission, trx_created_at\)/, 'catatan manual disimpan memakai skema komisi yang sama');
 assert.match(api, /'created_at'\s*=> \$r\['created_at'\]/);
 assert.match(api, /'service_name'\s*=> \(string\)\$r\['service_name'\]/);
 assert.match(api, /'commission'\s*=> \(float\)\$r\['commission'\]/);
@@ -87,6 +93,16 @@ const overviewSrc = read('src/pages/OverviewPage.tsx');
 const overviewBannerIdx = overviewSrc.indexOf('slot="overview_top"');
 const statsGridIdx = overviewSrc.indexOf('Sisa Saldo Anda');
 assert.ok(overviewBannerIdx > 0 && overviewBannerIdx < statsGridIdx, 'banner overview_top berada sebelum grid card data statistik');
+const adminBaPage = read('src/pages/admin/AdminBrandAmbassadorPage.tsx');
+assert.match(adminBaPage, /slot === 'overview_top' && !ambId/, 'banner Overview harus ditautkan ke pemilik Brand Ambassador');
+assert.match(adminBaPage, /Pemilik Brand Ambassador/, 'modal Overview mengaitkan gambar dengan akun BA');
+const ambassadorPage = read('src/pages/BrandAmbassadorPage.tsx');
+assert.match(ambassadorPage, /data-ba-placements-card/, 'halaman BA menampilkan peta penempatan gambar');
+assert.match(ambassadorPage, /normalizedBanners\.map/, 'halaman BA merender tata letak gambar per slot');
+assert.match(adminBaPage, /Tambah Komisi Manual/, 'admin dapat membuka formulir komisi manual');
+assert.match(adminBaPage, /Nama Layanan/, 'form komisi manual meminta Nama Layanan');
+assert.match(adminBaPage, /Tanggal Pemesanan/, 'form komisi manual meminta tanggal pemesanan');
+assert.match(adminBaPage, /Komisi \(Rp\)/, 'form komisi manual meminta nilai komisi');
 
 const adminData = read('php-api/admin_data.php');
 assert.match(adminData, /\$reqRole === 'brand_ambassador'/, 'admin_data mendukung pilihan role brand_ambassador');
@@ -306,7 +322,11 @@ try {
   const baState = {
     summary: { joined_at: '2026-12-10 08:00:00', total_earned: 15000, withdrawn_proses: 0, withdrawn_sukses: 0, proses_count: 0, available: 15000, total_transactions: 2, commission_rate: 1, min_withdraw: 5000 },
     resign: { eligible: false, min_months: 3, joined_at: '2026-12-10 08:00:00', eligible_at: '2027-03-10 08:00:00', days_remaining: 84 },
-    banners: [],
+    banners: [{
+      slot: 'overview_top', page: 'Overview', label: 'Overview — Atas Sebelum Grid Statistik', description: 'Gambar promo Overview', installed: true, active: true,
+      ambassador_user_id: 10, ambassador_name: 'Budi', ambassador_username: 'budi', image_url: '/images/overview-ba.png', is_data_url: false,
+      link_url: '', alt_text: 'Promo BA di Overview', version: 'overview-ba-1', updated_at: '2026-12-16 09:00:00',
+    }],
     transactions: [
       { id: 1, created_at: '2026-12-12 09:00:00', service_name: 'Instagram Followers', commission: 10000 },
       { id: 2, created_at: '2026-12-13 11:00:00', service_name: 'TikTok Views', commission: 5000 },
@@ -355,9 +375,10 @@ try {
   assert.ok(!host.textContent.includes('%'), 'halaman Brand Ambassador tidak menyebutkan persentase komisi');
   const headers = [...trxCard.querySelectorAll('thead th')].map((th) => th.textContent.trim());
   assert.deepEqual(headers, ['Tanggal Pemesanan', 'Nama Layanan', 'Komisi'], 'tabel data pesanan user hanya 3 kolom');
-  assert.ok(placementsCard.textContent.includes('1 / 3 Terpasang'), 'status letak gambar BA terpasang tampil (termasuk gambar default sebelum Top Service)');
+  assert.ok(placementsCard.textContent.includes('2 / 3 Terpasang'), 'status letak gambar BA terpasang menghitung banner Overview dan gambar default');
   assert.ok(placementsCard.textContent.includes('Sebelum Modal Top Service'), 'label posisi Sebelum Modal Top Service tampil di halaman BA user');
   assert.ok(placementsCard.querySelector('img[src="/images/ba-adela-juliyanti.png"]'), 'preview gambar BA tanpa background tampil di data posisi gambar BA user');
+  assert.ok(placementsCard.querySelector('[data-ba-placement-slot="overview_top"] img[src="/images/overview-ba.png"]'), 'gambar Overview yang ditautkan tampil pada peta letak gambar BA user');
   assert.equal(resignBtn.disabled, true, 'tombol Resign BA nonaktif sebelum 3 bulan');
   assert.ok(host.querySelector('[data-ba-resign-card]').textContent.includes('dihapus permanen'), 'peringatan hapus permanen tampil');
 
@@ -417,6 +438,18 @@ try {
     if (body.action === 'admin_list') {
       return new Response(JSON.stringify({ ok: true, ...adminState }));
     }
+    if (body.action === 'admin_manual_commission') {
+      const amount = Number(body.commission);
+      adminState.ambassadors[0].total_earned += amount;
+      adminState.ambassadors[0].available += amount;
+      adminState.ambassadors[0].total_transactions += 1;
+      return new Response(JSON.stringify({
+        ok: true,
+        message: 'Komisi manual berhasil ditambahkan.',
+        commission: { id: 99, created_at: body.trx_created_at, service_name: body.service_name, commission: amount },
+        ambassadors: adminState.ambassadors,
+      }));
+    }
     if (body.action === 'admin_withdraw_status') {
       adminState.withdrawals[0].status = body.status;
       adminState.counts = body.status === 'sukses' ? { proses: 0, sukses: 1 } : { proses: 1, sukses: 0 };
@@ -444,6 +477,25 @@ try {
   assert.ok(mapCard.querySelector('[data-admin-ba-slot="dashboard_before_reviews"]'));
   assert.ok(mapCard.querySelector('[data-admin-ba-slot="overview_top"]'));
 
+  /* Komisi manual memakai tanggal, nama layanan, dan nominal yang sama dengan tabel user BA. */
+  await click(host.querySelector('[data-admin-ba-add-commission]'));
+  const manualDialog = host.querySelector('[data-admin-ba-manual-commission-modal]');
+  assert.ok(manualDialog && manualDialog.textContent.includes('Tanggal Pemesanan') && manualDialog.textContent.includes('Nama Layanan') && manualDialog.textContent.includes('Komisi (Rp)'), 'modal komisi manual menampilkan semua kolom tabel BA');
+  await setInput(manualDialog.querySelector('input[placeholder="Contoh: Instagram Followers Indonesia"]'), 'Manual Instagram Followers');
+  await setInput(manualDialog.querySelector('input[placeholder="Contoh: 5000"]'), '2750');
+  await act(async () => {
+    manualDialog.querySelector('form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  });
+  await flush();
+  const manualCall = adminCalls.find((call) => call.action === 'admin_manual_commission');
+  assert.ok(manualCall, 'form mengirim action admin komisi manual');
+  assert.equal(manualCall.ambassador_user_id, 10);
+  assert.equal(manualCall.service_name, 'Manual Instagram Followers');
+  assert.equal(manualCall.commission, 2750);
+  assert.match(manualCall.trx_created_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+  assert.ok(membersCard.textContent.includes('17.750'), 'total pendapatan ambassador diperbarui setelah komisi manual');
+  assert.equal(host.querySelector('[data-admin-ba-manual-commission-modal]'), null, 'modal tertutup setelah komisi manual tersimpan');
+
   await click(mapCard.querySelector('[data-admin-ba-slot="dashboard_after_hero"]'));
   const mapModal = host.querySelector('[role="dialog"]');
   assert.ok(mapModal, 'klik slot di peta membuka modal editor gambar BA');
@@ -458,11 +510,30 @@ try {
   assert.equal(saveCall.slot, 'dashboard_after_hero');
   assert.equal(saveCall.ambassador_user_id, 10);
   assert.ok(mapCard.textContent.includes('1 / 3 Slot Terpasang'), 'counter slot peta posisi terupdate');
+
+  await click(mapCard.querySelector('[data-admin-ba-slot="overview_top"]'));
+  const overviewModal = host.querySelector('[role="dialog"]');
+  assert.ok(overviewModal.textContent.includes('Wajib dipilih untuk slot Overview'), 'slot Overview menjelaskan tautan BA yang diperlukan');
+  await act(async () => {
+    overviewModal.querySelector('form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  });
+  await flush();
+  assert.ok(overviewModal.textContent.includes('Pilih pemilik Brand Ambassador'), 'gambar Overview tidak disimpan tanpa pemilik BA');
+  await setInput(overviewModal.querySelector('select'), '10');
+  await setInput(overviewModal.querySelector('input[placeholder="https://contoh.com/promo-ba.jpg"]'), 'https://boosteryuk.com/overview-ba.jpg');
+  await act(async () => {
+    overviewModal.querySelector('form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  });
+  await flush();
+  const overviewSaveCall = adminCalls.find((call) => call.action === 'admin_banner_save' && call.slot === 'overview_top');
+  assert.ok(overviewSaveCall, 'slot gambar Overview disimpan melalui peta BA');
+  assert.equal(overviewSaveCall.ambassador_user_id, 10, 'gambar Overview dihubungkan dengan akun BA terpilih');
+  assert.ok(mapCard.textContent.includes('2 / 3 Slot Terpasang'), 'peta posisi BA menampilkan banner Overview yang sudah tersimpan');
 } finally {
   try { act(() => { root?.unmount(); }); } catch { /* sudah unmount */ }
   fs.rmSync(dir, { recursive: true, force: true });
   dom.window.close();
 }
 
-console.log('PASS Brand Ambassador (lengkap): menu di Pengaturan Akun & SideMenu, halaman BA (overview komisi, card withdraw DANA min 5k, tabel pesanan 3 kolom, modal letak gambar BA, tombol Resign BA minimal 3 bulan + hapus permanen), peta posisi gambar BA di Admin Panel, dan slot banner Dashboard/Overview.');
+console.log('PASS Brand Ambassador: menu/peta gambar Dashboard & Overview, penautan slot Overview ke pemilik BA, tabel komisi user, formulir dan action tambah komisi manual admin, withdraw, serta resign.');
 process.exit(0);

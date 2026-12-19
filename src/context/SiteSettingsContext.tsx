@@ -57,6 +57,8 @@ export interface SiteSettings {
    * '2' Naizop, '3' Medanpedia/Google Maps Review, '4' SMMGen). [] = semua server terbuka.
    */
   closedServers: string[];
+  /** Id menu navigasi user yang disembunyikan dari Side Menu (Pengaturan Website). */
+  hiddenSideMenuIds: string[];
   /**
    * News Update halaman PPOB (Admin Panel → News Update PPOB): berita yang tampil
    * sebagai card + modal, dan kartu promo yang bisa digeser. Keduanya disimpan di
@@ -120,6 +122,7 @@ const SHARED_KEYS = [
   'menuActive',
   'headerOrnament',
   'closedServers',
+  'hiddenSideMenuIds',
   'ppobNews',
 ] as const;
 // heroImageUrl TIDAK di SHARED_KEYS untuk penyimpanan: diunggah lewat saveHeroImage()
@@ -220,6 +223,7 @@ const DEFAULTS: SiteSettings = {
   headerOrnament: '',
   headerTagline: '',
   closedServers: [],
+  hiddenSideMenuIds: [],
   ppobNews: PPOB_NEWS_DEFAULT,
 };
 
@@ -313,7 +317,7 @@ export function SiteSettingsProvider({ children }: { children: ReactNode }) {
           const v = remote[k];
           // Kunci tema: '' berarti "kembali ke bawaan" -> tetap dipakai agar cache lama tertimpa.
           const themeKey = (THEME_KEYS as readonly string[]).includes(k);
-          if ((v === '' && !themeKey) || v === null || (Array.isArray(v) && k !== 'infoItems' && k !== 'closedServers' && k !== 'rootSlideImages' && v.length === 0)) delete remote[k];
+          if ((v === '' && !themeKey) || v === null || (Array.isArray(v) && k !== 'infoItems' && k !== 'closedServers' && k !== 'rootSlideImages' && v.length === 0 && k !== 'hiddenSideMenuIds')) delete remote[k];
         }
         if (Object.keys(remote).length) setSettings((s) => ({ ...s, ...remote }));
       })
