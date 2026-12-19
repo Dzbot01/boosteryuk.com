@@ -27,6 +27,13 @@ assert.match(menu, /useEffect\(\(\) => \{ setCariMenu\(''\); \}, \[pathname\]\);
 assert.match(menu, /\{menuTampil\.map\(\(item\) => \{/, 'menu user dirender dari hasil saring');
 assert.match(menu, /\{adminTampil\.map\(\(item\) => \{/, 'menu admin ikut disaring');
 assert.match(menu, /const open = expanded \? !!qMenu \|\| \(groupOpen \?\? childActive\) : false;/, 'grup Buat Pesanan terbuka otomatis saat mencari');
+const settingsPage = read('src/pages/admin/AdminWebsitePage.tsx');
+assert.match(settingsPage, /Tutup menu &amp; halaman/, 'card/modal pengaturan menu tampil');
+assert.match(read('src/context/SiteSettingsContext.tsx'), /hiddenSideMenuIds/, 'visibilitas menu masuk ke shared website settings');
+assert.match(read('php-api/site_settings.php'), /array_key_exists\('hiddenSideMenuIds', \$patch\)/, 'hiddenSideMenuIds tersimpan lewat API website settings');
+assert.match(settingsPage, /placeholder="Cari menu atau halaman…"/, 'modal memiliki pencarian menu');
+assert.match(settingsPage, /role="switch"/, 'visibilitas menu menggunakan sakelar swipe on/off');
+assert.match(settingsPage, /'Semua', 'Pemesanan', 'Lainnya'/, 'filter mencakup Pemesanan dan Lainnya');
 
 /* ---------- 2. Perilaku (jsdom) ---------- */
 const { JSDOM } = require('jsdom');
@@ -48,7 +55,7 @@ let root = null;
 try {
   const { outputFiles } = await build({
     stdin: {
-      contents: `export { default as SideMenu } from './src/components/SideMenu';export { createElement as h, act, useState } from 'react';export { createRoot } from 'react-dom/client';export { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';`,
+      contents: `export { default as SideMenu, getUserMenuItems, getAdminMenuItems, SIDE_MENU_SETTINGS_ITEMS } from './src/components/SideMenu';export { createElement as h, act, useState } from 'react';export { createRoot } from 'react-dom/client';export { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';`,
       resolveDir: process.cwd(),
     },
     bundle: true, platform: 'node', format: 'cjs', write: false, jsx: 'automatic',
@@ -69,7 +76,7 @@ try {
         b.onLoad({ filter: /.*/, namespace: 'mock' }, (a) => ({ contents:
           a.path === 'auth' ? 'export const useAuth=()=>globalThis.__auth;'
           : a.path === 'music' ? 'export const useMusic=()=>({playing:false,toggle:()=>{},showTooltip:false});'
-          : a.path === 'settings' ? 'export const useSiteSettings=()=>({settings:{logoUrl:"/logo.png",brandName:"Boosteryuk",brandSuffix:""},tenant:null});'
+          : a.path === 'settings' ? 'export const useSiteSettings=()=>({settings:{logoUrl:"/logo.png",brandName:"Boosteryuk",brandSuffix:"",hiddenSideMenuIds:globalThis.__hiddenMenuIds||[]},tenant:null});'
           : a.path === 'notif' ? 'export const useAdminNotifications=()=>({items:[],unread:0,refresh:()=>{},markRead:()=>{}});'
           : a.path === 'avatar' ? 'export default function UserAvatar(){return null;}'
           : a.path === 'dot' ? 'export default function AdminDataDot(){return null;}'
@@ -81,7 +88,24 @@ try {
   });
   const file = path.join(dir, 'bundle.cjs');
   fs.writeFileSync(file, outputFiles[0].text);
-  const { SideMenu, h, act, useState, createRoot, MemoryRouter, useLocation, useNavigate } = require(file);
+  const { SideMenu, getUserMenuItems, getAdminMenuItems, SIDE_MENU_SETTINGS_ITEMS, h, act, useState, createRoot, MemoryRouter, useLocation, useNavigate } = require(file);
+
+  /* Konfigurasi visibilitas tersimpan memakai ID unik untuk menu user/admin dan anak grup. */
+  const defaultUserMenus = getUserMenuItems(true, false, false);
+  const settingIds = new Set(SIDE_MENU_SETTINGS_ITEMS.map((item) => item.id));
+  for (const item of defaultUserMenus) {
+    assert.ok(settingIds.has(`user:${item.id}`), `katalog visibilitas mencakup menu user ${item.id}`);
+    for (const child of item.children || []) assert.ok(settingIds.has(`user:${item.id}:${child.id}`), `katalog visibilitas mencakup anak menu ${child.id}`);
+  }
+  for (const item of getAdminMenuItems(false)) assert.ok(settingIds.has(`admin:${item.id}`), `katalog visibilitas mencakup menu admin ${item.id}`);
+  const orderGroup = defaultUserMenus.find((item) => item.id === 'buat-pesanan');
+  assert.ok(orderGroup?.children?.some((item) => item.id === 'ppob'), 'PPOB tampil di grup Pemesanan secara default');
+  const hiddenUserMenus = getUserMenuItems(true, false, false, ['user:overview', 'user:buat-pesanan:ppob']);
+  assert.ok(!hiddenUserMenus.some((item) => item.id === 'overview'), 'menu user dapat disembunyikan');
+  assert.ok(!hiddenUserMenus.find((item) => item.id === 'buat-pesanan')?.children?.some((item) => item.id === 'ppob'), 'anak Pemesanan dapat disembunyikan sendiri');
+  assert.ok(getUserMenuItems(true, false, false, ['user:buat-pesanan']).every((item) => item.id !== 'buat-pesanan'), 'grup Pemesanan dapat disembunyikan seluruhnya');
+  assert.ok(!getAdminMenuItems(false, ['admin:profit']).some((item) => item.id === 'profit'), 'menu admin dapat disembunyikan secara terpisah');
+  assert.ok(SIDE_MENU_SETTINGS_ITEMS.some((item) => item.category === 'Pemesanan') && SIDE_MENU_SETTINGS_ITEMS.some((item) => item.category === 'Lainnya'), 'katalog pengaturan menyediakan filter Pemesanan dan Lainnya');
 
   const host = document.createElement('div');
   document.body.appendChild(host);
@@ -98,7 +122,8 @@ try {
     );
   };
 
-  const renderAt = async (pathAwal, { user = true, admin = false, initialOpen = true } = {}) => {
+  const renderAt = async (pathAwal, { user = true, admin = false, initialOpen = true, hiddenMenuIds = [] } = {}) => {
+    globalThis.__hiddenMenuIds = hiddenMenuIds;
     globalThis.__auth = admin
       ? { user: { id: 1, role: 'admin', token: 't' }, isAdmin: true, logout: () => {} }
       : { user: user ? { id: 7, token: 't', role: 'user', name: 'Uji', email: 'uji@x.id', balance: 0 } : null, isAdmin: false, logout: () => {} };
@@ -194,7 +219,16 @@ try {
   assert.equal(input().value, '', 'kata kunci tidak tersisa sesudah panel ditutup');
   assert.ok(labelRoot().length > 5, 'daftar menu penuh kembali saat panel dibuka lagi');
 
-  /* --- 2i. Admin: menu admin ikut tersaring --- */
+  /* --- 2i. Pengaturan admin menyembunyikan menu user dan anak Pemesanan --- */
+  act(() => { root.unmount(); });
+  await renderAt('/', { hiddenMenuIds: ['user:overview', 'user:buat-pesanan:ppob', 'user:profil'] });
+  assert.ok(!labelRoot().includes('Overview'), 'menu Overview yang dimatikan tidak tampil');
+  assert.ok(!modal().querySelector('[aria-label="Profil & Pengaturan"]'), 'menu profil yang dimatikan tidak tampil di footer');
+  await klik(modal().querySelector('[data-menu-induk="buat-pesanan"]'));
+  assert.ok(!anak().includes('PPOB'), 'anak menu Pemesanan yang dimatikan tidak tampil');
+  assert.ok(anak().includes('SMM'), 'anak Pemesanan lain tetap tampil');
+
+  /* --- 2j. Admin: menu admin ikut tersaring --- */
   act(() => { root.unmount(); });
   await renderAt('/admin', { admin: true });
   const sebelum = labelRoot();
@@ -206,11 +240,14 @@ try {
   assert.deepEqual(hasil, ['My Profit'], 'kata kunci "profit" menyaring ke menu My Profit');
   await ketik('qqq');
   assert.ok(kosong(), 'admin juga melihat state tidak ada hasil');
+  act(() => { root.unmount(); });
+  await renderAt('/admin', { admin: true, hiddenMenuIds: ['admin:profit'] });
+  assert.ok(!labelRoot().includes('My Profit'), 'menu admin yang dimatikan tidak tampil');
 } finally {
   try { act(() => { root?.unmount(); }); } catch { /* sudah unmount */ }
   fs.rmSync(dir, { recursive: true, force: true });
   dom.window.close();
 }
 
-console.log('PASS kolom pencarian modal side menu: menyaring menu user & admin (label + keterangan), anak grup Buat Pesanan ikut tersaring dan grupnya terbuka otomatis, state tidak ada hasil + tombol hapus, kata kunci dibersihkan saat panel ditutup/pindah halaman, rail ikon desktop tetap bersih.');
+console.log('PASS side menu: pengaturan on/off menyaring menu user/admin dan anak Pemesanan, modal Website Settings mendukung pencarian/filter Pemesanan & Lainnya, serta pencarian navigasi tetap berjalan.');
 process.exit(0); // layanan esbuild menahan event loop bila proses dibiarkan hidup.

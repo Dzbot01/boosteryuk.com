@@ -593,6 +593,88 @@ if (!function_exists('ba_admin_members')) {
     }
 }
 
+/** Buat satu catatan komisi manual untuk Brand Ambassador (tanpa riwayat pesanan). */
+if (!function_exists('ba_admin_add_manual_commission')) {
+    function ba_admin_add_manual_commission($conn, $adminId, $in) {
+        ba_ensure_schema($conn);
+        $ambId = (int)($in['ambassador_user_id'] ?? 0);
+        if ($ambId <= 0) return [false, 'Pilih Brand Ambassador yang valid.', 400];
+
+        $service = ba_str($in['service_name'] ?? '', 255);
+        if ($service === '') return [false, 'Nama layanan wajib diisi.', 400];
+
+        $rawCommission = $in['commission'] ?? null;
+        if (!is_numeric($rawCommission)) return [false, 'Nominal komisi tidak valid.', 400];
+        $commission = round((float)$rawCommission, 2);
+        if (!is_finite($commission) || $commission <= 0 || $commission > 999999999999.99) {
+            return [false, 'Komisi harus lebih besar dari Rp0 dan masih dalam batas yang diizinkan.', 400];
+        }
+
+        $rawTime = trim((string)($in['trx_created_at'] ?? ''));
+        if ($rawTime === '') {
+            $trxTime = date('Y-m-d H:i:s');
+        } else {
+            $rawTime = str_replace('T', ' ', $rawTime);
+            if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $rawTime)) $rawTime .= ':00';
+            if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $rawTime)) {
+                return [false, 'Tanggal komisi tidak valid.', 400];
+            }
+            $dt = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $rawTime);
+            $dateErrors = DateTimeImmutable::getLastErrors();
+            if (!$dt || ($dateErrors !== false && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0))) {
+                return [false, 'Tanggal komisi tidak valid.', 400];
+            }
+            $trxTime = $dt->format('Y-m-d H:i:s');
+        }
+
+        $conn->begin_transaction();
+        try {
+            // Lock user BA agar dua pencatatan manual bersamaan tidak memakai riwayat_id negatif yang sama.
+            $st = ba_q($conn, "SELECT id FROM users WHERE id = ? FOR UPDATE", 'i', $ambId);
+            $user = $st->get_result()->fetch_assoc();
+            $st->close();
+            if (!$user || !ba_is_ambassador($conn, $ambId)) {
+                $conn->rollback();
+                return [false, 'Brand Ambassador tidak ditemukan atau sudah tidak aktif.', 404];
+            }
+
+            $st = ba_q($conn, "SELECT COALESCE(MIN(riwayat_id), 0) AS min_id FROM brand_ambassador_commissions WHERE ambassador_user_id = ?", 'i', $ambId);
+            $minRow = $st->get_result()->fetch_assoc();
+            $st->close();
+            $minId = (int)($minRow['min_id'] ?? 0);
+            if ($minId <= -2147483647) {
+                $conn->rollback();
+                return [false, 'Nomor catatan komisi manual sudah mencapai batas.', 409];
+            }
+            // riwayat_id negatif dicadangkan untuk baris manual; transaksi riwayat asli memakai ID positif.
+            $manualRiwayatId = $minId < 0 ? $minId - 1 : -1;
+            $orderId = 'MANUAL-BA-' . $ambId . '-BY-' . (int)$adminId . '-' . bin2hex(random_bytes(8));
+            ba_q($conn, "INSERT INTO brand_ambassador_commissions
+                (ambassador_user_id, riwayat_id, order_id, buyer_user_id, service_name, price, commission, trx_created_at)
+                VALUES (?, ?, ?, 0, ?, 0, ?, ?)",
+                'iissds',
+                $ambId,
+                $manualRiwayatId,
+                $orderId,
+                $service,
+                $commission,
+                $trxTime
+            )->close();
+            $id = (int)$conn->insert_id;
+            $conn->commit();
+            return [true, [
+                'id' => $id,
+                'created_at' => $trxTime,
+                'service_name' => $service,
+                'commission' => $commission,
+            ], 200];
+        } catch (Throwable $e) {
+            try { $conn->rollback(); } catch (Throwable $e2) { /* abaikan */ }
+            return [false, 'Gagal menyimpan komisi manual.', 500];
+        }
+    }
+}
+
 /** Ambil daftar request withdraw Brand Ambassador untuk admin panel. */
 if (!function_exists('ba_admin_withdrawals')) {
     function ba_admin_withdrawals($conn, $status = 'all') {
@@ -793,6 +875,9 @@ if (!function_exists('ba_save_banner')) {
         }
         $ambId = isset($in['ambassador_user_id']) && (int)$in['ambassador_user_id'] > 0
             ? (int)$in['ambassador_user_id'] : null;
+        if ($slot === 'overview_top' && $ambId === null) {
+            return [false, 'Pilih pemilik Brand Ambassador agar gambar Overview tampil juga di halaman Brand Ambassador.', 400];
+        }
         if ($ambId !== null) {
             $st = ba_q($conn, "SELECT id, role FROM users WHERE id = ? LIMIT 1", 'i', $ambId);
             $u = $st->get_result()->fetch_assoc();

@@ -8,6 +8,7 @@
  *
  * Kunci yang disimpan: infoItems (Berita), faviconUrl, overviewTitle, overviewSubtitle,
  * overviewMessage, brandName, brandSuffix, footerText, closedServers (server yang order-nya ditutup admin),
+ * hiddenSideMenuIds (menu navigasi yang disembunyikan admin),
  * + Tema: brandAccent, headerTint, menuActive (hex #rrggbb atau ''), headerOrnament (id set),
  *   heroImage (data URL JPEG/PNG/WebP, maks ~2 MB) -> disimpan TERPISAH di baris 'asset_hero'
  *   lalu settings.heroImageUrl = 'asset:hero:<versi>'.
@@ -320,6 +321,20 @@ if (array_key_exists('closedServers', $patch)) {
         if (in_array($v, ['1', '2', '3', '4'], true) && !in_array($v, $ids, true)) $ids[] = $v;
     }
     $clean['closedServers'] = $ids;
+}
+/* ----- Menu yang disembunyikan dari side menu (Pengaturan Website) -----
+   ID diberi namespace user:/admin: agar menu bernama sama tetap dapat diatur terpisah.
+   Daftar kosong berarti seluruh menu kembali terlihat sesuai role dan jenis panel. */
+if (array_key_exists('hiddenSideMenuIds', $patch)) {
+    $list = is_array($patch['hiddenSideMenuIds']) ? $patch['hiddenSideMenuIds'] : [];
+    $ids = [];
+    foreach (array_slice($list, 0, 250) as $v) {
+        $v = trim((string)$v);
+        if (strlen($v) <= 100 && preg_match('/^(?:user|admin):[a-z0-9-]+(?::[a-z0-9-]+)?$/', $v) && !in_array($v, $ids, true)) {
+            $ids[] = $v;
+        }
+    }
+    $clean['hiddenSideMenuIds'] = $ids;
 }
 if (array_key_exists('headerOrnament', $patch)) {
     $v = trim((string)$patch['headerOrnament']);

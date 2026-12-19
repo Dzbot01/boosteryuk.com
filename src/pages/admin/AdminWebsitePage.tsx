@@ -26,11 +26,14 @@ import {
   Palette,
   Loader2,
   CircleAlert,
+  Search,
+  EyeOff,
 } from 'lucide-react';
 import Reveal from '../../components/Reveal';
 import ThemeSettingsModal from '../../components/admin/ThemeSettingsModal';
 import { findOrnamentSet } from '../../data/headerOrnaments';
 import { useSiteSettings, type InfoItem } from '../../context/SiteSettingsContext';
+import { SIDE_MENU_SETTINGS_ITEMS, type SideMenuSettingCategory } from '../../components/SideMenu';
 
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
@@ -64,6 +67,16 @@ export default function AdminWebsitePage() {
   const [infoItems, setLocalInfo] = useState<InfoItem[]>(settings.infoItems);
   const [saved, setSaved] = useState(false);
   const [musicName, setMusicName] = useState('');
+  const [menuVisibilityOpen, setMenuVisibilityOpen] = useState(false);
+  const hiddenSideMenuIds = Array.isArray(settings.hiddenSideMenuIds) ? settings.hiddenSideMenuIds : [];
+  const hiddenMenuCount = SIDE_MENU_SETTINGS_ITEMS.filter((item) => hiddenSideMenuIds.includes(item.id)).length;
+
+  const setSideMenuVisibility = (id: string, visible: boolean) => {
+    const next = new Set(hiddenSideMenuIds);
+    if (visible) next.delete(id);
+    else next.add(id);
+    updateSettings({ hiddenSideMenuIds: Array.from(next) });
+  };
 
   const logoInput = useRef<HTMLInputElement>(null);
   const faviconInput = useRef<HTMLInputElement>(null);
@@ -225,6 +238,37 @@ export default function AdminWebsitePage() {
         </Card>
       </Reveal>
       <ThemeSettingsModal open={themeOpen} onClose={() => setThemeOpen(false)} />
+      <SideMenuVisibilityModal
+        open={menuVisibilityOpen}
+        items={SIDE_MENU_SETTINGS_ITEMS}
+        hiddenIds={hiddenSideMenuIds}
+        sync={sync}
+        onClose={() => setMenuVisibilityOpen(false)}
+        onToggle={setSideMenuVisibility}
+      />
+
+      <Reveal delay={48}>
+        <Card title="Tutup menu & halaman" icon={EyeOff}>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
+                Pilih menu yang ingin disembunyikan dari Side Menu. Pengaturan berlaku untuk navigasi user dan Admin Panel, lalu tersimpan otomatis.
+              </p>
+              <p className="mt-2 text-[12px] font-bold text-slate-700 dark:text-slate-200">
+                {hiddenMenuCount} menu ditutup · {SIDE_MENU_SETTINGS_ITEMS.length - hiddenMenuCount} menu tampil
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMenuVisibilityOpen(true)}
+              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-cyan-600 px-4 text-[12.5px] font-bold text-white shadow-sm transition hover:bg-cyan-700 active:scale-95"
+            >
+              <Eye className="h-4 w-4" />
+              Kelola Menu
+            </button>
+          </div>
+        </Card>
+      </Reveal>
 
       <Reveal delay={60}>
         <Card title="Logo Header" icon={ImageIcon}>
@@ -654,6 +698,176 @@ export default function AdminWebsitePage() {
           color: #f1f5f9;
         }
       `}</style>
+    </div>
+  );
+}
+
+type SideMenuFilter = 'Semua' | SideMenuSettingCategory;
+
+function SideMenuVisibilityModal({
+  open,
+  items,
+  hiddenIds,
+  sync,
+  onClose,
+  onToggle,
+}: {
+  open: boolean;
+  items: typeof SIDE_MENU_SETTINGS_ITEMS;
+  hiddenIds: string[];
+  sync: { status: 'idle' | 'saving' | 'saved' | 'error'; message: string };
+  onClose: () => void;
+  onToggle: (id: string, visible: boolean) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<SideMenuFilter>('Semua');
+
+  useEffect(() => {
+    if (!open) {
+      setSearch('');
+      setFilter('Semua');
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+  const hidden = new Set(hiddenIds);
+  const query = search.trim().toLowerCase();
+  const filters: SideMenuFilter[] = ['Semua', 'Pemesanan', 'Lainnya'];
+  const shown = items.filter((item) =>
+    (filter === 'Semua' || item.category === filter) &&
+    (!query || `${item.label} ${item.description}`.toLowerCase().includes(query)),
+  );
+  const visibleCount = items.length - items.filter((item) => hidden.has(item.id)).length;
+  const statusText = sync.status === 'saving'
+    ? 'Menyimpan perubahan…'
+    : sync.status === 'error'
+      ? (sync.message || 'Gagal menyimpan pengaturan menu.')
+      : 'Perubahan menu tersimpan otomatis untuk semua pengunjung.';
+
+  return (
+    <div
+      className="fixed inset-0 z-[95] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={onClose}
+      data-tutup-menu-modal="true"
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="side-menu-visibility-title"
+        onClick={(event) => event.stopPropagation()}
+        className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[26px] border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900 sm:max-h-[86vh] sm:rounded-[26px]"
+      >
+        <header className="flex items-start gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-700/70 sm:px-6">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300">
+            <EyeOff className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="side-menu-visibility-title" className="font-display text-[17px] font-extrabold text-slate-900 dark:text-white">
+              Tutup menu &amp; halaman
+            </h2>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">
+              Geser sakelar ke OFF untuk menyembunyikan menu dari Side Menu. Rute halaman tetap dapat dibuka lewat tautan langsung.
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white">
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+
+        <div className="space-y-3 border-b border-slate-100 px-5 py-4 dark:border-slate-700/70 sm:px-6">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Cari menu atau halaman…"
+              aria-label="Cari menu atau halaman"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-[13px] text-slate-800 outline-none transition focus:border-cyan-400 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:border-cyan-600"
+            />
+          </div>
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter kategori menu">
+            {filters.map((value) => {
+              const count = value === 'Semua' ? items.length : items.filter((item) => item.category === value).length;
+              const active = filter === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setFilter(value)}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12px] font-bold transition ${active ? 'bg-cyan-600 text-white' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'}`}
+                >
+                  {value}
+                  <span className={`rounded-full px-1.5 text-[10px] ${active ? 'bg-white/20' : 'bg-slate-100 dark:bg-slate-700'}`}>{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3 sm:px-6">
+          <div className="mb-2 flex items-center justify-between gap-3 text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">
+            <span>{shown.length} menu ditemukan</span>
+            <span>{visibleCount} dari {items.length} tampil</span>
+          </div>
+          {shown.length ? (
+            <ul className="space-y-2">
+              {shown.map((item) => {
+                const isVisible = !hidden.has(item.id);
+                return (
+                  <li key={item.id} data-side-menu-setting-id={item.id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-3 dark:border-slate-700 dark:bg-slate-800/60">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-[13px] font-bold text-slate-800 dark:text-slate-100">{item.label}</p>
+                        <span className={`rounded-md px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${item.category === 'Pemesanan' ? 'bg-violet-50 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300'}`}>
+                          {item.category}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">{item.description}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className={`hidden text-[10.5px] font-bold sm:inline ${isVisible ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
+                        {isVisible ? 'Tampil' : 'Ditutup'}
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isVisible}
+                        aria-label={`${item.label}: ${isVisible ? 'tampil' : 'ditutup'}`}
+                        onClick={() => onToggle(item.id, !isVisible)}
+                        className={`relative inline-flex h-7 w-[50px] shrink-0 items-center rounded-full p-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 ${isVisible ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`}
+                      >
+                        <span className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${isVisible ? 'translate-x-5' : 'translate-x-0'}`} />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className="rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center text-[12.5px] text-slate-500 dark:border-slate-700 dark:text-slate-400">
+              Tidak ada menu yang cocok dengan pencarian ini.
+            </div>
+          )}
+        </div>
+
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-5 py-3 text-[11.5px] dark:border-slate-700/70 sm:px-6">
+          <p className={sync.status === 'error' ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}>
+            {statusText}
+          </p>
+          <button type="button" onClick={onClose} className="h-9 rounded-lg bg-slate-100 px-4 text-[12px] font-bold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+            Selesai
+          </button>
+        </footer>
+      </section>
     </div>
   );
 }

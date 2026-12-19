@@ -228,6 +228,16 @@ export const brandAmbassadorApi = {
       totals?: BaCounts;
       banners?: BaBanner[];
     }>('admin_withdraw_status', { id, status, filter }),
+  adminAddCommission: (d: {
+    ambassador_user_id: number;
+    service_name: string;
+    commission: number;
+    trx_created_at: string;
+  }) =>
+    call<{
+      commission?: BaTransaction;
+      ambassadors?: BaAdminMember[];
+    }>('admin_manual_commission', d),
   adminSaveBanner: (d: {
     slot: BaBannerSlot;
     ambassador_user_id: number | null;

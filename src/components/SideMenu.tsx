@@ -227,7 +227,13 @@ export const ADMIN_MENU = [
   { id: 'server' as const, icon: Server, label: 'Server Panel', desc: 'Ping provider', path: '/admin/server' },
 ];
 
-export function getUserMenuItems(signedIn: boolean, isAdmin: boolean, child: boolean) {
+export function getUserMenuItems(
+  signedIn: boolean,
+  isAdmin: boolean,
+  child: boolean,
+  hiddenMenuIds: readonly string[] = [],
+) {
+  const hidden = new Set(hiddenMenuIds);
   const AUTH_REQUIRED = ['event', 'layanan', 'pengaturan', 'riwayat', 'ordervps', 'deposit', 'riwayat-deposit', 'nokos', 'plus', 'sewa-agen', 'overview', 'ppob'];
 
   // Urutan atas: Dashboard, Overview, lalu SATU menu induk "Buat Pesanan" yang
@@ -248,28 +254,93 @@ export function getUserMenuItems(signedIn: boolean, isAdmin: boolean, child: boo
     : base;
 
   const menuItems = isAdmin
-   ? []
+    ? []
     : combined
-       .filter(
+        .filter(
           (item) =>
-           !HIDDEN_USER_ITEMS.includes(item.id) &&
-            item.id!== HIDDEN_PROFILE_ITEM &&
+            !HIDDEN_USER_ITEMS.includes(item.id) &&
+            item.id !== HIDDEN_PROFILE_ITEM &&
             // Induk "Buat Pesanan" tidak dikunci login; ANAK-nya yang disaring di bawah
             // supaya pengunjung tetap melihat TopUp Game seperti sebelum grup dibuat.
             (item.id === 'buat-pesanan' || !AUTH_REQUIRED.includes(item.id) || signedIn) &&
             // Child panel: sembunyikan menu "Upgrade" (upsell tidak relevan di panel kloning).
             !(child && item.id === 'plus'),
         )
-       .map((item) => item.children
-        ? { ...item, children: item.children.filter((kid) => !AUTH_REQUIRED.includes(kid.id) || signedIn) }
-        : item)
-       .filter((item) => !item.children || item.children.length > 0);
+        .flatMap((item): SideMenuItem[] => {
+          if (hidden.has(`user:${item.id}`)) return [];
+          if (!item.children) return [item];
+          const children = item.children.filter(
+            (kid) =>
+              (!AUTH_REQUIRED.includes(kid.id) || signedIn) &&
+              !hidden.has(`user:${item.id}:${kid.id}`),
+          );
+          return children.length ? [{ ...item, children }] : [];
+        });
 
   return menuItems;
 }
 
-export function getAdminMenuItems(child: boolean) {
-  return ADMIN_MENU.filter(item => !['withdraw','events','squad-verified-ml','brand-ambassador'].includes(item.id) || !child);
+export type SideMenuSettingCategory = 'Pemesanan' | 'Lainnya';
+export interface SideMenuSettingItem {
+  id: string;
+  label: string;
+  description: string;
+  category: SideMenuSettingCategory;
+}
+
+/** Seluruh tautan Side Menu (menu user, anak grup, footer BA/profil, dan menu admin). */
+export const SIDE_MENU_SETTINGS_ITEMS: SideMenuSettingItem[] = [
+  { id: 'user:home', label: 'Dashboard', description: 'Beranda utama', category: 'Lainnya' },
+  { id: 'user:overview', label: 'Overview', description: 'Ringkasan akun & statistik', category: 'Lainnya' },
+  { id: 'user:buat-pesanan', label: 'Pemesanan', description: 'Grup menu pemesanan', category: 'Pemesanan' },
+  { id: 'user:buat-pesanan:layanan', label: 'SMM', description: 'Katalog & order layanan sosial media', category: 'Pemesanan' },
+  { id: 'user:buat-pesanan:nokos', label: 'Nomor/OTP', description: 'Nomor OTP WhatsApp, Telegram, dll', category: 'Pemesanan' },
+  { id: 'user:buat-pesanan:topup', label: 'TopUp Game', description: 'Top up game & produk digital', category: 'Pemesanan' },
+  { id: 'user:buat-pesanan:ppob', label: 'PPOB', description: 'Pulsa, paket data, e-money & bayar tagihan', category: 'Pemesanan' },
+  { id: 'user:buat-pesanan:sewa-agen', label: 'AI Agent', description: 'Agen AI WhatsApp, Telegram, dll', category: 'Pemesanan' },
+  { id: 'user:buat-pesanan:riwayat', label: 'Riwayat Pemesanan', description: 'Tabel riwayat pesanan', category: 'Pemesanan' },
+  { id: 'user:buat-pesanan:cek-status', label: 'Cek Status Pesanan', description: 'Lacak status pesanan', category: 'Pemesanan' },
+  { id: 'user:grup-deposit', label: 'Deposit', description: 'Isi ulang saldo & riwayat', category: 'Lainnya' },
+  { id: 'user:grup-deposit:deposit', label: 'Deposit Baru', description: 'Isi ulang saldo', category: 'Lainnya' },
+  { id: 'user:grup-deposit:riwayat-deposit', label: 'Riwayat Deposit', description: 'Invoice & status pembayaran', category: 'Lainnya' },
+  { id: 'user:event', label: 'Event', description: 'Game & event yang berlangsung', category: 'Lainnya' },
+  { id: 'user:artikel', label: 'Artikel', description: 'Panduan & tips', category: 'Lainnya' },
+  { id: 'user:papan-penilaian', label: 'Papan Penilaian', description: 'Bintang & ulasan user', category: 'Lainnya' },
+  { id: 'user:about', label: 'Tentang Kami', description: 'Informasi tentang Boosteryuk', category: 'Lainnya' },
+  { id: 'user:terms', label: 'Syarat & Ketentuan', description: 'Informasi syarat dan ketentuan', category: 'Lainnya' },
+  { id: 'user:privacy', label: 'Privasi dan Keamanan', description: 'Informasi keamanan', category: 'Lainnya' },
+  { id: 'user:support', label: 'Contact Support', description: 'Bantuan 24 jam', category: 'Lainnya' },
+  { id: 'user:plus', label: 'Upgrade', description: 'Paket Plus & EXTRA', category: 'Lainnya' },
+  { id: 'user:brand-ambassador', label: 'Brand Ambassador', description: 'Menu khusus user Brand Ambassador', category: 'Lainnya' },
+  { id: 'user:panel-admin', label: 'Admin Panel Toko', description: 'Pendapatan, pesanan & user panel reseller', category: 'Lainnya' },
+  { id: 'user:profil', label: 'Profil & Pengaturan', description: 'Halaman profil akun', category: 'Lainnya' },
+  { id: 'admin:nokos', label: 'Order Nomor', description: 'Nomor OTP WhatsApp, Telegram, dll', category: 'Pemesanan' },
+  { id: 'admin:topup', label: 'Topup Game (Admin)', description: 'Top up game & produk digital', category: 'Pemesanan' },
+  { id: 'admin:cek-status', label: 'Cek Status Pesanan (Admin)', description: 'Lacak status pesanan', category: 'Pemesanan' },
+  { id: 'admin:event', label: 'Event (Admin)', description: 'Game & event yang berlangsung', category: 'Lainnya' },
+  { id: 'admin:ppob', label: 'PPOB (Admin)', description: 'Pulsa, paket data, e-money & bayar tagihan', category: 'Pemesanan' },
+  { id: 'admin:orders', label: 'Data Pesanan', description: 'Pesanan semua user', category: 'Pemesanan' },
+  { id: 'admin:events', label: 'Kelola Event', description: 'Jadwal & status event', category: 'Lainnya' },
+  { id: 'admin:squad-verified-ml', label: 'Squad Verified ML Order', description: 'Pesanan squad Mobile Legend', category: 'Pemesanan' },
+  { id: 'admin:users', label: 'Data User', description: 'Saldo & data user', category: 'Lainnya' },
+  { id: 'admin:deposits', label: 'Data Deposit', description: 'Deposit terbaru', category: 'Lainnya' },
+  { id: 'admin:childpanel', label: 'Child Panel', description: 'Subdomain reseller', category: 'Lainnya' },
+  { id: 'admin:withdraw', label: 'Request Withdraw Child Panel', description: 'Permintaan pencairan pendapatan', category: 'Lainnya' },
+  { id: 'admin:brand-ambassador', label: 'Brand Ambassador (Admin)', description: 'Data ambassador & request withdraw', category: 'Lainnya' },
+  { id: 'admin:profit', label: 'My Profit', description: 'Ringkasan keuangan', category: 'Lainnya' },
+  { id: 'admin:website', label: 'Pengaturan Website', description: 'Logo, brand & musik', category: 'Lainnya' },
+  { id: 'admin:ppob-news', label: 'News Update PPOB', description: 'Berita & kartu promo halaman PPOB', category: 'Lainnya' },
+  { id: 'admin:broadcast', label: 'Broadcast', description: 'Broadcasting', category: 'Lainnya' },
+  { id: 'admin:nexspace', label: 'NexSpace Pro Request', description: 'Kirim data login Pro', category: 'Lainnya' },
+  { id: 'admin:server', label: 'Server Panel', description: 'Ping provider', category: 'Lainnya' },
+];
+
+export function getAdminMenuItems(child: boolean, hiddenMenuIds: readonly string[] = []) {
+  const hidden = new Set(hiddenMenuIds);
+  return ADMIN_MENU.filter(
+    (item) => (!['withdraw', 'events', 'squad-verified-ml', 'brand-ambassador'].includes(item.id) || !child)
+      && !hidden.has(`admin:${item.id}`),
+  );
 }
 
 const rupiah = (n?: number | null) =>
@@ -331,7 +402,9 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
     }
   };
 
-  const menuItems = getUserMenuItems(user !== null, isAdmin, IS_CHILD_PANEL);
+  const hiddenMenuIds = Array.isArray(settings.hiddenSideMenuIds) ? settings.hiddenSideMenuIds : [];
+  const hiddenMenuIdSet = new Set(hiddenMenuIds);
+  const menuItems = getUserMenuItems(user !== null, isAdmin, IS_CHILD_PANEL, hiddenMenuIds);
   // Kata kunci dibersihkan saat panel ditutup atau pindah halaman.
   useEffect(() => { if (!isOpen) setCariMenu(''); }, [isOpen]);
   useEffect(() => { setCariMenu(''); }, [pathname]);
@@ -351,7 +424,7 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
   /** Rute cocok bila persis sama ATAU sub-rute (mis. /ppob/pulsa-reguler, /topup/free-fire). */
   const ruteCocok = (rute: string) => pathname === rute || pathname.startsWith(`${rute}/`);
 
-  const adminItems = getAdminMenuItems(IS_CHILD_PANEL);
+  const adminItems = getAdminMenuItems(IS_CHILD_PANEL, hiddenMenuIds);
   /* Induk "Buat Pesanan" tetap tampil bila ada anaknya yang cocok; anak yang
      tidak cocok disembunyikan supaya hasil pencarian langsung terlihat. */
   const menuTampil = qMenu
@@ -363,15 +436,17 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
     : menuItems;
   const adminTampil = qMenu ? adminItems.filter((item) => kenaCari(item.label, item.desc)) : adminItems;
   const panelOwnerCocok = kenaCari('Admin Panel Toko', 'Pendapatan, pesanan & user panel');
+  const showPanelOwnerMenu = !isAdmin && isPanelOwner && !hiddenMenuIdSet.has('user:panel-admin');
   const showBrandAmbassadorMenu =
     !isAdmin &&
     (Boolean(isBrandAmbassador) ||
       Boolean(user?.is_brand_ambassador) ||
       String(user?.role || '').toLowerCase() === 'brand_ambassador') &&
-    !IS_CHILD_PANEL;
+    !IS_CHILD_PANEL &&
+    !hiddenMenuIdSet.has('user:brand-ambassador');
   const baCocok = kenaCari('Brand Ambassador', 'Komisi & request withdraw');
   const hasilCari = (isAdmin ? adminTampil.length : menuTampil.length)
-    + (!isAdmin && isPanelOwner && panelOwnerCocok ? 1 : 0)
+    + (showPanelOwnerMenu && panelOwnerCocok ? 1 : 0)
     + (showBrandAmbassadorMenu && baCocok ? 1 : 0);
   const cariKosong = !!qMenu && hasilCari === 0;
 
@@ -503,7 +578,7 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
         )}
 
         {/* Admin ke-2 (pemilik child panel) */}
-        {!isAdmin && isPanelOwner && panelOwnerCocok && (
+        {showPanelOwnerMenu && panelOwnerCocok && (
           <button
             onClick={() => { navigate('/panel-admin'); onClose(); }}
             title="Admin Panel Toko"
@@ -713,13 +788,15 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
                   Brand Ambassador
                 </button>
               )}
-              <button
-                onClick={() => { navigate('/profil'); onClose(); }}
-                className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-              >
-                <Settings className="h-[17px] w-[17px] shrink-0" strokeWidth={2} />
-                Profil & Pengaturan
-              </button>
+              {!hiddenMenuIdSet.has('user:profil') && (
+                <button
+                  onClick={() => { navigate('/profil'); onClose(); }}
+                  className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                >
+                  <Settings className="h-[17px] w-[17px] shrink-0" strokeWidth={2} />
+                  Profil & Pengaturan
+                </button>
+              )}
               <button
                 onClick={logoutAndHome}
                 className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-[13px] font-semibold text-rose-600 transition-colors hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-900/20"
@@ -741,14 +818,16 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
                   <Award className="h-5 w-5" strokeWidth={2} />
                 </button>
               )}
-              <button
-                onClick={() => { navigate('/profil'); onClose(); }}
-                title="Profil & Pengaturan"
-                aria-label="Profil & Pengaturan"
-                className="flex h-11 w-11 items-center justify-center rounded-xl font-display text-[12px] font-extrabold text-white transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-cyan-500"
-              >
-                <UserAvatar user={user} fallbackClassName={`rounded-xl ${avatarGrad}`}>{initials}</UserAvatar>
-              </button>
+              {!hiddenMenuIdSet.has('user:profil') && (
+                <button
+                  onClick={() => { navigate('/profil'); onClose(); }}
+                  title="Profil & Pengaturan"
+                  aria-label="Profil & Pengaturan"
+                  className="flex h-11 w-11 items-center justify-center rounded-xl font-display text-[12px] font-extrabold text-white transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-cyan-500"
+                >
+                  <UserAvatar user={user} fallbackClassName={`rounded-xl ${avatarGrad}`}>{initials}</UserAvatar>
+                </button>
+              )}
               <button
                 onClick={logoutAndHome}
                 title="Keluar"

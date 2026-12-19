@@ -8,6 +8,7 @@
  *   withdraw               { method, account_number, account_name?, amount } → ajukan withdraw (min Rp5.000, DANA)
  *   resign                 {}                 → (minimal 3 bulan) cabut role ke user & hapus permanen komisi + foto promote
  *   admin_list             { status? }        → (admin) data user role brand_ambassador, request withdraw, & peta posisi gambar BA
+ *   admin_manual_commission { ambassador_user_id, service_name, commission, trx_created_at } → (admin) tambah komisi manual
  *   admin_withdraw_status  { id, status }     → (admin) ubah status request withdraw: proses | sukses
  *   admin_banner_save      { slot, ambassador_user_id?, image_data?, link_url?, alt_text?, active? } → (admin) simpan foto promote pada slot posisi
  *   admin_banner_delete    { slot }           → (admin) hapus foto promote dari slot posisi
@@ -80,7 +81,7 @@ $action = (string)($in['action'] ?? '');
 const BA_PAGE = 25;
 
 /* ===================== ADMIN ===================== */
-if ($action === 'admin_list' || $action === 'admin_withdraw_status' || $action === 'admin_banner_save' || $action === 'admin_banner_delete') {
+if ($action === 'admin_list' || $action === 'admin_manual_commission' || $action === 'admin_withdraw_status' || $action === 'admin_banner_save' || $action === 'admin_banner_delete') {
     $adminId = cp_require_admin($conn, $token, function ($m, $c) { ba_out(['ok' => false, 'message' => $c === 403 ? 'Hanya admin yang boleh membuka halaman ini.' : $m], $c); });
     ba_sync_commissions($conn);
 
@@ -96,6 +97,17 @@ if ($action === 'admin_list' || $action === 'admin_withdraw_status' || $action =
             'counts'      => $wd['counts'],
             'totals'      => $wd['totals'],
             'banners'     => $banners,
+        ]);
+    }
+
+    if ($action === 'admin_manual_commission') {
+        [$ok, $res, $code] = ba_admin_add_manual_commission($conn, (int)$adminId, $in);
+        if (!$ok) ba_out(['ok' => false, 'message' => $res], $code);
+        ba_out([
+            'ok' => true,
+            'message' => 'Komisi manual berhasil ditambahkan.',
+            'commission' => $res,
+            'ambassadors' => ba_admin_members($conn),
         ]);
     }
 
