@@ -17,6 +17,7 @@ import { invalidateBaBannerCache } from '../../components/BrandAmbassadorBanner'
 import {
   BA_BANNER_SLOT_META,
   DEFAULT_BA_DASHBOARD_BANNER,
+  DEFAULT_BA_UPGRADE_BANNER,
   brandAmbassadorApi,
   formatWaktuBa,
   resolveBaBannerUrl,
@@ -57,6 +58,7 @@ function getSlotBanner(banners: BaBanner[], slot: BaBannerSlot): BaBanner {
   const found = banners.find((b) => b.slot === slot);
   if (found?.installed) return found;
   if (slot === 'dashboard_after_hero') return DEFAULT_BA_DASHBOARD_BANNER;
+  if (slot === 'upgrade_after_hero') return DEFAULT_BA_UPGRADE_BANNER;
   const meta = BA_BANNER_SLOT_META[slot];
   return (
     found || {
@@ -76,6 +78,17 @@ function getSlotBanner(banners: BaBanner[], slot: BaBannerSlot): BaBanner {
       version: '',
       updated_at: null,
     }
+  );
+}
+
+function isDefaultBaBanner(banner: BaBanner) {
+  return [DEFAULT_BA_DASHBOARD_BANNER.version, DEFAULT_BA_UPGRADE_BANNER.version].includes(banner.version);
+}
+
+function isBundledBaBannerImage(banner: BaBanner) {
+  return (
+    (banner.slot === 'dashboard_after_hero' && banner.image_url === DEFAULT_BA_DASHBOARD_BANNER.image_url) ||
+    (banner.slot === 'upgrade_after_hero' && banner.image_url === DEFAULT_BA_UPGRADE_BANNER.image_url)
   );
 }
 
@@ -161,7 +174,8 @@ export default function AdminBrandAmbassadorPage() {
   const slotAfterHero = getSlotBanner(banners, 'dashboard_after_hero');
   const slotBeforeReviews = getSlotBanner(banners, 'dashboard_before_reviews');
   const slotOverviewTop = getSlotBanner(banners, 'overview_top');
-  const installedBannerCount = [slotAfterHero, slotBeforeReviews, slotOverviewTop].filter((b) => b.installed).length;
+  const slotUpgradeAfterHero = getSlotBanner(banners, 'upgrade_after_hero');
+  const installedBannerCount = [slotAfterHero, slotBeforeReviews, slotOverviewTop, slotUpgradeAfterHero].filter((b) => b.installed).length;
 
   return (
     <AdminShell
@@ -399,7 +413,7 @@ export default function AdminBrandAmbassadorPage() {
         </div>
       </div>
 
-      {/* Modal 3 (Peta Posisi Gambar BA): Dashboard & Overview */}
+      {/* Modal 3 (Peta Posisi Gambar BA): Dashboard, Overview, dan Upgrade */}
       <div className={`${adminCard} mt-6 overflow-hidden`} data-admin-ba-map="true">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4 dark:border-slate-700/60">
           <div>
@@ -408,15 +422,15 @@ export default function AdminBrandAmbassadorPage() {
               Peta Posisi Gambar BA
             </h2>
             <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
-              Klik salah satu slot pada peta halaman Dashboard atau Overview untuk memasang, mengganti, atau menghapus foto promote Brand Ambassador.
+              Klik salah satu slot pada peta halaman Dashboard, Overview, atau Upgrade untuk memasang, mengganti, atau menghapus foto promote Brand Ambassador.
             </p>
           </div>
           <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[11px] font-bold text-violet-700 ring-1 ring-violet-200 dark:bg-violet-900/30 dark:text-violet-300 dark:ring-violet-700/50">
-            {installedBannerCount} / 3 Slot Terpasang
+            {installedBannerCount} / 4 Slot Terpasang
           </span>
         </div>
 
-        <div className="grid gap-5 p-5 lg:grid-cols-2">
+        <div className="grid gap-5 p-5 lg:grid-cols-2 xl:grid-cols-3">
           {/* Peta Halaman Dashboard */}
           <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-900/40">
             <div className="mb-3 flex items-center justify-between">
@@ -497,6 +511,41 @@ export default function AdminBrandAmbassadorPage() {
               </p>
             </div>
           </div>
+
+          {/* Peta Halaman Upgrade */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-900/40">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="text-[13.5px] font-extrabold text-slate-900 dark:text-white">
+                Halaman Upgrade (/plus)
+              </h3>
+              <span className="rounded-md bg-slate-200/80 px-2 py-0.5 text-[10.5px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                Setelah Teks Hero
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white/80 px-3 py-2.5 text-center text-[11.5px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400">
+                Hero: Jadi reseller, dapatkan harga terbaik
+              </div>
+
+              <MapSlotButton
+                banner={slotUpgradeAfterHero}
+                positionTag="Slot 4 · Setelah Teks Hero"
+                onClick={() => setEditingSlot('upgrade_after_hero')}
+              />
+
+              <div className="grid grid-cols-2 gap-2 rounded-xl border border-dashed border-slate-300 bg-white/80 p-2.5 dark:border-slate-700 dark:bg-slate-800/70">
+                {['Paket Plus', 'Paket EXTRA'].map((label) => (
+                  <div
+                    key={label}
+                    className="rounded-lg bg-slate-100 px-2 py-3 text-center text-[10.5px] font-semibold text-slate-500 dark:bg-slate-900/60 dark:text-slate-400"
+                  >
+                    {label}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -550,7 +599,8 @@ function MapSlotButton({
   onClick: () => void;
 }) {
   const imgSrc = resolveBaBannerUrl(banner.image_url);
-  const isDefault = banner.version === DEFAULT_BA_DASHBOARD_BANNER.version;
+  const isDefault = isDefaultBaBanner(banner);
+  const isBundledImage = isBundledBaBannerImage(banner);
   return (
     <button
       type="button"
@@ -569,7 +619,9 @@ function MapSlotButton({
           src={imgSrc}
           alt={banner.alt_text || banner.label}
           className={`h-14 w-24 shrink-0 rounded-lg border border-slate-200 dark:border-slate-700 ${
-            isDefault ? 'bg-slate-100/80 object-contain p-0.5 dark:bg-slate-800/80' : 'bg-white object-cover dark:bg-slate-800'
+            isDefault || isBundledImage
+              ? 'bg-slate-100/80 object-contain p-0.5 dark:bg-slate-800/80'
+              : 'bg-white object-cover dark:bg-slate-800'
           }`}
         />
       ) : (
@@ -616,11 +668,11 @@ function BannerEditorModal({
   onClose: () => void;
   onSaved: (banners: BaBanner[], msg: string) => void;
 }) {
-  const isDefault = banner.version === DEFAULT_BA_DASHBOARD_BANNER.version;
+  const isDefault = isDefaultBaBanner(banner);
   const [ambId, setAmbId] = useState<string>(banner.ambassador_user_id ? String(banner.ambassador_user_id) : '');
   const [imageData, setImageData] = useState<string>('');
   const [imageUrlInput, setImageUrlInput] = useState<string>(
-    banner.installed && !banner.is_data_url && !isDefault ? banner.image_url : '',
+    banner.installed && !banner.is_data_url && !isDefault && !isBundledBaBannerImage(banner) ? banner.image_url : '',
   );
   const [linkUrl, setLinkUrl] = useState<string>(banner.link_url || '');
   const [altText, setAltText] = useState<string>(banner.alt_text || '');
@@ -669,7 +721,7 @@ function BannerEditorModal({
     }
     setBusy(true);
     setErr('');
-    const payloadImage = imageData || imageUrlInput.trim();
+    const payloadImage = imageData || imageUrlInput.trim() || (isBundledBaBannerImage(banner) ? banner.image_url : '');
     const r = await brandAmbassadorApi.adminSaveBanner({
       slot,
       ambassador_user_id: ambId ? Number(ambId) : null,
@@ -737,7 +789,11 @@ function BannerEditorModal({
         <form onSubmit={(e) => void save(e)} className="mt-4 space-y-3.5">
           {previewUrl ? (
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
-              <img src={previewUrl} alt="Preview gambar BA" className="block max-h-48 w-full object-cover" />
+              <img
+                src={previewUrl}
+                alt="Preview gambar BA"
+                className={`block max-h-48 w-full ${slot === 'upgrade_after_hero' ? 'bg-slate-100 object-contain dark:bg-slate-800' : 'object-cover'}`}
+              />
             </div>
           ) : (
             <div className="flex h-28 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-[12px] text-slate-400 dark:border-slate-700 dark:bg-slate-800/50">

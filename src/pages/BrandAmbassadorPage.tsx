@@ -29,6 +29,7 @@ import {
   BA_RESIGN_MIN_MONTHS,
   BA_WD_MIN,
   DEFAULT_BA_DASHBOARD_BANNER,
+  DEFAULT_BA_UPGRADE_BANNER,
   brandAmbassadorApi,
   formatWaktuBa,
   resolveBaBannerUrl,
@@ -130,6 +131,7 @@ export default function BrandAmbassadorPage() {
     const found = banners.find((b) => b.slot === slot);
     if (found?.installed) return found;
     if (slot === 'dashboard_after_hero') return DEFAULT_BA_DASHBOARD_BANNER;
+    if (slot === 'upgrade_after_hero') return DEFAULT_BA_UPGRADE_BANNER;
     const meta = BA_BANNER_SLOT_META[slot];
     return (
       found || {
@@ -367,7 +369,7 @@ export default function BrandAmbassadorPage() {
           </span>
         </div>
 
-        <div className="grid gap-3 p-5 md:grid-cols-3">
+        <div className="grid gap-3 p-5 md:grid-cols-2 lg:grid-cols-4">
           {normalizedBanners.map((b) => {
             const imgSrc = resolveBaBannerUrl(b.image_url);
             const href = safeHref(b.link_url);
@@ -403,8 +405,9 @@ export default function BrandAmbassadorPage() {
                     src={imgSrc}
                     alt={b.alt_text || b.label}
                     className={`h-36 w-full ${
-                      b.slot === 'dashboard_after_hero' && b.image_url === '/images/ba-adela-juliyanti.png'
-                        ? 'object-contain p-2'
+                      b.slot === 'upgrade_after_hero' ||
+                      (b.slot === 'dashboard_after_hero' && b.image_url === '/images/ba-adela-juliyanti.png')
+                        ? 'bg-slate-100 object-contain p-2 dark:bg-slate-800'
                         : 'bg-slate-100 object-cover dark:bg-slate-800'
                     }`}
                     loading="lazy"

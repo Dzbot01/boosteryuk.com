@@ -27,7 +27,7 @@ async function call<T>(action: string, body: Record<string, unknown> = {}): Prom
 }
 
 export type BaWithdrawStatus = 'proses' | 'sukses';
-export type BaBannerSlot = 'dashboard_after_hero' | 'dashboard_before_reviews' | 'overview_top';
+export type BaBannerSlot = 'dashboard_after_hero' | 'dashboard_before_reviews' | 'overview_top' | 'upgrade_after_hero';
 
 export interface BaBanner {
   slot: BaBannerSlot;
@@ -143,6 +143,13 @@ export const BA_BANNER_SLOT_META: Record<
     description:
       'Tampil di bagian atas halaman Overview sebelum grid card data statistik (di mobile menyesuaikan tampilan desktop).',
   },
+  upgrade_after_hero: {
+    page: 'Upgrade',
+    label: 'Upgrade — Setelah Teks Hero',
+    shortLabel: 'Setelah Teks Hero',
+    description:
+      'Tampil tepat setelah teks hero “Jadi reseller, dapatkan harga terbaik” pada halaman Upgrade (/plus).',
+  },
 };
 
 /** Gambar BA bawaan tanpa background pada Dashboard sebelum modal Top Service. */
@@ -164,10 +171,30 @@ export const DEFAULT_BA_DASHBOARD_BANNER: BaBanner = {
   updated_at: null,
 };
 
+/** Gambar promo Upgrade bawaan yang juga tercatat pada peta penempatan Brand Ambassador. */
+export const DEFAULT_BA_UPGRADE_BANNER: BaBanner = {
+  slot: 'upgrade_after_hero',
+  page: 'Upgrade',
+  label: BA_BANNER_SLOT_META.upgrade_after_hero.label,
+  description: BA_BANNER_SLOT_META.upgrade_after_hero.description,
+  installed: true,
+  active: true,
+  ambassador_user_id: null,
+  ambassador_name: '',
+  ambassador_username: null,
+  image_url: '/images/upgrade-brand-ambassador.png',
+  is_data_url: false,
+  link_url: '',
+  alt_text: 'Promosi website SMM Panel Boosteryuk untuk reseller',
+  version: 'default-upgrade-brand-ambassador-1',
+  updated_at: null,
+};
+
 export const BA_BANNER_SLOT_ORDER: BaBannerSlot[] = [
   'dashboard_after_hero',
   'dashboard_before_reviews',
   'overview_top',
+  'upgrade_after_hero',
 ];
 
 export const brandAmbassadorApi = {
