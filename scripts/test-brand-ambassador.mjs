@@ -49,6 +49,8 @@ assert.match(lib, /function ba_ambassador_ids_map/, 'helper peta BA aktif 1 quer
 assert.match(lib, /dashboard_after_hero/, 'slot setelah hero section');
 assert.match(lib, /dashboard_before_reviews/, 'slot sebelum modal kata mereka');
 assert.match(lib, /overview_top/, 'slot atas overview sebelum grid statistik');
+assert.match(lib, /upgrade_after_hero/, 'slot gambar Upgrade setelah teks hero');
+assert.match(lib, /upgrade-brand-ambassador\.png/, 'slot Upgrade menggunakan aset gambar brand ambassador bawaan');
 assert.match(lib, /child_panel_orders/, 'mengecualikan transaksi child_panel_orders');
 assert.match(lib, /child_panel_id/, 'mengecualikan transaksi detail.child_panel_id');
 assert.match(lib, /LOWER\(r\.status\) = 'selesai'/, 'hanya transaksi sukses (selesai)');
@@ -78,6 +80,13 @@ assert.match(api, /'commission'\s*=> \(float\)\$r\['commission'\]/);
 assert.doesNotMatch(api, /'price'\s*=> \(float\)\$r\['price'\]/, 'me tidak lagi mengembalikan kolom price');
 
 assert.ok(fs.existsSync('public/images/ba-adela-juliyanti.png'), 'gambar BA tanpa background tersimpan di public/images/ba-adela-juliyanti.png');
+assert.ok(fs.existsSync('public/images/upgrade-brand-ambassador.png'), 'gambar promo Upgrade Brand Ambassador tersimpan di public/images');
+const plusSrc = read('src/pages/PlusPage.tsx');
+const upgradeTitleIdx = plusSrc.indexOf('Jadi reseller, dapatkan harga terbaik');
+const upgradeBannerIdx = plusSrc.indexOf('slot="upgrade_after_hero"');
+const upgradeDescriptionIdx = plusSrc.indexOf('Pilih <b className="text-foreground">Plus</b>');
+assert.ok(upgradeBannerIdx > upgradeTitleIdx && upgradeBannerIdx < upgradeDescriptionIdx, 'banner upgrade_after_hero berada tepat setelah teks hero dan sebelum deskripsi');
+assert.match(plusSrc, /defaultBanner=\{DEFAULT_BA_UPGRADE_BANNER\}/, 'halaman Upgrade memakai gambar BA baru sebagai default');
 const homeSrc = read('src/pages/HomePage.tsx');
 const heroEndIdx = homeSrc.indexOf('</section>');
 const afterHeroIdx = homeSrc.indexOf('slot="dashboard_after_hero"');
@@ -98,6 +107,7 @@ assert.match(adminBaPage, /slot === 'overview_top' && !ambId/, 'banner Overview 
 assert.match(adminBaPage, /Pemilik Brand Ambassador/, 'modal Overview mengaitkan gambar dengan akun BA');
 const ambassadorPage = read('src/pages/BrandAmbassadorPage.tsx');
 assert.match(ambassadorPage, /data-ba-placements-card/, 'halaman BA menampilkan peta penempatan gambar');
+assert.match(ambassadorPage, /slot === 'upgrade_after_hero'\) return DEFAULT_BA_UPGRADE_BANNER/, 'gambar Upgrade bawaan tercatat di halaman BA');
 assert.match(ambassadorPage, /normalizedBanners\.map/, 'halaman BA merender tata letak gambar per slot');
 assert.match(adminBaPage, /Tambah Komisi Manual/, 'admin dapat membuka formulir komisi manual');
 assert.match(adminBaPage, /Nama Layanan/, 'form komisi manual meminta Nama Layanan');
@@ -326,6 +336,10 @@ try {
       slot: 'overview_top', page: 'Overview', label: 'Overview — Atas Sebelum Grid Statistik', description: 'Gambar promo Overview', installed: true, active: true,
       ambassador_user_id: 10, ambassador_name: 'Budi', ambassador_username: 'budi', image_url: '/images/overview-ba.png', is_data_url: false,
       link_url: '', alt_text: 'Promo BA di Overview', version: 'overview-ba-1', updated_at: '2026-12-16 09:00:00',
+    }, {
+      slot: 'upgrade_after_hero', page: 'Upgrade', label: 'Upgrade — Setelah Teks Hero', description: 'Gambar promo Upgrade', installed: true, active: true,
+      ambassador_user_id: 10, ambassador_name: 'Budi', ambassador_username: 'budi', image_url: '/images/upgrade-brand-ambassador.png', is_data_url: false,
+      link_url: '', alt_text: 'Promosi website SMM Panel Boosteryuk untuk reseller', version: 'upgrade-ba-1', updated_at: '2026-12-16 09:00:00',
     }],
     transactions: [
       { id: 1, created_at: '2026-12-12 09:00:00', service_name: 'Instagram Followers', commission: 10000 },
@@ -375,10 +389,11 @@ try {
   assert.ok(!host.textContent.includes('%'), 'halaman Brand Ambassador tidak menyebutkan persentase komisi');
   const headers = [...trxCard.querySelectorAll('thead th')].map((th) => th.textContent.trim());
   assert.deepEqual(headers, ['Tanggal Pemesanan', 'Nama Layanan', 'Komisi'], 'tabel data pesanan user hanya 3 kolom');
-  assert.ok(placementsCard.textContent.includes('2 / 3 Terpasang'), 'status letak gambar BA terpasang menghitung banner Overview dan gambar default');
+  assert.ok(placementsCard.textContent.includes('3 / 4 Terpasang'), 'status letak gambar BA menghitung Dashboard, Overview, Upgrade, dan gambar default');
   assert.ok(placementsCard.textContent.includes('Sebelum Modal Top Service'), 'label posisi Sebelum Modal Top Service tampil di halaman BA user');
   assert.ok(placementsCard.querySelector('img[src="/images/ba-adela-juliyanti.png"]'), 'preview gambar BA tanpa background tampil di data posisi gambar BA user');
   assert.ok(placementsCard.querySelector('[data-ba-placement-slot="overview_top"] img[src="/images/overview-ba.png"]'), 'gambar Overview yang ditautkan tampil pada peta letak gambar BA user');
+  assert.ok(placementsCard.querySelector('[data-ba-placement-slot="upgrade_after_hero"] img[src="/images/upgrade-brand-ambassador.png"]'), 'gambar Upgrade yang ditautkan tampil pada peta letak gambar BA user');
   assert.equal(resignBtn.disabled, true, 'tombol Resign BA nonaktif sebelum 3 bulan');
   assert.ok(host.querySelector('[data-ba-resign-card]').textContent.includes('dihapus permanen'), 'peringatan hapus permanen tampil');
 
@@ -428,6 +443,7 @@ try {
       { slot: 'dashboard_after_hero', page: 'Dashboard', label: 'Dashboard — Setelah Hero Section', description: 'Setelah hero', installed: false, active: false, ambassador_user_id: null, ambassador_name: '', ambassador_username: null, image_url: '', is_data_url: false, link_url: '', alt_text: '', version: '', updated_at: null },
       { slot: 'dashboard_before_reviews', page: 'Dashboard', label: 'Dashboard — Sebelum Modal Kata Mereka', description: 'Sebelum ulasan', installed: false, active: false, ambassador_user_id: null, ambassador_name: '', ambassador_username: null, image_url: '', is_data_url: false, link_url: '', alt_text: '', version: '', updated_at: null },
       { slot: 'overview_top', page: 'Overview', label: 'Overview — Atas Sebelum Grid Statistik', description: 'Atas overview', installed: false, active: false, ambassador_user_id: null, ambassador_name: '', ambassador_username: null, image_url: '', is_data_url: false, link_url: '', alt_text: '', version: '', updated_at: null },
+      { slot: 'upgrade_after_hero', page: 'Upgrade', label: 'Upgrade — Setelah Teks Hero', description: 'Setelah hero Upgrade', installed: false, active: false, ambassador_user_id: null, ambassador_name: '', ambassador_username: null, image_url: '', is_data_url: false, link_url: '', alt_text: '', version: '', updated_at: null },
     ],
     counts: { proses: 1, sukses: 0 },
     totals: { proses: 6000, sukses: 0 },
@@ -476,6 +492,7 @@ try {
   assert.ok(mapCard.querySelector('[data-admin-ba-slot="dashboard_after_hero"]'));
   assert.ok(mapCard.querySelector('[data-admin-ba-slot="dashboard_before_reviews"]'));
   assert.ok(mapCard.querySelector('[data-admin-ba-slot="overview_top"]'));
+  assert.ok(mapCard.querySelector('[data-admin-ba-slot="upgrade_after_hero"]'));
 
   /* Komisi manual memakai tanggal, nama layanan, dan nominal yang sama dengan tabel user BA. */
   await click(host.querySelector('[data-admin-ba-add-commission]'));
@@ -509,7 +526,7 @@ try {
   assert.ok(saveCall, 'menyimpan banner lewat action admin_banner_save');
   assert.equal(saveCall.slot, 'dashboard_after_hero');
   assert.equal(saveCall.ambassador_user_id, 10);
-  assert.ok(mapCard.textContent.includes('1 / 3 Slot Terpasang'), 'counter slot peta posisi terupdate');
+  assert.ok(mapCard.textContent.includes('2 / 4 Slot Terpasang'), 'counter slot peta posisi terupdate (Dashboard dan Upgrade bawaan)');
 
   await click(mapCard.querySelector('[data-admin-ba-slot="overview_top"]'));
   const overviewModal = host.querySelector('[role="dialog"]');
@@ -528,12 +545,25 @@ try {
   const overviewSaveCall = adminCalls.find((call) => call.action === 'admin_banner_save' && call.slot === 'overview_top');
   assert.ok(overviewSaveCall, 'slot gambar Overview disimpan melalui peta BA');
   assert.equal(overviewSaveCall.ambassador_user_id, 10, 'gambar Overview dihubungkan dengan akun BA terpilih');
-  assert.ok(mapCard.textContent.includes('2 / 3 Slot Terpasang'), 'peta posisi BA menampilkan banner Overview yang sudah tersimpan');
+  assert.ok(mapCard.textContent.includes('3 / 4 Slot Terpasang'), 'peta posisi BA menampilkan banner Overview yang sudah tersimpan');
+
+  await click(mapCard.querySelector('[data-admin-ba-slot="upgrade_after_hero"]'));
+  const upgradeModal = host.querySelector('[role="dialog"]');
+  await setInput(upgradeModal.querySelector('select'), '10');
+  await act(async () => {
+    upgradeModal.querySelector('form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  });
+  await flush();
+  const upgradeSaveCall = adminCalls.find((call) => call.action === 'admin_banner_save' && call.slot === 'upgrade_after_hero');
+  assert.ok(upgradeSaveCall, 'slot Upgrade disimpan melalui peta BA');
+  assert.equal(upgradeSaveCall.ambassador_user_id, 10, 'gambar Upgrade dapat ditautkan dengan akun BA');
+  assert.equal(upgradeSaveCall.image_data, '/images/upgrade-brand-ambassador.png', 'aset Upgrade bawaan disimpan tanpa unggah ulang file');
+  assert.ok(mapCard.textContent.includes('3 / 4 Slot Terpasang'), 'peta posisi BA menghitung slot Upgrade');
 } finally {
   try { act(() => { root?.unmount(); }); } catch { /* sudah unmount */ }
   fs.rmSync(dir, { recursive: true, force: true });
   dom.window.close();
 }
 
-console.log('PASS Brand Ambassador: menu/peta gambar Dashboard & Overview, penautan slot Overview ke pemilik BA, tabel komisi user, formulir dan action tambah komisi manual admin, withdraw, serta resign.');
+console.log('PASS Brand Ambassador: peta gambar Dashboard, Overview & Upgrade; penautan slot Overview/Upgrade ke pemilik BA; komisi, withdraw, dan resign.');
 process.exit(0);

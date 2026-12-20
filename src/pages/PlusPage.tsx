@@ -1,4 +1,5 @@
 import TransactionButton from '../components/TransactionButton';
+import BrandAmbassadorBanner from '../components/BrandAmbassadorBanner';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, X, Sparkles, Crown, Loader2, CircleAlert, ExternalLink, ShieldCheck, BadgeCheck, Globe, Headset, TrendingUp, Tag } from 'lucide-react';
@@ -14,6 +15,8 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { staticSeo } from '../seo/content';
 import { planApi, type PlanChoice } from '../services/planApi';
+import { DEFAULT_BA_UPGRADE_BANNER } from '../services/brandAmbassadorApi';
+import { IS_CHILD_PANEL } from '../lib/apiBase';
 
 const rupiah = (n: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n || 0);
 const tanggal = (s: string | null | undefined) =>
@@ -88,6 +91,26 @@ export default function PlusPage() {
           <h1 className="font-display text-[28px] font-extrabold leading-tight tracking-tight text-foreground sm:text-[34px]">
             Jadi reseller, dapatkan harga terbaik
           </h1>
+          {IS_CHILD_PANEL ? (
+            <div
+              data-ba-banner-slot="upgrade_after_hero"
+              className="mx-auto mt-5 max-w-xl overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
+            >
+              <img
+                src={DEFAULT_BA_UPGRADE_BANNER.image_url}
+                alt={DEFAULT_BA_UPGRADE_BANNER.alt_text}
+                loading="lazy"
+                decoding="async"
+                className="block h-auto w-full"
+              />
+            </div>
+          ) : (
+            <BrandAmbassadorBanner
+              slot="upgrade_after_hero"
+              defaultBanner={DEFAULT_BA_UPGRADE_BANNER}
+              className="mx-auto mt-5 max-w-xl"
+            />
+          )}
           <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">
             Pilih <b className="text-foreground">Plus</b> untuk harga reseller selamanya dengan sekali bayar, atau{' '}
             <b className="text-foreground">EXTRA</b> untuk punya website panel sendiri (child panel) di subdomain kamu, lengkap dengan

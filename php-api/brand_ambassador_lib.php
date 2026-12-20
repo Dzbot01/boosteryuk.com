@@ -34,6 +34,11 @@ if (!defined('BA_BANNER_SLOTS')) define('BA_BANNER_SLOTS', [
         'label' => 'Overview — Atas Sebelum Grid Statistik',
         'desc' => 'Tampil di bagian atas halaman Overview sebelum grid card data statistik (di mobile menyesuaikan tampilan desktop).',
     ],
+    'upgrade_after_hero' => [
+        'page' => 'Upgrade',
+        'label' => 'Upgrade — Setelah Teks Hero',
+        'desc' => 'Tampil tepat setelah teks hero "Jadi reseller, dapatkan harga terbaik" pada halaman Upgrade (/plus).',
+    ],
 ]);
 
 if (!function_exists('ba_q')) {
@@ -132,7 +137,7 @@ if (!function_exists('ba_ensure_schema')) {
         $conn->query("CREATE TABLE IF NOT EXISTS brand_ambassador_banners (
             slot               VARCHAR(40) NOT NULL PRIMARY KEY,
             ambassador_user_id INT NULL,
-            image_data         LONGTEXT NULL COMMENT 'data URL gambar (JPEG/PNG/WebP) atau URL https',
+            image_data         LONGTEXT NULL COMMENT 'data URL gambar (JPEG/PNG/WebP), URL https, atau path aset bawaan',
             link_url           VARCHAR(500) NULL,
             alt_text           VARCHAR(160) NULL,
             version            VARCHAR(32) NOT NULL DEFAULT '',
@@ -754,7 +759,7 @@ if (!function_exists('ba_clean_https_url')) {
     }
 }
 
-/** Validasi data gambar banner BA: data URL JPEG/PNG/WebP maks ~2 MB atau URL https/http. */
+/** Validasi data gambar banner BA: data URL JPEG/PNG/WebP maks ~2 MB, URL https/http, atau path aset bawaan yang diizinkan. */
 if (!function_exists('ba_clean_banner_image')) {
     function ba_clean_banner_image($raw) {
         $s = trim((string)$raw);
@@ -771,6 +776,11 @@ if (!function_exists('ba_clean_banner_image')) {
             }
             return 'data:image/' . $mime . ';base64,' . base64_encode($bin);
         }
+        $bundledImages = [
+            '/images/ba-adela-juliyanti.png',
+            '/images/upgrade-brand-ambassador.png',
+        ];
+        if (in_array($s, $bundledImages, true)) return $s;
         return ba_clean_https_url($s);
     }
 }
@@ -787,7 +797,7 @@ if (!function_exists('ba_banner_public_url')) {
     }
 }
 
-/** Daftar 3 slot peta posisi gambar BA (admin, user BA sendiri, atau publik aktif). */
+/** Daftar slot peta posisi gambar BA (admin, user BA sendiri, atau publik aktif). */
 if (!function_exists('ba_list_banners')) {
     function ba_list_banners($conn, $opts = []) {
         ba_ensure_schema($conn);
