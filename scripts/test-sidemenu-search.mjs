@@ -14,7 +14,7 @@ const read = (f) => fs.readFileSync(f, 'utf8');
 
 /* ---------- 1. Statis ---------- */
 const menu = read('src/components/SideMenu.tsx');
-assert.match(menu, /const showPanelOwnerMenu = !isAdmin && isPanelOwner;/, 'menu Admin Panel Toko tampil untuk pemilik panel dan tidak tergantung setting hide global');
+assert.match(menu, /const showPanelOwnerMenu = isPanelOwner;/, 'menu Admin Panel Toko tampil untuk owner terverifikasi tanpa dibatasi role admin atau setting hide global');
 assert.doesNotMatch(menu, /hiddenMenuIdSet\.has\('user:panel-admin'\)/, 'ID hide global lama tidak menyembunyikan Admin Panel Toko');
 assert.doesNotMatch(menu, /\{ id: 'user:panel-admin'/, 'Admin Panel Toko bukan item yang bisa ditutup lewat setting global');
 assert.match(menu, /data-cari-menu="true"/, 'penanda blok kolom pencarian');
@@ -31,6 +31,10 @@ assert.match(menu, /\{menuTampil\.map\(\(item\) => \{/, 'menu user dirender dari
 assert.match(menu, /\{adminTampil\.map\(\(item\) => \{/, 'menu admin ikut disaring');
 assert.match(menu, /const open = expanded \? !!qMenu \|\| \(groupOpen \?\? childActive\) : false;/, 'grup Buat Pesanan terbuka otomatis saat mencari');
 const settingsPage = read('src/pages/admin/AdminWebsitePage.tsx');
+const panelAdminPage = read('src/pages/PanelAdminPage.tsx');
+assert.match(panelAdminPage, /aria-label="Pengaturan Website"/, 'halaman Admin Panel Toko tetap menyediakan akses ke pengaturan tema child panel');
+assert.match(panelAdminPage, /ownerPanelApi\.mine\(\)/, 'pengaturan tema dimuat lewat API panel milik owner');
+assert.match(panelAdminPage, /<PanelEditor/, 'editor tema/brand child panel tetap dipasang pada halaman owner');
 assert.match(settingsPage, /Tutup menu &amp; halaman/, 'card/modal pengaturan menu tampil');
 assert.match(read('src/context/SiteSettingsContext.tsx'), /hiddenSideMenuIds/, 'visibilitas menu masuk ke shared website settings');
 assert.match(read('php-api/site_settings.php'), /array_key_exists\('hiddenSideMenuIds', \$patch\)/, 'hiddenSideMenuIds tersimpan lewat API website settings');
@@ -240,6 +244,14 @@ try {
   assert.ok(panelAdminButton, 'pemilik Child Panel tetap melihat menu Admin Panel Toko walau ID lama masih hidden');
   await klik(panelAdminButton);
   assert.equal(host.querySelector('[data-loc]').textContent, '/panel-admin', 'menu Admin Panel Toko membuka dashboard pemilik panel');
+
+  /* --- 2j2. Owner yang juga memakai role admin tetap mendapat menu & pengaturan toko --- */
+  act(() => { root.unmount(); });
+  await renderAt('/admin', { admin: true, panelOwner: true, hiddenMenuIds: ['user:panel-admin'] });
+  const adminOwnerButton = modal().querySelector('[aria-label="Admin Panel Toko"]');
+  assert.ok(adminOwnerButton, 'owner ber-role admin tetap melihat Admin Panel Toko');
+  await klik(adminOwnerButton);
+  assert.equal(host.querySelector('[data-loc]').textContent, '/panel-admin', 'owner ber-role admin dapat membuka halaman yang memuat pengaturan tema');
 
   /* --- 2k. Admin: menu admin ikut tersaring --- */
   act(() => { root.unmount(); });
