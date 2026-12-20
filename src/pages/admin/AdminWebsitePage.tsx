@@ -68,7 +68,10 @@ export default function AdminWebsitePage() {
   const [saved, setSaved] = useState(false);
   const [musicName, setMusicName] = useState('');
   const [menuVisibilityOpen, setMenuVisibilityOpen] = useState(false);
-  const hiddenSideMenuIds = Array.isArray(settings.hiddenSideMenuIds) ? settings.hiddenSideMenuIds : [];
+  // Hapus ID lama yang pernah mengizinkan pengaturan root menyembunyikan akses Admin Panel Toko.
+  const hiddenSideMenuIds = Array.isArray(settings.hiddenSideMenuIds)
+    ? settings.hiddenSideMenuIds.filter((id) => id !== 'user:panel-admin')
+    : [];
   const hiddenMenuCount = SIDE_MENU_SETTINGS_ITEMS.filter((item) => hiddenSideMenuIds.includes(item.id)).length;
 
   const setSideMenuVisibility = (id: string, visible: boolean) => {
@@ -252,7 +255,7 @@ export default function AdminWebsitePage() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0 flex-1">
               <p className="text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
-                Pilih menu yang ingin disembunyikan dari Side Menu. Pengaturan berlaku untuk navigasi user dan Admin Panel, lalu tersimpan otomatis.
+                Pilih menu yang ingin disembunyikan dari Side Menu. Akses Admin Panel Toko untuk pemilik Child Panel tetap tersedia dan tidak ikut disembunyikan oleh pengaturan global ini.
               </p>
               <p className="mt-2 text-[12px] font-bold text-slate-700 dark:text-slate-200">
                 {hiddenMenuCount} menu ditutup · {SIDE_MENU_SETTINGS_ITEMS.length - hiddenMenuCount} menu tampil

@@ -14,6 +14,9 @@ const read = (f) => fs.readFileSync(f, 'utf8');
 
 /* ---------- 1. Statis ---------- */
 const menu = read('src/components/SideMenu.tsx');
+assert.match(menu, /const showPanelOwnerMenu = !isAdmin && isPanelOwner;/, 'menu Admin Panel Toko tampil untuk pemilik panel dan tidak tergantung setting hide global');
+assert.doesNotMatch(menu, /hiddenMenuIdSet\.has\('user:panel-admin'\)/, 'ID hide global lama tidak menyembunyikan Admin Panel Toko');
+assert.doesNotMatch(menu, /\{ id: 'user:panel-admin'/, 'Admin Panel Toko bukan item yang bisa ditutup lewat setting global');
 assert.match(menu, /data-cari-menu="true"/, 'penanda blok kolom pencarian');
 assert.match(menu, /data-input-cari-menu="true"/, 'penanda input pencarian');
 assert.match(menu, /aria-label="Cari menu"/, 'label aksesibilitas input');
@@ -37,7 +40,7 @@ assert.match(settingsPage, /'Semua', 'Pemesanan', 'Lainnya'/, 'filter mencakup P
 
 /* ---------- 2. Perilaku (jsdom) ---------- */
 const { JSDOM } = require('jsdom');
-const dom = new JSDOM('<div id="root"></div>', { url: 'https://boosteryuk.com' });
+const dom = new JSDOM('<div id="root"></div>', { url: 'https://toko.boosteryuk.com' });
 globalThis.window = dom.window;
 globalThis.document = dom.window.document;
 globalThis.localStorage = dom.window.localStorage;
@@ -81,7 +84,7 @@ try {
           : a.path === 'avatar' ? 'export default function UserAvatar(){return null;}'
           : a.path === 'dot' ? 'export default function AdminDataDot(){return null;}'
           : a.path === 'seo' ? 'export default function Seo(){return null;}'
-          : 'export const usePanelOwner=()=>false;',
+          : 'export const usePanelOwner=()=>globalThis.__panelOwner===true;',
           resolveDir: process.cwd() }));
       },
     }],
@@ -93,6 +96,7 @@ try {
   /* Konfigurasi visibilitas tersimpan memakai ID unik untuk menu user/admin dan anak grup. */
   const defaultUserMenus = getUserMenuItems(true, false, false);
   const settingIds = new Set(SIDE_MENU_SETTINGS_ITEMS.map((item) => item.id));
+  assert.ok(!settingIds.has('user:panel-admin'), 'pengaturan menu global tidak menutup akses inti Admin Panel Toko');
   for (const item of defaultUserMenus) {
     assert.ok(settingIds.has(`user:${item.id}`), `katalog visibilitas mencakup menu user ${item.id}`);
     for (const child of item.children || []) assert.ok(settingIds.has(`user:${item.id}:${child.id}`), `katalog visibilitas mencakup anak menu ${child.id}`);
@@ -122,8 +126,9 @@ try {
     );
   };
 
-  const renderAt = async (pathAwal, { user = true, admin = false, initialOpen = true, hiddenMenuIds = [] } = {}) => {
+  const renderAt = async (pathAwal, { user = true, admin = false, initialOpen = true, hiddenMenuIds = [], panelOwner = false } = {}) => {
     globalThis.__hiddenMenuIds = hiddenMenuIds;
+    globalThis.__panelOwner = panelOwner;
     globalThis.__auth = admin
       ? { user: { id: 1, role: 'admin', token: 't' }, isAdmin: true, logout: () => {} }
       : { user: user ? { id: 7, token: 't', role: 'user', name: 'Uji', email: 'uji@x.id', balance: 0 } : null, isAdmin: false, logout: () => {} };
@@ -228,7 +233,15 @@ try {
   assert.ok(!anak().includes('PPOB'), 'anak menu Pemesanan yang dimatikan tidak tampil');
   assert.ok(anak().includes('SMM'), 'anak Pemesanan lain tetap tampil');
 
-  /* --- 2j. Admin: menu admin ikut tersaring --- */
+  /* --- 2j. Akses Admin Panel Toko tetap tampil meski setting lama menyimpannya sebagai hidden --- */
+  act(() => { root.unmount(); });
+  await renderAt('/', { panelOwner: true, hiddenMenuIds: ['user:panel-admin'] });
+  const panelAdminButton = modal().querySelector('[aria-label="Admin Panel Toko"]');
+  assert.ok(panelAdminButton, 'pemilik Child Panel tetap melihat menu Admin Panel Toko walau ID lama masih hidden');
+  await klik(panelAdminButton);
+  assert.equal(host.querySelector('[data-loc]').textContent, '/panel-admin', 'menu Admin Panel Toko membuka dashboard pemilik panel');
+
+  /* --- 2k. Admin: menu admin ikut tersaring --- */
   act(() => { root.unmount(); });
   await renderAt('/admin', { admin: true });
   const sebelum = labelRoot();
