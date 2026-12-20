@@ -435,9 +435,9 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
     : menuItems;
   const adminTampil = qMenu ? adminItems.filter((item) => kenaCari(item.label, item.desc)) : adminItems;
   const panelOwnerCocok = kenaCari('Admin Panel Toko', 'Pendapatan, pesanan & user panel');
-  // Menu inti pemilik Child Panel tidak ikut pengaturan hiddenSideMenuIds global.
-  // Setting tersebut dibagikan dari domain utama, sehingga tidak boleh mematikan akses toko reseller.
-  const showPanelOwnerMenu = !isAdmin && isPanelOwner;
+  // Akses inti owner tidak ikut hiddenSideMenuIds dan tetap tampil bila akun owner ber-role admin.
+  // Server tetap memverifikasi kepemilikan/admin sebelum mengizinkan data atau pengaturan panel.
+  const showPanelOwnerMenu = isPanelOwner;
   const showBrandAmbassadorMenu =
     !isAdmin &&
     (Boolean(isBrandAmbassador) ||
