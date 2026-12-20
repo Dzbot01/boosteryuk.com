@@ -279,7 +279,9 @@ function cp_is_owner($conn, $tenant, $uid) {
 function cp_require_admin($conn, $token, callable $fail) {
     $token = trim((string)$token);
     if ($token === '') $fail('Token kosong. Silakan login sebagai admin.', 401);
-    $uid = function_exists('getUserIdByToken') ? getUserIdByToken($token) : null;
+    // Gunakan resolver sesi bersama (getUserIdByToken atau fallback tabel sessions),
+    // lalu tetap verifikasi role di database—token saja tidak memberikan akses admin.
+    $uid = cp_user_id($conn, $token);
     if (!$uid) $fail('Sesi tidak valid. Login ulang sebagai admin.', 401);
     $st = cp_q($conn, "SELECT role FROM users WHERE id = ? LIMIT 1", 'i', (int)$uid);
     $u = $st->get_result()->fetch_assoc();

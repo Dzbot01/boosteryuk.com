@@ -13,6 +13,7 @@ const read = (f) => fs.readFileSync(f, 'utf8');
 
 /* ---------- 1. Kontrak PHP & SQL ---------- */
 const phpFiles = [
+  'php-api/child_panel_lib.php',
   'php-api/brand_ambassador_lib.php',
   'php-api/brand_ambassador.php',
   'php-api/site_settings.php',
@@ -46,6 +47,14 @@ assert.match(lib, /ALTER TABLE brand_ambassadors ADD COLUMN active/, 'migrasi ot
 assert.match(lib, /function ba_set_ambassador_active/, 'helper aktif/nonaktifkan status BA');
 assert.match(lib, /function ba_is_ambassador/, 'helper cek status BA dari tabel brand_ambassadors');
 assert.match(lib, /function ba_ambassador_ids_map/, 'helper peta BA aktif 1 query');
+assert.match(lib, /function ba_queue_commission_notification/, 'helper notifikasi komisi tersedia');
+assert.match(lib, /FILTER_VALIDATE_EMAIL/, 'email notifikasi dikirim hanya ke alamat terdaftar yang valid');
+assert.match(lib, /Komisi baru berhasil dicatat/, 'email notifikasi komisi berbahasa Indonesia dan profesional');
+assert.equal((lib.match(/ba_queue_commission_notification\(/g) || []).length, 4, 'notifikasi terhubung ke komisi otomatis, sinkronisasi, dan manual');
+assert.equal((lib.match(/if \(\$stIns->affected_rows > 0\) \{[\s\S]{0,250}?ba_queue_commission_notification\(/g) || []).length, 2, 'komisi otomatis hanya mengirim email setelah insert baru (idempoten)');
+assert.match(lib, /\$conn->commit\(\);\s*\/\/ Kirim hanya setelah commit berhasil[\s\S]{0,150}?ba_queue_commission_notification\(/, 'komisi manual mengirim email hanya setelah commit');
+assert.match(lib, /SELECT id, name, email FROM users WHERE id = \? FOR UPDATE/, 'penerima komisi manual memakai profil BA terdaftar');
+assert.match(lib, /if \(!\$user \|\| !ba_is_ambassador\(\$conn, \$ambId\)\)/, 'komisi manual hanya untuk akun BA aktif/valid');
 assert.match(lib, /dashboard_after_hero/, 'slot setelah hero section');
 assert.match(lib, /dashboard_before_reviews/, 'slot sebelum modal kata mereka');
 assert.match(lib, /overview_top/, 'slot atas overview sebelum grid statistik');
@@ -70,6 +79,11 @@ assert.match(api, /\$action === 'resign'/, 'action resign BA');
 assert.match(api, /\$action === 'admin_banner_save'/, 'action admin simpan banner');
 assert.match(api, /\$action === 'admin_banner_delete'/, 'action admin hapus banner');
 assert.match(api, /\$action === 'admin_manual_commission'/, 'action admin menambahkan komisi manual');
+assert.match(api, /cp_require_admin\(\$conn, \$token,/, 'endpoint komisi manual tetap memerlukan autentikasi admin');
+assert.ok(api.indexOf("if ($action === 'admin_list'") < api.indexOf('if (!$isBa)'), 'aksi admin diproses sebelum guard halaman ambassador untuk user biasa');
+const childPanelLib = read('php-api/child_panel_lib.php');
+assert.match(childPanelLib, /\$uid = cp_user_id\(\$conn, \$token\);/, 'admin memakai resolver sesi bersama termasuk fallback sessions');
+assert.match(childPanelLib, /strtolower\(\(string\)\(\$u\['role'\] \?\? ''\)\) !== 'admin'/, 'role admin tetap diverifikasi langsung di database');
 assert.match(lib, /function ba_admin_add_manual_commission/, 'helper komisi manual tersedia');
 assert.match(lib, /\$slot === 'overview_top' && \$ambId === null/, 'banner Overview wajib dihubungkan ke akun BA di server');
 assert.match(lib, /\$manualRiwayatId = \$minId < 0 \? \$minId - 1 : -1/, 'catatan manual memakai riwayat_id negatif unik');
@@ -434,7 +448,7 @@ try {
   assert.ok(baCalls.some((c) => c.action === 'resign'), 'konfirmasi mengirim action resign ke server');
   assert.equal(refreshed, 1, 'memanggil refresh() AuthContext setelah resign');
 
-  /* 2d. AdminBrandAmbassadorPage: tabel member + request withdraw + peta posisi gambar BA */
+  /* 2d. AdminBrandAmbassadorPage: admin utama (bukan BA) tetap bisa mengelola komisi, withdraw, dan peta gambar */
   const adminCalls = [];
   const adminState = {
     ambassadors: [{ id: 10, name: 'Budi', username: 'budi', email: 'budi@x.id', joined_at: '2026-12-10 08:00:00', total_earned: 15000, withdrawn_proses: 6000, withdrawn_sukses: 0, available: 9000, total_transactions: 2 }],
@@ -493,6 +507,7 @@ try {
   assert.ok(mapCard.querySelector('[data-admin-ba-slot="dashboard_before_reviews"]'));
   assert.ok(mapCard.querySelector('[data-admin-ba-slot="overview_top"]'));
   assert.ok(mapCard.querySelector('[data-admin-ba-slot="upgrade_after_hero"]'));
+  assert.ok(host.querySelector('[data-admin-ba-add-commission]'), 'admin yang bukan BA tetap dapat membuka aksi tambah komisi manual');
 
   /* Komisi manual memakai tanggal, nama layanan, dan nominal yang sama dengan tabel user BA. */
   await click(host.querySelector('[data-admin-ba-add-commission]'));
@@ -565,5 +580,5 @@ try {
   dom.window.close();
 }
 
-console.log('PASS Brand Ambassador: peta gambar Dashboard, Overview & Upgrade; penautan slot Overview/Upgrade ke pemilik BA; komisi, withdraw, dan resign.');
+console.log('PASS Brand Ambassador: admin dapat menambah komisi untuk BA tervalidasi; email komisi idempoten; peta, withdraw, dan resign.');
 process.exit(0);

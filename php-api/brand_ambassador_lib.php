@@ -1,4 +1,10 @@
 <?php
+// Sebagian hook komisi berjalan dari endpoint yang belum memuat helper email child panel.
+// Muat helper bersama agar notifikasi BA konsisten tersedia di semua jalur komisi.
+if (!function_exists('cp_send_email') || !function_exists('cp_after_response')) {
+    require_once __DIR__ . '/child_panel_lib.php';
+}
+
 /**
  * brand_ambassador_lib.php — skema, komisi 1% transaksi sukses root domain, dan withdraw Brand Ambassador.
  *
@@ -54,6 +60,58 @@ if (!function_exists('ba_q')) {
 if (!function_exists('ba_str')) {
     function ba_str($v, $max) {
         return mb_substr(trim(strip_tags((string)$v)), 0, $max);
+    }
+}
+
+/** Jadwalkan email konfirmasi untuk satu komisi yang benar-benar baru dicatat. */
+if (!function_exists('ba_queue_commission_notification')) {
+    function ba_queue_commission_notification($email, $name, $service, $commission, $trxTime) {
+        $to = trim((string)$email);
+        $amount = round((float)$commission, 2);
+        if (!filter_var($to, FILTER_VALIDATE_EMAIL) || !is_finite($amount) || $amount <= 0) return false;
+
+        $name = trim((string)$name) !== '' ? trim((string)$name) : 'Brand Ambassador';
+        $service = trim((string)$service) !== '' ? trim((string)$service) : 'Komisi Brand Ambassador';
+        $decimals = abs($amount - round($amount)) < 0.005 ? 0 : 2;
+        $amountLabel = 'Rp' . number_format($amount, $decimals, ',', '.');
+        try {
+            $dateLabel = (new DateTimeImmutable((string)$trxTime))->format('d/m/Y H:i');
+        } catch (Throwable $e) {
+            $dateLabel = (string)$trxTime;
+        }
+
+        $h = static function ($value) { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); };
+        $rootDomain = defined('CP_ROOT_DOMAIN') ? CP_ROOT_DOMAIN : 'boosteryuk.com';
+        $dashboardUrl = 'https://' . $rootDomain . '/brand-ambassador';
+        $safeName = $h($name);
+        $safeService = $h($service);
+        $safeDate = $h($dateLabel);
+        $html = '<div style="max-width:600px;margin:0 auto;padding:24px;font-family:Arial,sans-serif;color:#0f172a;line-height:1.6">'
+            . '<p style="margin:0 0 8px;color:#059669;font-size:12px;font-weight:bold;letter-spacing:1.2px">BOOSTERYUK · BRAND AMBASSADOR</p>'
+            . '<h1 style="margin:0 0 16px;font-size:22px">Komisi baru berhasil dicatat</h1>'
+            . '<p style="margin:0 0 18px;color:#475569">Halo <b>' . $safeName . '</b>, komisi baru telah ditambahkan ke pendapatan Brand Ambassador Anda.</p>'
+            . '<table role="presentation" style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;border-radius:10px">'
+            . '<tr><td style="padding:12px;color:#64748b;border-bottom:1px solid #e2e8f0">Nama layanan</td><td style="padding:12px;text-align:right;font-weight:600;border-bottom:1px solid #e2e8f0">' . $safeService . '</td></tr>'
+            . '<tr><td style="padding:12px;color:#64748b;border-bottom:1px solid #e2e8f0">Tanggal transaksi</td><td style="padding:12px;text-align:right;border-bottom:1px solid #e2e8f0">' . $safeDate . '</td></tr>'
+            . '<tr><td style="padding:12px;color:#64748b">Komisi masuk</td><td style="padding:12px;text-align:right;color:#059669;font-size:18px;font-weight:bold">' . $amountLabel . '</td></tr>'
+            . '</table>'
+            . '<p style="margin:18px 0;color:#475569">Silakan buka dashboard untuk melihat ringkasan saldo dan riwayat komisi Anda.</p>'
+            . '<p style="margin:22px 0"><a href="' . $dashboardUrl . '" style="display:inline-block;padding:11px 18px;border-radius:8px;background:#059669;color:#fff;text-decoration:none;font-weight:bold">Buka Dashboard Brand Ambassador</a></p>'
+            . '<p style="margin:20px 0 0;color:#94a3b8;font-size:12px">Email ini dikirim otomatis oleh Boosteryuk. Mohon tidak membalas email ini.</p>'
+            . '</div>';
+        $subject = 'Komisi baru ' . $amountLabel . ' — Boosteryuk';
+        $send = static function () use ($to, $subject, $html) {
+            try { return cp_send_email($to, $subject, $html); } catch (Throwable $e) { return false; }
+        };
+
+        // Kirim setelah respons API selesai agar webhook/pencatatan komisi tidak ikut tertahan.
+        try {
+            if (function_exists('cp_after_response')) cp_after_response($send);
+            else $send();
+        } catch (Throwable $e) {
+            $send();
+        }
+        return true;
     }
 }
 
@@ -243,7 +301,7 @@ if (!function_exists('ba_active_ambassadors')) {
             $types = 'i';
             $params[] = (int)$onlyAmbId;
         }
-        $st = ba_q($conn, "SELECT u.id, ba.joined_at
+        $st = ba_q($conn, "SELECT u.id, u.name, u.email, ba.joined_at
                            FROM users u
                            LEFT JOIN brand_ambassadors ba ON ba.user_id = u.id
                            WHERE (ba.active = 1 OR (ba.user_id IS NULL AND LOWER(COALESCE(u.role, '')) = 'brand_ambassador'))$extra", $types, ...$params);
@@ -261,7 +319,12 @@ if (!function_exists('ba_active_ambassadors')) {
                 $st2->close();
                 $joined = $j['joined_at'] ?? date('Y-m-d H:i:s');
             }
-            $out[] = ['id' => $id, 'joined_at' => (string)$joined];
+            $out[] = [
+                'id' => $id,
+                'joined_at' => (string)$joined,
+                'name' => (string)($row['name'] ?? ''),
+                'email' => (string)($row['email'] ?? ''),
+            ];
         }
         return $out;
     }
@@ -384,7 +447,10 @@ if (!function_exists('ba_credit_order_commission')) {
                         $commission,
                         $trxTime
                     );
-                    if ($stIns->affected_rows > 0) $inserted++;
+                    if ($stIns->affected_rows > 0) {
+                        $inserted++;
+                        ba_queue_commission_notification($amb['email'] ?? '', $amb['name'] ?? '', $svc, $commission, $trxTime);
+                    }
                     $stIns->close();
                 }
             }
@@ -446,7 +512,11 @@ if (!function_exists('ba_sync_commissions')) {
                         $commission,
                         $trxTime
                     );
-                    if ($stIns->affected_rows > 0) $inserted++;
+                    if ($stIns->affected_rows > 0) {
+                        $inserted++;
+                        // INSERT IGNORE + affected_rows menjadikan sinkronisasi ulang bebas email duplikat.
+                        ba_queue_commission_notification($amb['email'] ?? '', $amb['name'] ?? '', $svc, $commission, $trxTime);
+                    }
                     $stIns->close();
                 }
             }
@@ -635,7 +705,7 @@ if (!function_exists('ba_admin_add_manual_commission')) {
         $conn->begin_transaction();
         try {
             // Lock user BA agar dua pencatatan manual bersamaan tidak memakai riwayat_id negatif yang sama.
-            $st = ba_q($conn, "SELECT id FROM users WHERE id = ? FOR UPDATE", 'i', $ambId);
+            $st = ba_q($conn, "SELECT id, name, email FROM users WHERE id = ? FOR UPDATE", 'i', $ambId);
             $user = $st->get_result()->fetch_assoc();
             $st->close();
             if (!$user || !ba_is_ambassador($conn, $ambId)) {
@@ -667,6 +737,8 @@ if (!function_exists('ba_admin_add_manual_commission')) {
             )->close();
             $id = (int)$conn->insert_id;
             $conn->commit();
+            // Kirim hanya setelah commit berhasil agar transaksi yang rollback tidak mengirim notifikasi.
+            ba_queue_commission_notification($user['email'] ?? '', $user['name'] ?? '', $service, $commission, $trxTime);
             return [true, [
                 'id' => $id,
                 'created_at' => $trxTime,
