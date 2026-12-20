@@ -57,7 +57,7 @@ export interface SiteSettings {
    * '2' Naizop, '3' Medanpedia/Google Maps Review, '4' SMMGen). [] = semua server terbuka.
    */
   closedServers: string[];
-  /** Id menu navigasi user yang disembunyikan dari Side Menu (Pengaturan Website). */
+  /** Id menu global user/admin yang disembunyikan; akses inti Admin Panel Toko tidak termasuk. */
   hiddenSideMenuIds: string[];
   /**
    * News Update halaman PPOB (Admin Panel → News Update PPOB): berita yang tampil

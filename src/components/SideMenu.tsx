@@ -288,7 +288,7 @@ export interface SideMenuSettingItem {
   category: SideMenuSettingCategory;
 }
 
-/** Seluruh tautan Side Menu (menu user, anak grup, footer BA/profil, dan menu admin). */
+/** Menu yang dapat diatur dari Pengaturan Website; akses inti Admin Panel Toko dikecualikan. */
 export const SIDE_MENU_SETTINGS_ITEMS: SideMenuSettingItem[] = [
   { id: 'user:home', label: 'Dashboard', description: 'Beranda utama', category: 'Lainnya' },
   { id: 'user:overview', label: 'Overview', description: 'Ringkasan akun & statistik', category: 'Lainnya' },
@@ -312,7 +312,6 @@ export const SIDE_MENU_SETTINGS_ITEMS: SideMenuSettingItem[] = [
   { id: 'user:support', label: 'Contact Support', description: 'Bantuan 24 jam', category: 'Lainnya' },
   { id: 'user:plus', label: 'Upgrade', description: 'Paket Plus & EXTRA', category: 'Lainnya' },
   { id: 'user:brand-ambassador', label: 'Brand Ambassador', description: 'Menu khusus user Brand Ambassador', category: 'Lainnya' },
-  { id: 'user:panel-admin', label: 'Admin Panel Toko', description: 'Pendapatan, pesanan & user panel reseller', category: 'Lainnya' },
   { id: 'user:profil', label: 'Profil & Pengaturan', description: 'Halaman profil akun', category: 'Lainnya' },
   { id: 'admin:nokos', label: 'Order Nomor', description: 'Nomor OTP WhatsApp, Telegram, dll', category: 'Pemesanan' },
   { id: 'admin:topup', label: 'Topup Game (Admin)', description: 'Top up game & produk digital', category: 'Pemesanan' },
@@ -436,7 +435,9 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
     : menuItems;
   const adminTampil = qMenu ? adminItems.filter((item) => kenaCari(item.label, item.desc)) : adminItems;
   const panelOwnerCocok = kenaCari('Admin Panel Toko', 'Pendapatan, pesanan & user panel');
-  const showPanelOwnerMenu = !isAdmin && isPanelOwner && !hiddenMenuIdSet.has('user:panel-admin');
+  // Menu inti pemilik Child Panel tidak ikut pengaturan hiddenSideMenuIds global.
+  // Setting tersebut dibagikan dari domain utama, sehingga tidak boleh mematikan akses toko reseller.
+  const showPanelOwnerMenu = !isAdmin && isPanelOwner;
   const showBrandAmbassadorMenu =
     !isAdmin &&
     (Boolean(isBrandAmbassador) ||
