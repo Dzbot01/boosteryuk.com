@@ -105,7 +105,7 @@ if ($action === 'admin_list' || $action === 'admin_manual_commission' || $action
         if (!$ok) ba_out(['ok' => false, 'message' => $res], $code);
         ba_out([
             'ok' => true,
-            'message' => 'Komisi manual berhasil ditambahkan.',
+            'message' => 'Komisi manual berhasil ditambahkan. Notifikasi email dijadwalkan ke alamat terdaftar jika valid.',
             'commission' => $res,
             'ambassadors' => ba_admin_members($conn),
         ]);
