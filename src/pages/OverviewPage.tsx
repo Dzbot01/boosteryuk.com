@@ -301,7 +301,7 @@ export default function OverviewPage() {
             width={1280}
             height={720}
             decoding="async"
-            className="block h-auto max-h-56 w-full object-contain"
+            className="block h-auto max-h-[102px] w-full max-w-[180px] object-contain"
           />
         </div>
 
