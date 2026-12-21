@@ -293,8 +293,20 @@ export default function OverviewPage() {
           })}
         </div>
 
+        {/* Ilustrasi di antara kartu statistik dan layanan rekomendasi. */}
+        <div className="flex items-center justify-center lg:col-start-1 lg:row-start-1">
+          <img
+            src="/images/overview-santa.png"
+            alt="Ilustrasi Santa Claus"
+            width={1280}
+            height={720}
+            decoding="async"
+            className="block h-auto max-h-56 w-full object-contain"
+          />
+        </div>
+
         {/* ===== Layanan Rekomendasi ===== */}
-        <section className={`${card} overflow-hidden lg:col-start-1 lg:row-span-2 lg:row-start-1`}>
+        <section className={`${card} overflow-hidden lg:col-start-1 lg:row-start-2`}>
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
