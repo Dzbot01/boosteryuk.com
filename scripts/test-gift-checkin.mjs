@@ -24,6 +24,8 @@ assert.match(widget, /import giftCheckinGif from '..\/assets\/gift-checkin.gif'/
 assert.match(widget, /translate-x-1\/2/, 'default separuh GIF tersembunyi di tepi kanan');
 assert.doesNotMatch(widget, /gift-checkin-bob|hover:-translate-y-1|>\s*SKIP\s*</, 'tanpa animasi mengambang & tanpa tombol skip hijau');
 assert.match(widget, /<Gift className="h-3 w-3" \/> Check-in/, 'label Check-in');
+assert.match(widget, /if \(!user\) return null;/, 'widget hanya tersedia untuk user sudah login');
+assert.doesNotMatch(widget, /AuthModal|Masuk untuk klaim/, 'tidak ada alur login dari widget');
 assert.match(widget, /stage === 'full' && \(\s*<div className="fixed inset-0 z-\[59\]" onClick=\{\(\) => setStage\('peek'\)\}/, 'klik di mana saja pada mode penuh menutup ke default');
 assert.match(widget, /fixed inset-0 z-\[64\][\s\S]*closeCard\(\)/, 'klik di mana saja pada kartu hadiah menutup ke default');
 assert.ok(!read('src/index.css').includes('gift-checkin-bob'), 'keyframe mengambang dihapus');

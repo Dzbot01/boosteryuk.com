@@ -11,8 +11,6 @@ import {
   type GiftCheckinReward,
   type GiftCheckinState,
 } from '../services/giftCheckinApi';
-import AuthModal from './AuthModal';
-
 type Stage = 'peek' | 'full' | 'card';
 
 const rupiah = (n: number | null | undefined) =>
@@ -30,7 +28,7 @@ const waktuTrial = (iso?: string | null) => {
 };
 
 /**
- * Widget hadiah check-in harian:
+ * Widget hadiah check-in harian (hanya untuk user yang sudah login):
  * - Default (peek): separuh GIF bersembunyi di tepi kanan layar, tanpa animasi mengambang.
  * - Klik 1: GIF penuh; klik di mana saja di luar GIF menutupnya kembali ke default.
  * - Klik 2: kartu hadiah floating; setelah hadiah/selesai check-in, klik di mana saja
@@ -45,7 +43,6 @@ export default function GiftCheckinWidget() {
   const [alreadyToday, setAlreadyToday] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [authOpen, setAuthOpen] = useState(false);
 
   // Muat status check-in saat akun masuk / berganti akun.
   useEffect(() => {
@@ -113,6 +110,9 @@ export default function GiftCheckinWidget() {
     if (res.reward && res.reward.type !== 'zonk' && !res.already_claimed) void refresh();
   };
 
+  // Widget & modal hadiah check-in HANYA tersedia untuk user yang sudah login.
+  if (!user) return null;
+
   return (
     <>
       {/* Mode penuh: klik di bagian mana saja di luar GIF menutup kembali ke default */}
@@ -146,32 +146,7 @@ export default function GiftCheckinWidget() {
             </div>
 
             <div className="p-5">
-              {!user ? (
-                /* Belum login: tampilkan pilihan hadiah + ajakan masuk */
-                <div className="text-center">
-                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-orange-400 text-white shadow-lg shadow-amber-500/25">
-                    <Gift className="h-7 w-7" />
-                  </div>
-                  <h2 id="gift-checkin-title" className="mt-3 font-display text-[18px] font-extrabold text-slate-900 dark:text-white">
-                    Klaim Hadiah Check-in
-                  </h2>
-                  <p className="mt-1 text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
-                    Masuk dulu untuk membuka hadiah harianmu. Check-in pertama dijamin dapat PLUS TRIAL 24 Jam!
-                  </p>
-                  <div className="mt-3.5 flex flex-wrap justify-center gap-1.5">
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">ZONK</span>
-                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">SALDO RP 5</span>
-                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">PLUS TRIAL 24 JAM</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => { setAuthOpen(true); closeCard(); }}
-                    className="mt-4 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 text-[13px] font-extrabold text-white shadow-md shadow-cyan-500/25 transition hover:brightness-105"
-                  >
-                    Masuk untuk klaim <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-              ) : busy ? (
+              {busy ? (
                 <div className="py-8 text-center">
                   <Loader2 className="mx-auto h-9 w-9 animate-spin text-amber-500" />
                   <p className="mt-3 text-[13px] font-bold text-slate-700 dark:text-slate-200">Membuka hadiah…</p>
@@ -350,7 +325,6 @@ export default function GiftCheckinWidget() {
         </span>
       </button>
 
-      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} initialMode="login" />
     </>
   );
 }
