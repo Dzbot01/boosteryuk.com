@@ -18,9 +18,11 @@ assert.ok(fs.statSync('src/assets/gift-checkin.gif').size < 1_000_000, 'GIF diop
 assert.match(layout, /import GiftCheckinWidget from '.\/GiftCheckinWidget'/);
 assert.match(layout, /<GiftCheckinWidget \/>/);
 
-// UI: setengah objek tersembunyi di kanan layar → klik full → klik kartu hadiah
+// UI: GIF selalu penuh (tidak terpotong, tanpa animasi mengambang) → klik 1 lanjut → klik 2 kartu hadiah
 assert.match(widget, /import giftCheckinGif from '..\/assets\/gift-checkin.gif'/);
-assert.match(widget, /translate-x-1\/2/, 'default separuh objek di luar tepi kanan');
+assert.doesNotMatch(widget, /translate-x-1\/2|gift-checkin-bob|hover:-translate-y-1/, 'tidak ada potongan tepi atau animasi mengambang naik-turun');
+assert.match(widget, /<Gift className="h-3 w-3" \/> Check-in/, 'label diubah menjadi Check-in');
+assert.ok(!read('src/index.css').includes('gift-checkin-bob'), 'keyframe mengambang dihapus');
 assert.match(widget, /if \(stage === 'peek'\) \{\s*setStage\('full'\)/, 'klik pertama memunculkan animasi penuh');
 assert.match(widget, /if \(stage === 'full'\) \{\s*setStage\('card'\)/, 'klik kedua memunculkan kartu floating');
 assert.match(widget, /PLUS TRIAL 24 JAM/);

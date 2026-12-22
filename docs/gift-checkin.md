@@ -1,9 +1,9 @@
 # Widget Hadiah Check-in (GIF Pojok Kanan Bawah)
 
 ## Perilaku UI
-- GIF hadiah tampil di **semua halaman** (dipasang di `Layout.tsx`), default di pojok kanan bawah dengan **setengah objek tersembunyi di tepi kanan layar** (mengintip, animasi mengambang lembut).
-- **Klik pertama** → GIF bergeser penuh ke dalam layar.
-- **Klik kedua saat penuh** → muncul **modal card floating** yang menampilkan hasil check-in: **ZONK**, **SALDO RP 5**, atau **PLUS TRIAL 24 JAM**.
+- GIF hadiah tampil **penuh (tidak terpotong)** di **semua halaman** (dipasang di `Layout.tsx`), di pojok kanan bawah tanpa animasi mengambang naik-turun; dilengkapi label **Check-in**.
+- **Klik pertama** → GIF tetap tampil penuh dan menampilkan petunjuk “Klik untuk klaim”.
+- **Klik kedua** → muncul **modal card floating** yang menampilkan hasil check-in: **ZONK**, **SALDO RP 5**, atau **PLUS TRIAL 24 JAM**.
 - Belum login → kartu menampilkan daftar hadiah dan tombol masuk; tidak ada hadiah yang dikeluarkan sebelum login.
 - Saldo / status Plus di header langsung disegarkan setelah klaim.
 
