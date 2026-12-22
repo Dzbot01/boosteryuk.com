@@ -137,6 +137,10 @@ export default defineConfig({
       },
     },
   },
+  server: {
+    // Izinkan host preview (proxy sandbox) mengakses dev server.
+    allowedHosts: true,
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),
