@@ -18,10 +18,14 @@ assert.ok(fs.statSync('src/assets/gift-checkin.gif').size < 1_000_000, 'GIF diop
 assert.match(layout, /import GiftCheckinWidget from '.\/GiftCheckinWidget'/);
 assert.match(layout, /<GiftCheckinWidget \/>/);
 
-// UI: GIF selalu penuh (tidak terpotong, tanpa animasi mengambang) → klik 1 lanjut → klik 2 kartu hadiah
+// UI: default separuh tersembunyi (tanpa bobbing & tanpa tombol SKIP hijau),
+// klik di mana saja saat mode penuh/kartu terbuka kembali ke default.
 assert.match(widget, /import giftCheckinGif from '..\/assets\/gift-checkin.gif'/);
-assert.doesNotMatch(widget, /translate-x-1\/2|gift-checkin-bob|hover:-translate-y-1/, 'tidak ada potongan tepi atau animasi mengambang naik-turun');
-assert.match(widget, /<Gift className="h-3 w-3" \/> Check-in/, 'label diubah menjadi Check-in');
+assert.match(widget, /translate-x-1\/2/, 'default separuh GIF tersembunyi di tepi kanan');
+assert.doesNotMatch(widget, /gift-checkin-bob|hover:-translate-y-1|>\s*SKIP\s*</, 'tanpa animasi mengambang & tanpa tombol skip hijau');
+assert.match(widget, /<Gift className="h-3 w-3" \/> Check-in/, 'label Check-in');
+assert.match(widget, /stage === 'full' && \(\s*<div className="fixed inset-0 z-\[59\]" onClick=\{\(\) => setStage\('peek'\)\}/, 'klik di mana saja pada mode penuh menutup ke default');
+assert.match(widget, /fixed inset-0 z-\[64\][\s\S]*closeCard\(\)/, 'klik di mana saja pada kartu hadiah menutup ke default');
 assert.ok(!read('src/index.css').includes('gift-checkin-bob'), 'keyframe mengambang dihapus');
 assert.match(widget, /if \(stage === 'peek'\) \{\s*setStage\('full'\)/, 'klik pertama memunculkan animasi penuh');
 assert.match(widget, /if \(stage === 'full'\) \{\s*setStage\('card'\)/, 'klik kedua memunculkan kartu floating');
