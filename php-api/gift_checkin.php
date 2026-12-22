@@ -176,12 +176,14 @@ try {
     [$today, $next] = gc_calendar();
 
     $reward = null;
+    $alreadyClaimed = false;
     if ($action === 'claim') {
         $st = cp_q($conn, 'SELECT * FROM gift_checkin_receipts WHERE user_id = ? AND checkin_date = ? FOR UPDATE', 'is', $uid, $today);
         $existing = $st->get_result()->fetch_assoc();
         $st->close();
         if ($existing) {
             // Idempoten: klik ulang / refresh / tab lain TIDAK memberi hadiah kedua.
+            $alreadyClaimed = true;
             $reward = gc_reward_from_row($existing);
         } else {
             $st = cp_q($conn, 'SELECT 1 FROM gift_checkin_receipts WHERE user_id = ? LIMIT 1', 'i', $uid);
@@ -236,7 +238,7 @@ try {
 
     $state = gc_state($conn, $uid, $today, $next, $u['balance']);
     $conn->commit();
-    gc_out(['ok' => true, 'reward' => $reward, 'state' => $state]);
+    gc_out(['ok' => true, 'already_claimed' => $alreadyClaimed, 'reward' => $reward, 'state' => $state]);
 } catch (Throwable $e) {
     try { $conn->rollback(); } catch (Throwable $ignored) {}
     error_log('gift_checkin: ' . $e->getMessage());

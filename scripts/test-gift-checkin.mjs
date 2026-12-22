@@ -35,6 +35,10 @@ assert.match(widget, /ZONK!/);
 assert.match(widget, /giftCheckinCall\('claim'\)/);
 assert.match(widget, /giftCheckinCall\('get'\)/);
 assert.match(widget, /void refresh\(\)/, 'saldo/plan di header disegarkan setelah klaim');
+assert.match(widget, /if \(state\?\.claimed_today\)[\s\S]*setAlreadyToday\(true\)/, 'klik ulang saat sudah check-in langsung tampilkan info');
+assert.match(widget, /alreadyToday \? \([\s\S]*Kamu Sudah Check-in Hari Ini/, 'kartu informasi sudah check-in hari ini');
+assert.match(widget, /setAlreadyToday\(Boolean\(res\.already_claimed\)\)/, 'server menandai klaim ulang hari yang sama');
+assert.match(client, /already_claimed\?: boolean/, 'tipe respons client mendukung penanda klaim ulang');
 assert.match(client, /SUPABASE_ENDPOINT/, 'fallback ke edge function bila PHP belum terpasang');
 
 // Kontrak backend PHP: autentikasi, lock, WIB, idempotensi & aturan undian
@@ -54,6 +58,7 @@ assert.match(php, /require_once __DIR__ \. '\/plus_trial_lib.php'/, 'harga resel
 assert.match(php, /begin_transaction/);
 assert.match(php, /rollback/);
 assert.match(php, /commit/);
+assert.match(php, /'already_claimed' => \$alreadyClaimed/, 'server menandai receipt hari yang sama');
 assert.match(phpSql, /PRIMARY KEY \(user_id, checkin_date\)/);
 assert.match(phpSql, /CREATE TABLE IF NOT EXISTS user_plus_trials/);
 
@@ -68,6 +73,7 @@ assert.match(supaSql, /v_roll <= 5 THEN 'trial' WHEN v_roll <= 55 THEN 'balance'
 assert.match(supaSql, /v_type = 'trial' AND v_has_plus[\s\S]*v_type := 'balance'/);
 assert.match(supaSql, /UPDATE public\.users SET balance = balance \+ v_amount/);
 assert.match(supaSql, /interval '24 hours'/);
+assert.match(supaSql, /'already_claimed', v_already_claimed/, 'RPC menandai receipt hari yang sama');
 
 async function module(p) {
   const { outputFiles } = await build({ entryPoints: [p], bundle: true, format: 'esm', write: false });
