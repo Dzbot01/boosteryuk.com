@@ -29,7 +29,13 @@ const waktuTrial = (iso?: string | null) => {
       }).format(d) + ' WIB';
 };
 
-/** Widget hadiah check-in harian: GIF mengintip setengah di pojok kanan bawah semua halaman. */
+/**
+ * Widget hadiah check-in harian:
+ * - Default (peek): separuh GIF bersembunyi di tepi kanan layar, tanpa animasi mengambang.
+ * - Klik 1: GIF penuh; klik di mana saja di luar GIF menutupnya kembali ke default.
+ * - Klik 2: kartu hadiah floating; setelah hadiah/selesai check-in, klik di mana saja
+ *   (atau tombol selesai/Escape) langsung menutup modal & balik ke default tersembunyi.
+ */
 export default function GiftCheckinWidget() {
   const { user, refresh } = useAuth();
   const navigate = useNavigate();
@@ -59,9 +65,9 @@ export default function GiftCheckinWidget() {
     setError('');
   };
 
-  // Tutup kartu dengan Escape.
+  // Escape menutup kartu / mode penuh dan kembali ke posisi default tersembunyi.
   useEffect(() => {
-    if (stage !== 'card') return;
+    if (stage === 'peek') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy) closeCard();
     };
@@ -100,6 +106,11 @@ export default function GiftCheckinWidget() {
 
   return (
     <>
+      {/* Mode penuh: klik di bagian mana saja di luar GIF menutup kembali ke default */}
+      {stage === 'full' && (
+        <div className="fixed inset-0 z-[59]" onClick={() => setStage('peek')} aria-hidden="true" />
+      )}
+
       {/* Kartu hadiah floating (muncul setelah animasi penuh diklik) */}
       {stage === 'card' && (
         <>
@@ -268,23 +279,19 @@ export default function GiftCheckinWidget() {
         </>
       )}
 
-      {/* Tombol GIF: selalu tampil penuh (tidak terpotong) di pojok kanan bawah, tanpa animasi mengambang */}
+      {/* Tombol GIF: default separuh tersembunyi di tepi kanan, tanpa animasi mengambang naik-turun */}
       <button
         type="button"
         onClick={onGifClick}
         aria-label={stage === 'peek' ? 'Buka animasi hadiah check-in' : stage === 'full' ? 'Klaim hadiah check-in' : 'Tutup hadiah check-in'}
         title={stage === 'peek' ? 'Klik untuk melanjutkan check-in' : stage === 'full' ? 'Klik lagi untuk klaim hadiah' : 'Check-in harian'}
-        className="fixed bottom-[82px] right-2 z-[60] block rounded-2xl border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 sm:bottom-[92px] sm:right-4"
+        className={`fixed bottom-[82px] z-[60] block rounded-2xl border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 sm:bottom-[92px] ${stage === 'peek' ? 'right-0 translate-x-1/2' : 'right-2 translate-x-0 sm:right-4'}`}
+        style={{ transition: 'transform 0.35s ease-out' }}
       >
         <span className="relative block">
           <span className="absolute -top-1 left-1 z-10 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-2.5 py-1 text-[10px] font-extrabold tracking-wide text-white shadow-md shadow-orange-500/30">
             <Gift className="h-3 w-3" /> Check-in
           </span>
-          {state?.claimed_today && stage === 'peek' && (
-            <span className="absolute bottom-1 left-2 z-10 inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2 py-0.5 text-[9.5px] font-extrabold text-white shadow">
-              <CheckCircle2 className="h-3 w-3" /> SKIP
-            </span>
-          )}
           {stage === 'full' && (
             <span className="absolute bottom-0 left-1 z-10 rounded-full bg-slate-900/85 px-2 py-0.5 text-[9.5px] font-bold text-white shadow">
               Klik untuk klaim
