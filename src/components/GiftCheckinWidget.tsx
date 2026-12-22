@@ -98,8 +98,6 @@ export default function GiftCheckinWidget() {
     if (res.reward && res.reward.type !== 'zonk') void refresh();
   };
 
-  const isFull = stage !== 'peek';
-
   return (
     <>
       {/* Kartu hadiah floating (muncul setelah animasi penuh diklik) */}
@@ -270,25 +268,26 @@ export default function GiftCheckinWidget() {
         </>
       )}
 
-      {/* Tombol GIF: default setengah objek tersembunyi di tepi kanan layar */}
+      {/* Tombol GIF: selalu tampil penuh (tidak terpotong) di pojok kanan bawah, tanpa animasi mengambang */}
       <button
         type="button"
         onClick={onGifClick}
-        aria-label={stage === 'peek' ? 'Tampilkan animasi hadiah check-in' : stage === 'full' ? 'Buka hadiah check-in' : 'Tutup hadiah check-in'}
-        title={stage === 'peek' ? 'Klik untuk melihat hadiah check-in' : stage === 'full' ? 'Klik lagi untuk klaim hadiah' : 'Check-in harian'}
-        className={`fixed bottom-[82px] right-0 z-[60] block border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 sm:bottom-[92px] ${isFull ? 'translate-x-0 pr-2 sm:pr-3' : 'translate-x-1/2 hover:-translate-y-1'}`}
-        style={{ transition: 'transform 0.48s cubic-bezier(0.22, 1, 0.36, 1)' }}
+        aria-label={stage === 'peek' ? 'Buka animasi hadiah check-in' : stage === 'full' ? 'Klaim hadiah check-in' : 'Tutup hadiah check-in'}
+        title={stage === 'peek' ? 'Klik untuk melanjutkan check-in' : stage === 'full' ? 'Klik lagi untuk klaim hadiah' : 'Check-in harian'}
+        className="fixed bottom-[82px] right-2 z-[60] block rounded-2xl border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 sm:bottom-[92px] sm:right-4"
       >
-        <span className={`relative block ${stage === 'peek' ? 'gift-checkin-bob' : ''}`}>
-          {/* Label kecil pada posisi mengintip */}
-          {stage === 'peek' && (
-            <span className="absolute -top-1 left-1 z-10 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-2.5 py-1 text-[10px] font-extrabold tracking-wide text-white shadow-md shadow-orange-500/30">
-              <Gift className="h-3 w-3" /> HADIAH
-            </span>
-          )}
+        <span className="relative block">
+          <span className="absolute -top-1 left-1 z-10 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-2.5 py-1 text-[10px] font-extrabold tracking-wide text-white shadow-md shadow-orange-500/30">
+            <Gift className="h-3 w-3" /> Check-in
+          </span>
           {state?.claimed_today && stage === 'peek' && (
             <span className="absolute bottom-1 left-2 z-10 inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2 py-0.5 text-[9.5px] font-extrabold text-white shadow">
               <CheckCircle2 className="h-3 w-3" /> SKIP
+            </span>
+          )}
+          {stage === 'full' && (
+            <span className="absolute bottom-0 left-1 z-10 rounded-full bg-slate-900/85 px-2 py-0.5 text-[9.5px] font-bold text-white shadow">
+              Klik untuk klaim
             </span>
           )}
           <img
