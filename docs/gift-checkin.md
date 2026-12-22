@@ -1,13 +1,13 @@
 # Widget Hadiah Check-in (GIF Pojok Kanan Bawah)
 
 ## Perilaku UI
-- GIF hadiah tampil di **semua halaman** (dipasang di `Layout.tsx`), di pojok kanan bawah tanpa animasi mengambang naik-turun; dilengkapi label **Check-in**.
+- Widget & modal GIF hadiah tampil di **semua halaman** (dipasang di `Layout.tsx`) **hanya untuk user yang sudah login**; untuk pengunjung belum login widget tidak dirender sama sekali. Pojok kanan bawah, tanpa animasi mengambang naik-turun; dilengkapi label **Check-in**.
 - **Default**: separuh objek GIF bersembunyi di tepi kanan layar. **Tidak ada tombol/lencana “SKIP” hijau** setelah check-in.
 - **Klik pertama pada GIF** → GIF muncul penuh dengan petunjuk “Klik untuk klaim”.
 - **Klik kedua pada GIF** → muncul **modal card floating** yang menampilkan hasil check-in: **ZONK**, **SALDO RP 5**, atau **PLUS TRIAL 24 JAM**.
 - **Menutup**: klik di bagian mana saja di luar GIF (mode penuh) atau di luar kartu (saat kartu hadiah terbuka), tombol Selesai, atau Escape → modal tertutup dan GIF **otomatis kembali ke posisi default separuh tersembunyi di sisi layar**.
 - **Sudah check-in hari ini**: bila user mengklik GIF lagi untuk check-in ulang pada hari yang sama, kartu menampilkan informasi **“Kamu Sudah Check-in Hari Ini”** beserta ringkasan hadiah hari ini dan waktu check-in berikutnya (WIB), tanpa mengambil hadiah baru. Penanda `already_claimed` dikirim server (PHP & RPC Supabase).
-- Belum login → kartu menampilkan daftar hadiah dan tombol masuk; tidak ada hadiah yang dikeluarkan sebelum login.
+- Belum login → widget & modal tidak ditampilkan; tidak ada hadiah yang dikeluarkan sebelum login.
 - Saldo / status Plus di header langsung disegarkan setelah klaim.
 
 ## Aturan hadiah (dihitung SERVER, tidak dipercaya dari browser)
