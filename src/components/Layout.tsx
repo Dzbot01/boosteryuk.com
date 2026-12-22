@@ -17,6 +17,7 @@ import SessionGuard from './SessionGuard';
 import NexSpaceBanner from './NexSpaceBanner';
 import OrderReviewBanner from './OrderReviewBanner';
 import AppDownloadBanner from './AppDownloadBanner';
+import GiftCheckinWidget from './GiftCheckinWidget';
 
 export default function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -122,6 +123,9 @@ export default function Layout() {
 
       {/* Sesi kedaluwarsa → keluar otomatis + kembali ke beranda */}
       <SessionGuard />
+
+      {/* Widget hadiah check-in harian: tampil di SEMUA halaman, mengintip di pojok kanan bawah */}
+      <GiftCheckinWidget />
 
     </div></AdminNotificationsProvider>
   );
