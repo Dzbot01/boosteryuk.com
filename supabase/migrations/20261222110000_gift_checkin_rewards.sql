@@ -31,6 +31,7 @@ DECLARE
   v_next        timestamptz;
   v_existing    public.gift_checkin_receipts%ROWTYPE;
   v_claimed     boolean := false;
+  v_already_claimed boolean := false;
   v_first       boolean;
   v_has_plus    boolean := false;
   v_permanent   boolean := false;
@@ -73,6 +74,7 @@ BEGIN
   SELECT * INTO v_existing FROM public.gift_checkin_receipts
    WHERE user_id = v_uid AND checkin_date = v_today FOR UPDATE;
   v_claimed := FOUND;
+  v_already_claimed := FOUND;
 
   IF p_action = 'claim' AND NOT v_claimed THEN
     SELECT NOT EXISTS (SELECT 1 FROM public.gift_checkin_receipts WHERE user_id = v_uid) INTO v_first;
@@ -141,7 +143,7 @@ BEGIN
     'plus_trial_until', v_trial_until
   );
 
-  RETURN jsonb_build_object('ok', true, 'reward', v_reward, 'state', v_state);
+  RETURN jsonb_build_object('ok', true, 'already_claimed', v_already_claimed, 'reward', v_reward, 'state', v_state);
 END;
 $$;
 

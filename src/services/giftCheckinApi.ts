@@ -35,6 +35,8 @@ export interface GiftCheckinState {
 
 export interface GiftCheckinResponse {
   ok: boolean;
+  /** True bila klaim ini adalah pengambilan ulang receipt hari yang sama (sudah check-in). */
+  already_claimed?: boolean;
   state?: GiftCheckinState;
   reward?: GiftCheckinReward | null;
   message?: string;

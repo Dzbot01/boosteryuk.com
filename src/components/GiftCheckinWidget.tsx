@@ -42,6 +42,7 @@ export default function GiftCheckinWidget() {
   const [stage, setStage] = useState<Stage>('peek');
   const [state, setState] = useState<GiftCheckinState | null>(null);
   const [reward, setReward] = useState<GiftCheckinReward | null>(null);
+  const [alreadyToday, setAlreadyToday] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
@@ -85,7 +86,14 @@ export default function GiftCheckinWidget() {
       setStage('card');
       setError('');
       setReward(null);
-      if (user) void claim();
+      setAlreadyToday(false);
+      if (!user) return;
+      // Status lokal sudah menyatakan check-in hari ini → langsung tampilkan info, tanpa klaim ulang.
+      if (state?.claimed_today) {
+        setAlreadyToday(true);
+        return;
+      }
+      void claim();
     }
   };
 
@@ -101,7 +109,8 @@ export default function GiftCheckinWidget() {
     }
     if (res.state) setState(res.state);
     setReward(res.reward ?? null);
-    if (res.reward && res.reward.type !== 'zonk') void refresh();
+    setAlreadyToday(Boolean(res.already_claimed));
+    if (res.reward && res.reward.type !== 'zonk' && !res.already_claimed) void refresh();
   };
 
   return (
@@ -182,6 +191,47 @@ export default function GiftCheckinWidget() {
                     <RotateCcw className="h-4 w-4" /> Coba lagi
                   </button>
                 </div>
+              ) : alreadyToday ? (
+                /* Sudah check-in hari ini: tampilkan informasi, bukan hadiah baru */
+                <div className="text-center">
+                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 text-white shadow-lg shadow-emerald-500/25">
+                    <CheckCircle2 className="h-8 w-8" />
+                  </div>
+                  <span className="mt-3 inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10.5px] font-extrabold tracking-wider text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                    SUDAH CHECK-IN
+                  </span>
+                  <h2 id="gift-checkin-title" className="mt-1.5 font-display text-[20px] font-extrabold leading-tight text-slate-900 dark:text-white">
+                    Kamu Sudah Check-in Hari Ini
+                  </h2>
+                  <p className="mt-2 text-[12.5px] leading-relaxed text-slate-600 dark:text-slate-300">
+                    Hadiah hari ini sudah kamu ambil. Check-in lagi tersedia besok, ya!
+                  </p>
+                  {reward && (
+                    <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-[11.5px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                      Hadiah hari ini:{' '}
+                      <b>
+                        {reward.type === 'trial'
+                          ? 'PLUS TRIAL 24 JAM'
+                          : reward.type === 'balance'
+                            ? `SALDO RP ${reward.amount || 5}`
+                            : 'ZONK'}
+                      </b>
+                      {reward.trial_until ? ` · aktif sampai ${waktuTrial(reward.trial_until)}` : ''}
+                    </div>
+                  )}
+                  {state?.next_day_at && (
+                    <div className="mt-2 flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <Clock className="h-3.5 w-3.5 shrink-0" /> Bisa check-in lagi {waktuTrial(new Date(state.next_day_at * 1000).toISOString())}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={closeCard}
+                    className="mt-4 h-10 w-full rounded-xl bg-slate-900 text-[13px] font-extrabold text-white dark:bg-white dark:text-slate-900"
+                  >
+                    Selesai
+                  </button>
+                </div>
               ) : reward?.type === 'trial' ? (
                 <div className="text-center">
                   <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 via-orange-400 to-amber-500 text-white shadow-lg shadow-amber-500/30">
@@ -200,9 +250,6 @@ export default function GiftCheckinWidget() {
                     <div className="mt-3 flex items-center justify-center gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-[11.5px] font-semibold text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
                       <Clock className="h-3.5 w-3.5 shrink-0" /> Aktif sampai {waktuTrial(reward.trial_until)}
                     </div>
-                  )}
-                  {state?.claimed_today && (
-                    <p className="mt-2 text-[11px] font-medium text-slate-400">Kamu sudah check-in hari ini · kembali lagi besok</p>
                   )}
                   <div className="mt-4 flex gap-2">
                     <button type="button" onClick={closeCard} className="h-10 flex-1 rounded-xl border border-slate-200 text-[12.5px] font-bold text-slate-600 dark:border-slate-700 dark:text-slate-300">
@@ -236,9 +283,6 @@ export default function GiftCheckinWidget() {
                   <div className="mt-3 flex items-center justify-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-[11.5px] font-bold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> Saldo sekarang: {rupiah(state?.balance ?? user?.balance)}
                   </div>
-                  {state?.claimed_today && (
-                    <p className="mt-2 text-[11px] font-medium text-slate-400">Kamu sudah check-in hari ini · kembali lagi besok</p>
-                  )}
                   <button
                     type="button"
                     onClick={closeCard}
