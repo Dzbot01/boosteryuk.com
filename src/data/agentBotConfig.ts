@@ -86,6 +86,36 @@ export const DEFAULT_AGENT_BOT_FORM: AgentBotFormValues = {
   permRegistered: '*Already Registered*\n\nYou are already registered in the system. Don\'t waste my memory registering twice.',
 };
 
+/** Ubah config.json (dari VPS/riwayat, tanpa apikey) menjadi nilai form yang bisa diedit. */
+export function configToFormValues(cfg: Partial<AgentBotConfig> | null | undefined): AgentBotFormValues {
+  const d = DEFAULT_AGENT_BOT_FORM;
+  const c = cfg && typeof cfg === 'object' ? cfg : {};
+  const perm: Partial<AgentBotConfig['messages']['permission']> = c.messages?.permission || {};
+  return {
+    botName: c.botName ?? d.botName,
+    ownerName: c.ownerName ?? d.ownerName,
+    botVersion: c.botVersion ?? d.botVersion,
+    ownerNumbers: Array.isArray(c.ownerNumbers) ? c.ownerNumbers.join(', ') : d.ownerNumbers,
+    pairingMethod: d.pairingMethod,
+    stickerPackname: c.stickerData?.packname ?? d.stickerPackname,
+    stickerAuthor: c.stickerData?.author ?? d.stickerAuthor,
+    channelID: c.channelID ?? d.channelID,
+    prefixMulti: c.prefix?.multi ?? d.prefixMulti,
+    prefixSingle: c.prefix?.single ?? d.prefixSingle,
+    prefixList: Array.isArray(c.prefix?.list) ? c.prefix.list.join(', ') : d.prefixList,
+    // Kunci API sengaja tidak pernah dikirim ke browser; kosong = pertahankan kunci di VPS.
+    kyyzzApikey: '',
+    kyyzzBase: c.kyyzz?.base ?? d.kyyzzBase,
+    waitMessages: Array.isArray(c.messages?.wait) ? c.messages.wait.join('\n') : d.waitMessages,
+    permOwner: perm.owner ?? d.permOwner,
+    permGroup: perm.group ?? d.permGroup,
+    permPrivate: perm.private ?? d.permPrivate,
+    permAdmin: perm.admin ?? d.permAdmin,
+    permBotAdmin: perm.botAdmin ?? d.permBotAdmin,
+    permRegistered: perm.registered ?? d.permRegistered,
+  };
+}
+
 const splitList = (s: string) =>
   s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
 

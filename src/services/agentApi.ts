@@ -5,7 +5,7 @@ import type { AgentBotConfig } from '../data/agentBotConfig';
 const API_BASE = MAIN_API;
 
 /** expired = 10 menit tanpa tautan → bot dihentikan & saldo dikembalikan di database. */
-export type AgentStatus = 'starting' | 'pairing' | 'linked' | 'closed' | 'expired';
+export type AgentStatus = 'starting' | 'pairing' | 'linked' | 'closed' | 'expired' | 'stopped';
 
 function authToken(): string {
   try {
@@ -107,6 +107,37 @@ export interface MyAgent {
   prefixMulti?: boolean | null;
   prefixList?: string[];
   stickerData?: { packname: string; author: string } | null;
+  /** Status proses bot di VPS: linked | stopped | starting | pairing | closed. */
+  bot_status?: string | null;
+  bot_running?: boolean;
+  has_api_key?: boolean;
+}
+
+/** Ambil config.json milik agen (apikey disamarkan __KEEP__ untuk keamanan). */
+export async function getAgentConfig(orderId: string): Promise<{
+  ok: boolean; config?: AgentBotConfig; hasApiKey?: boolean; status?: string; botRunning?: boolean; message?: string;
+}> {
+  try {
+    const r = await fetch(`${API_BASE}/agent.php?action=config&id=${encodeURIComponent(orderId)}&token=${encodeURIComponent(authToken())}`, { cache: 'no-store' });
+    return await r.json();
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : 'Gagal memuat config.json.' };
+  }
+}
+
+/** Simpan perubahan config.json ke VPS (apikey kosong/__KEEP__ mempertahankan kunci lama). */
+export function saveAgentConfig(orderId: string, config: AgentBotConfig) {
+  return post('config', { orderId, config, token: authToken() });
+}
+
+/** Hentikan proses bot tanpa menghapus kredensial WhatsApp & config.json. */
+export function stopAgentBot(orderId: string) {
+  return post('stop', { orderId, token: authToken() });
+}
+
+/** Jalankan ulang bot dari config.json & kredensial yang tersimpan. */
+export function restartAgentBot(orderId: string) {
+  return post('restart', { orderId, token: authToken() });
 }
 
 /** Daftar Agen AI user yang login. Juga memicu email pengingat jatuh tempo di server. */

@@ -53,6 +53,8 @@ $st->close();
 
 $now = time();
 $agents = [];
+// Status proses bot VPS (linked / stopped / ...) untuk kontrol Stop & Restart di halaman Agen AI Saya.
+$botStatuses = agent_bot_status_map(array_slice(array_column($rows, 'order_id'), 0, 20));
 foreach ($rows as $r) {
     $d = !empty($r['detail']) ? (json_decode($r['detail'], true) ?: []) : [];
     $due = !empty($r['jatuh_tempo']) ? strtotime($r['jatuh_tempo']) : riwayat_due_from_name($r['service_name']);
@@ -64,6 +66,7 @@ foreach ($rows as $r) {
     // Menunggu tautan tapi waktu tunggu sudah habis → tidak ditampilkan (saldo dikembalikan oleh agent_lifecycle).
     if ($waiting && $waitLeft < -AGENT_LINK_GRACE) continue;
     $cfg = is_array($d['config'] ?? null) ? $d['config'] : [];
+    $botStatus = $botStatuses[$r['order_id']] ?? null;
     $ownerNumbers = is_array($cfg['ownerNumbers'] ?? null) ? array_values($cfg['ownerNumbers']) : [];
     // Kompatibilitas untuk order lama sebelum skema config.json.
     if (!$ownerNumbers && !empty($d['nomor_pemilik'])) $ownerNumbers = [$d['nomor_pemilik']];
@@ -92,6 +95,9 @@ foreach ($rows as $r) {
         'stickerData'     => $sticker ?: null,
         'platform'        => $d['platform'] ?? 'whatsapp',
         'sisa_tunggu'     => $waiting ? max(0, $waitLeft) : null, // detik tersisa untuk menautkan
+        'bot_status'      => $botStatus,
+        'bot_running'     => in_array($botStatus, ['starting', 'pairing', 'linked'], true),
+        'has_api_key'     => !empty($cfg['kyyzz']['apikey']),
     ];
 }
 
