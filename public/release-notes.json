@@ -1,245 +1,355 @@
 {
-  "generatedAt": "2026-12-26T15:51:30.496Z",
+  "generatedAt": "2026-12-26T16:05:23.777Z",
   "items": [
+    {
+      "id": "pr-223",
+      "pr": 223,
+      "kind": "Update Patch",
+      "message": "Update Patch #223",
+      "date": "2026-12-26"
+    },
     {
       "id": "pr-222",
       "pr": 222,
       "kind": "Update Patch",
-      "message": "Update Patch #222"
+      "message": "Update Patch #222",
+      "date": "2026-12-26"
     },
     {
       "id": "pr-221",
       "pr": 221,
       "kind": "Update Patch",
-      "message": "Update Patch #221"
+      "message": "Update Patch #221",
+      "date": "2026-12-26"
     },
     {
       "id": "pr-220",
       "pr": 220,
       "kind": "Update Patch",
-      "message": "Update Patch #220"
+      "message": "Update Patch #220",
+      "date": "2026-12-26"
     },
     {
       "id": "pr-219",
       "pr": 219,
       "kind": "Fix Bug",
-      "message": "Fix Bug #219"
+      "message": "Fix Bug #219 · Order AI Agent",
+      "date": "2026-12-26"
     },
     {
       "id": "pr-218",
       "pr": 218,
       "kind": "Update Patch",
-      "message": "Update Patch #218"
+      "message": "Update Patch #218",
+      "date": "2026-12-26"
     },
     {
       "id": "pr-217",
       "pr": 217,
       "kind": "Fix Bug",
-      "message": "Fix Bug #217"
+      "message": "Fix Bug #217 · Order AI Agent",
+      "date": "2026-12-26"
     },
     {
       "id": "pr-216",
       "pr": 216,
       "kind": "Update Patch",
-      "message": "Update Patch #216"
+      "message": "Update Patch #216",
+      "date": "2026-12-26"
     },
     {
       "id": "pr-215",
       "pr": 215,
       "kind": "Update Patch",
-      "message": "Update Patch #215"
+      "message": "Update Patch #215",
+      "date": "2026-12-26"
     },
     {
       "id": "pr-214",
       "pr": 214,
       "kind": "Update Patch",
-      "message": "Update Patch #214"
+      "message": "Update Patch #214",
+      "date": "2026-12-22"
     },
     {
       "id": "pr-213",
       "pr": 213,
       "kind": "Update Patch",
-      "message": "Update Patch #213"
+      "message": "Update Patch #213",
+      "date": "2026-12-22"
     },
     {
       "id": "pr-212",
       "pr": 212,
       "kind": "Fix Bug",
-      "message": "Fix Bug #212"
+      "message": "Fix Bug #212 · Widget Check-in",
+      "date": "2026-12-22"
     },
     {
       "id": "pr-211",
       "pr": 211,
       "kind": "Fix Bug",
-      "message": "Fix Bug #211"
+      "message": "Fix Bug #211 · Widget Check-in",
+      "date": "2026-12-22"
     },
     {
       "id": "pr-210",
       "pr": 210,
       "kind": "Update Patch",
-      "message": "Update Patch #210"
+      "message": "Update Patch #210",
+      "date": "2026-12-22"
     },
     {
       "id": "pr-209",
       "pr": 209,
       "kind": "Update Patch",
-      "message": "Update Patch #209"
+      "message": "Update Patch #209",
+      "date": "2026-12-21"
     },
     {
       "id": "pr-208",
       "pr": 208,
       "kind": "Update Patch",
-      "message": "Update Patch #208"
+      "message": "Update Patch #208",
+      "date": "2026-12-21"
     },
     {
       "id": "pr-207",
       "pr": 207,
       "kind": "Update Patch",
-      "message": "Update Patch #207"
+      "message": "Update Patch #207",
+      "date": "2026-12-20"
     },
     {
       "id": "pr-206",
       "pr": 206,
       "kind": "Update Patch",
-      "message": "Update Patch #206"
+      "message": "Update Patch #206",
+      "date": "2026-12-20"
     },
     {
       "id": "pr-205",
       "pr": 205,
       "kind": "Fix Bug",
-      "message": "Fix Bug #205"
+      "message": "Fix Bug #205 · Notifikasi",
+      "date": "2026-12-20"
     },
     {
       "id": "pr-204",
       "pr": 204,
       "kind": "Update Patch",
-      "message": "Update Patch #204"
+      "message": "Update Patch #204",
+      "date": "2026-12-20"
     },
     {
       "id": "pr-203",
       "pr": 203,
       "kind": "Update Patch",
-      "message": "Update Patch #203"
+      "message": "Update Patch #203",
+      "date": "2026-12-19"
     },
     {
       "id": "pr-202",
       "pr": 202,
       "kind": "Update Patch",
-      "message": "Update Patch #202"
+      "message": "Update Patch #202",
+      "date": "2026-12-18"
     },
     {
       "id": "pr-201",
       "pr": 201,
       "kind": "Update Patch",
-      "message": "Update Patch #201"
+      "message": "Update Patch #201",
+      "date": "2026-12-18"
     },
     {
       "id": "pr-200",
       "pr": 200,
       "kind": "Update Patch",
-      "message": "Update Patch #200"
+      "message": "Update Patch #200",
+      "date": "2026-12-17"
     },
     {
       "id": "pr-199",
       "pr": 199,
       "kind": "Update Patch",
-      "message": "Update Patch #199"
+      "message": "Update Patch #199",
+      "date": "2026-12-17"
     },
     {
       "id": "pr-198",
       "pr": 198,
       "kind": "Update Patch",
-      "message": "Update Patch #198"
+      "message": "Update Patch #198",
+      "date": "2026-12-17"
     },
     {
       "id": "pr-197",
       "pr": 197,
       "kind": "Fix Bug",
-      "message": "Fix Bug #197"
+      "message": "Fix Bug #197 · Tampilan Website",
+      "date": "2026-12-16"
     },
     {
       "id": "pr-196",
       "pr": 196,
       "kind": "Update Patch",
-      "message": "Update Patch #196"
+      "message": "Update Patch #196",
+      "date": "2026-12-16"
     },
     {
       "id": "pr-195",
       "pr": 195,
       "kind": "Update Patch",
-      "message": "Update Patch #195"
+      "message": "Update Patch #195",
+      "date": "2026-12-16"
     },
     {
       "id": "pr-194",
       "pr": 194,
       "kind": "Update Patch",
-      "message": "Update Patch #194"
+      "message": "Update Patch #194",
+      "date": "2026-12-07"
     },
     {
       "id": "pr-193",
       "pr": 193,
       "kind": "Update Patch",
-      "message": "Update Patch #193"
+      "message": "Update Patch #193",
+      "date": "2026-12-05"
     },
     {
       "id": "pr-192",
       "pr": 192,
       "kind": "Update Patch",
-      "message": "Update Patch #192"
+      "message": "Update Patch #192",
+      "date": "2026-12-05"
     },
     {
       "id": "pr-191",
       "pr": 191,
       "kind": "Update Patch",
-      "message": "Update Patch #191"
+      "message": "Update Patch #191",
+      "date": "2026-12-05"
     },
     {
       "id": "pr-190",
       "pr": 190,
       "kind": "Update Patch",
-      "message": "Update Patch #190"
+      "message": "Update Patch #190",
+      "date": "2026-12-05"
     },
     {
       "id": "pr-189",
       "pr": 189,
       "kind": "Update Patch",
-      "message": "Update Patch #189"
+      "message": "Update Patch #189",
+      "date": "2026-12-05"
     },
     {
       "id": "pr-188",
       "pr": 188,
       "kind": "Update Patch",
-      "message": "Update Patch #188"
+      "message": "Update Patch #188",
+      "date": "2026-12-05"
     },
     {
       "id": "pr-187",
       "pr": 187,
       "kind": "Update Patch",
-      "message": "Update Patch #187"
+      "message": "Update Patch #187",
+      "date": "2026-12-05"
     },
     {
       "id": "pr-186",
       "pr": 186,
       "kind": "Update Patch",
-      "message": "Update Patch #186"
+      "message": "Update Patch #186",
+      "date": "2026-12-05"
     },
     {
       "id": "pr-185",
       "pr": 185,
       "kind": "Update Patch",
-      "message": "Update Patch #185"
+      "message": "Update Patch #185",
+      "date": "2026-12-04"
     },
     {
       "id": "pr-184",
       "pr": 184,
       "kind": "Fix Bug",
-      "message": "Fix Bug #184"
+      "message": "Fix Bug #184 · Login & Akun",
+      "date": "2026-12-04"
     },
     {
       "id": "pr-183",
       "pr": 183,
       "kind": "Update Patch",
-      "message": "Update Patch #183"
+      "message": "Update Patch #183",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "pr-182",
+      "pr": 182,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #182 · Deposit & Pembayaran",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "pr-181",
+      "pr": 181,
+      "kind": "Update Patch",
+      "message": "Update Patch #181",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "pr-180",
+      "pr": 180,
+      "kind": "Update Patch",
+      "message": "Update Patch #180",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "pr-179",
+      "pr": 179,
+      "kind": "Update Patch",
+      "message": "Update Patch #179",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "pr-178",
+      "pr": 178,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #178 · Layanan AI SMM",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "pr-177",
+      "pr": 177,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #177 · Tampilan Beranda",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "pr-176",
+      "pr": 176,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #176 · Tampilan Beranda",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "pr-175",
+      "pr": 175,
+      "kind": "Update Patch",
+      "message": "Update Patch #175",
+      "date": "2026-12-04"
+    },
+    {
+      "id": "pr-174",
+      "pr": 174,
+      "kind": "Update Patch",
+      "message": "Update Patch #174",
+      "date": "2026-12-03"
     }
   ]
 }
