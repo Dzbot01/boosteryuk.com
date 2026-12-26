@@ -192,10 +192,11 @@ export default function AgenAiSayaPage() {
           const st = STATE_META[a.state];
           const due = dueText(a);
           const rows: [string, React.ReactNode][] = [
-            ['Nomor Pemilik / Bot', a.nomor_pemilik || a.nomor_bot || '—'],
-            ['Nama Toko', a.nama_toko || '—'],
-            ['Alamat E-wallet', a.ewallet || '—'],
-            ['Payment Gateway', a.payment_gateway ? 'Aktif' : 'Tidak termasuk'],
+            ['botName / botVersion', `${a.botName || '—'} ${a.botVersion ? `(${a.botVersion})` : ''}`.trim()],
+            ['ownerName', a.ownerName || '—'],
+            ['ownerNumbers', a.ownerNumbers?.length ? a.ownerNumbers.join(', ') : (a.nomor_bot || '—')],
+            ['channelID', a.channelID || '—'],
+            ['prefix', a.prefixSingle ? `${a.prefixSingle}${a.prefixMulti ? ` (multi: ${a.prefixList?.join(', ') || '—'})` : ''}` : '—'],
             ['Durasi Sewa', `${a.durasi_bulan} bulan`],
             ['Harga', rupiah(a.harga)],
             ['Tanggal Pembelian', tanggalJam(a.dibeli)],
@@ -206,7 +207,7 @@ export default function AgenAiSayaPage() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h2 className="truncate text-[15px] font-bold text-slate-900 dark:text-white">
-                    {a.nama_ai || 'Agen AI WhatsApp'}
+                    {a.botName || 'Agen AI WhatsApp'}
                     {a.paket && <span className="ml-2 align-middle text-[11.5px] font-semibold text-slate-400">Paket {a.paket}</span>}
                   </h2>
                   <button

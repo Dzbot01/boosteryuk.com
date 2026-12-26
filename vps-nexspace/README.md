@@ -7,7 +7,7 @@ port 8787, header `x-agent-token` = AGENT_TOKEN yang sama dengan `php-api/agent_
 | File di repo | Taruh di VPS |
 |---|---|
 | `vps-nexspace/nexspace.js` | `/root/botwawa/lib/nexspace.js` (baru) |
-| `vps-nexspace/server.js` | `/root/botwawa/server.js` (ganti; isinya = server.js lama + 3 baris NexSpace) |
+| `vps-nexspace/server.js` | `/root/botwawa/server.js` (ganti; server agen + NexSpace + `config.json` per order) |
 | `vps-nexspace/setup-nexspace.sh` | jalankan sekali: `bash setup-nexspace.sh` |
 
 ## Langkah
@@ -20,6 +20,13 @@ bash setup-nexspace.sh                      # grup nexspace, aturan SSH, akuntan
 pm2 restart paimon-agent                    # server.js HARUS berjalan sebagai root
 curl -s https://wa-origin.boosteryuk.com/health
 ```
+
+## Order Agen AI: konfigurasi bot per order
+`POST /session` menerima `config` berbentuk persis `config.json` bot. `server.js` menulis
+`agen-sewa/<orderId>/config.json` (chmod 600) dan menyediakannya ke proses bot lewat env
+`AGENT_BOT_CONFIG_FILE`. Pastikan `index.js` di VPS membaca file dari env tersebut
+(jika belum, tambahkan `const botConfig = JSON.parse(fs.readFileSync(process.env.AGENT_BOT_CONFIG_FILE, 'utf8'))`).
+Saat `resend` atau restore agen tertaut setelah reboot, file `config.json` yang sama dipakai ulang.
 
 ## Yang dilakukan saat order NexSpace Started
 1. PHP memotong saldo secara atomik, lalu `POST /nexspace/create` lewat tunnel.

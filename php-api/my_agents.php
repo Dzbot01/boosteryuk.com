@@ -3,8 +3,8 @@
  * my_agents.php — daftar Agen AI milik user yang login (halaman "Agen AI Saya").
  * GET ?token=<token login>
  * Resp: { ok, agents: [ { order_id, paket, status, state, harga, durasi_bulan, dibeli, jatuh_tempo,
- *                         sisa_hari, nomor_bot, nama_ai, nomor_pemilik, ewallet, nama_toko,
- *                         payment_gateway, platform } ] }
+ *                         sisa_hari, nomor_bot, botName, ownerName, botVersion, ownerNumbers,
+ *                         channelID, prefixSingle, stickerData, platform } ] }
  *   state: 'aktif' (WA tertaut) | 'menunggu' (belum tertaut, sisa_tunggu = detik tersisa) | 'kedaluwarsa'
  *   Order yang menunggu tautan lebih dari 10 menit TIDAK ditampilkan (sudah/akan direfund).
  * Juga mengecek/menjadwalkan email pengingat jatuh tempo agen user ini (agent_reminder.php).
@@ -63,6 +63,12 @@ foreach ($rows as $r) {
     $waitLeft = $waiting ? ((int)$r['ts'] + AGENT_LINK_WAIT) - $now : null;
     // Menunggu tautan tapi waktu tunggu sudah habis → tidak ditampilkan (saldo dikembalikan oleh agent_lifecycle).
     if ($waiting && $waitLeft < -AGENT_LINK_GRACE) continue;
+    $cfg = is_array($d['config'] ?? null) ? $d['config'] : [];
+    $ownerNumbers = is_array($cfg['ownerNumbers'] ?? null) ? array_values($cfg['ownerNumbers']) : [];
+    // Kompatibilitas untuk order lama sebelum skema config.json.
+    if (!$ownerNumbers && !empty($d['nomor_pemilik'])) $ownerNumbers = [$d['nomor_pemilik']];
+    $prefix = is_array($cfg['prefix'] ?? null) ? $cfg['prefix'] : [];
+    $sticker = is_array($cfg['stickerData'] ?? null) ? $cfg['stickerData'] : [];
     $agents[] = [
         'order_id'        => $r['order_id'],
         'nama_layanan'    => $r['service_name'],
@@ -74,12 +80,16 @@ foreach ($rows as $r) {
         'dibeli'          => (int)$r['ts'] * 1000,
         'jatuh_tempo'     => $due ? $due * 1000 : null,
         'sisa_hari'       => $due ? (int)ceil(($due - $now) / 86400) : null,
-        'nomor_bot'       => $r['target'] ?? ($d['nomor_pemilik'] ?? null),
-        'nama_ai'         => $d['nama_ai'] ?? null,
-        'nomor_pemilik'   => $d['nomor_pemilik'] ?? ($r['target'] ?? null),
-        'ewallet'         => $d['ewallet'] ?? null,
-        'nama_toko'       => $d['nama_toko'] ?? null,
-        'payment_gateway' => isset($d['payment_gateway']) ? (bool)$d['payment_gateway'] : (strtolower((string)$paket) === 'bisnis'),
+        'nomor_bot'       => $r['target'] ?? ($ownerNumbers[0] ?? null),
+        'botName'         => $cfg['botName'] ?? ($d['nama_ai'] ?? null),
+        'ownerName'       => $cfg['ownerName'] ?? null,
+        'botVersion'      => $cfg['botVersion'] ?? null,
+        'ownerNumbers'    => $ownerNumbers,
+        'channelID'       => $cfg['channelID'] ?? null,
+        'prefixSingle'    => $prefix['single'] ?? null,
+        'prefixMulti'     => isset($prefix['multi']) ? (bool)$prefix['multi'] : null,
+        'prefixList'      => is_array($prefix['list'] ?? null) ? array_values($prefix['list']) : [],
+        'stickerData'     => $sticker ?: null,
         'platform'        => $d['platform'] ?? 'whatsapp',
         'sisa_tunggu'     => $waiting ? max(0, $waitLeft) : null, // detik tersisa untuk menautkan
     ];

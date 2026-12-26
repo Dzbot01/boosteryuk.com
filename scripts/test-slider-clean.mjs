@@ -1,6 +1,6 @@
 // Image slider bersih: model 3D karakter di pojok card slider DIHAPUS total.
 //  • komponen SliderHugModel + semua referensinya tidak ada lagi;
-//  • ketiga halaman yang punya slider (Layanan/Buat Pesanan, Order VPS, Sewa Agen AI) kembali
+//  • halaman yang masih punya slider (Layanan/Buat Pesanan, Order VPS) kembali
 //    ke markup card slider semula (tanpa wrapper tambahan, tanpa overlay 3D);
 //  • EmptyStateModel tidak lagi membawa prop pose (rotation/align/offset) khusus model slider,
 //    tetapi panggung 3D scene Order OTP tetap utuh (tidak ikut terhapus);
@@ -35,12 +35,12 @@ walk('src');
 const leftover = sumber.filter((f) => /SliderHugModel|SLIDER_HUG|data-slider-hug|scene%20\(1\)/.test(read(f)));
 assert.deepEqual(leftover, [], `tidak ada sisa referensi model 3D slider (ketemu di: ${leftover.join(', ') || '-'})`);
 
-/* ---------- 2. Ketiga halaman slider kembali ke markup semula ---------- */
+/* ---------- 2. Halaman slider tersisa kembali ke markup semula; AI Agent tanpa slider ---------- */
 const CARD = 'className="relative mx-auto aspect-[16/9] w-full max-w-2xl overflow-hidden rounded-[22px] border border-slate-200 shadow-[0_18px_44px_-28px_rgba(15,23,42,0.5)] dark:border-slate-700/60 sm:aspect-[21/8] lg:!aspect-[21/7]"';
-const pages = ['src/pages/LayananPage.tsx', 'src/pages/OrderVpsPage.tsx', 'src/pages/SewaAgenAiPage.tsx'];
+const pages = ['src/pages/LayananPage.tsx', 'src/pages/OrderVpsPage.tsx'];
 for (const f of pages) {
   const page = read(f);
-  const expectedCard = (f.endsWith('/LayananPage.tsx') || f.endsWith('/SewaAgenAiPage.tsx')) ? CARD.replace('lg:!aspect-[21/7]', 'lg:![aspect-ratio:var(--slide-aspect)]') : CARD;
+  const expectedCard = f.endsWith('/LayananPage.tsx') ? CARD.replace('lg:!aspect-[21/7]', 'lg:![aspect-ratio:var(--slide-aspect)]') : CARD;
   assert.ok(page.includes(expectedCard), `${f}: card slider tetap tanpa wrapper 3D, dengan rasio desktop layanan sesuai gambar`);
   assert.ok(!page.includes('<div className="relative mx-auto w-full max-w-2xl">'), `${f}: wrapper tambahan untuk overlay 3D dihapus`);
   assert.ok(!/EmptyStateModel/.test(page), `${f}: tidak lagi memakai panggung 3D`);
@@ -49,6 +49,8 @@ for (const f of pages) {
   assert.ok(page.indexOf('aria-label={`Slide ${i + 1}`}') > -1, `${f}: dots slider tetap ada`);
   assert.match(page, /window\.setInterval\(/, `${f}: auto-advance slider tetap ada`);
 }
+const agentPage = read('src/pages/SewaAgenAiPage.tsx');
+assert.ok(!/useSlides|data-slider-agent-ai|transition-transform duration-500 ease-out|aria-label=\{`Slide/.test(agentPage), 'SewaAgenAiPage: modal/image slider dihapus total');
 
 /* ---------- 3. EmptyStateModel: prop pose slider dihapus, fitur panggung lain tetap ---------- */
 const esm = read('src/components/EmptyStateModel.tsx');
@@ -86,5 +88,5 @@ const boy = computeStageFit({ sizeX: 0.9, sizeY: 1.8, sizeZ: 0.5, aspect: 280 / 
 assert.ok(Math.abs(boy.dist - 2.2 * 2.15) < 1e-9, 'jarak bawaan empty state riwayat tetap 2.2*2.15 (tampilan tidak berubah)');
 assert.ok(boy.visibleH >= boy.modelH * 1.3 - 1e-9, 'empty state riwayat tetap punya ruang gerak 30%');
 
-console.log('PASS Image slider bersih: model 3D karakter (SliderHugModel + scene (1).glb) dihapus dari Layanan/Buat Pesanan, Order VPS, dan Sewa Agen AI; markup slider kembali seperti semula (track/dots/auto-advance utuh), prop pose dihapus dari EmptyStateModel, scene 3D Order OTP tetap ada, computeStageFit teruji numerik.');
+console.log('PASS Image slider bersih: model 3D karakter (SliderHugModel + scene (1).glb) dihapus, slider dihapus total dari Sewa Agen AI, markup slider Layanan/Buat Pesanan & Order VPS kembali seperti semula (track/dots/auto-advance utuh), prop pose dihapus dari EmptyStateModel, scene 3D Order OTP tetap ada, computeStageFit teruji numerik.');
 process.exit(0);
