@@ -276,8 +276,8 @@ list($code, $resp, $cerr) = agent_vps_request('POST', '/session', [
 $vps = agent_vps_relay($code, $resp);
 
 if (!$vps || empty($vps['ok'])) {
-    $why = $cerr ?: ($vps['message'] ?? "VPS HTTP $code");
-    refund_and_fail($conn, $user_id, $price, $orderId, "Gagal menyiapkan agen di VPS bot: $why.");
+    $why = $cerr ?: ($vps['message'] ?? "VPS HTTP $code (body kosong)");
+    refund_and_fail($conn, $user_id, $price, $orderId, "Gagal menyiapkan agen di VPS bot [HTTP $code]: $why.");
 }
 
 /* ===== Berhasil -> status proses ===== */

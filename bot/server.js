@@ -371,7 +371,11 @@ async function main() {
       const [config, cfgErr] = normalizeConfig(body.config);
       const orderId = safeId(body.orderId);
       if (!orderId) return send(res, 400, { ok: false, message: 'orderId tidak valid' });
-      if (!config) return send(res, 400, { ok: false, message: 'config.json bot tidak valid: ' + cfgErr });
+      if (!config) {
+        console.warn(`[${orderId || '?'}] POST /session ditolak: ${cfgErr}`);
+        return send(res, 400, { ok: false, message: 'config.json bot tidak valid: ' + cfgErr });
+      }
+      console.log(`[${orderId}] POST /session diterima · bot=${config.botName} · method=${body.pairingMethod === 'qr' ? 'qr' : 'code'}`);
       if (sessions.has(orderId)) stopBot(orderId);
       const rec = startBot(orderId, {
         phone: normalizePhone(body.phone || config.ownerNumbers[0]),
