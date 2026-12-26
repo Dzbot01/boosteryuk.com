@@ -3,6 +3,10 @@
 Website memanggil VPS lewat tunnel yang sudah ada: `wa-origin.boosteryuk.com` → `server.js` (pm2 `paimon-agent`,
 port 8787, header `x-agent-token` = AGENT_TOKEN yang sama dengan `php-api/agent_config.php`).
 
+> **Catatan alur baru Agen AI:** order Agen AI sekarang memakai `bot/server.js` di VPS yang
+> menjalankan `bot/hsin-master` (lihat [`docs/ai-agent-bot-vps.md`](../docs/ai-agent-bot-vps.md)).
+> File ini tetap dipakai untuk NexSpace dan sebagai connector lama bila tunnel belum dipindah.
+
 ## File
 | File di repo | Taruh di VPS |
 |---|---|

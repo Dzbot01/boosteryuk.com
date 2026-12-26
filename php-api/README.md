@@ -68,15 +68,21 @@ Simpan (POST) hanya untuk **admin**: token dicek di tabel `sessions` (pakai
 
 Saldo user dipotong **di database** (bukan hanya di UI), pola sama seperti `order.php`.
 
-1. Upload `agent_order.php` + `agent.php` + `my_agents.php` + `agent_reminder.php` (versi terbaru) ke `/api`. `order.php` tidak diubah.
+0. **Alur baru (VPS bot luar)**: jalankan `bot/server.js` di VPS yang berisi `bot/hsin-master`
+   dan arahkan `agent_config.php` (`bot_origin`/`origin` + `token`) ke tunnel Cloudflare VPS itu.
+   Panduan lengkap: [`docs/ai-agent-bot-vps.md`](../docs/ai-agent-bot-vps.md).
+1. Upload `agent_vps.php` + `agent_order.php` + `agent.php` + `agent_lifecycle.php` +
+   `my_agents.php` + `agent_reminder.php` (versi terbaru) ke `/api`. `order.php` tidak diubah.
 2. Alur: token → `users` → harga dihitung server (`starter` 10.000, `medium` 35.000,
    `bisnis` 75.000 × bulan 1–12; harga dari klien diabaikan) →
    validasi `config` (skema persis `config.json` bot: `botName`, `ownerName`, `botVersion`,
    `ownerNumbers[]`, `stickerData`, `channelID`, `prefix`, `kyyzz`, `messages`) →
    `UPDATE users SET balance = balance - ? WHERE id = ? AND balance >= ?` (atomik) →
    insert `riwayat_pesanan` (`AI<timestamp>`, "Agen AI WhatsApp <Paket> - Jatuh tempo ...") →
-   panggil VPS `/session` dengan `config` lengkap. Jika VPS gagal → saldo **dikembalikan** & riwayat `batal`.
-   `kyyzz.apikey` hanya dikirim ke VPS, tidak disimpan di `riwayat_pesanan.detail`.
+   panggil `bot/server.js` di VPS bot `/session` dengan `config` lengkap → server membuat
+   folder sesi baru + `config.json` milik user itu & menjalankan `hsin.js`. Jika VPS gagal →
+   saldo **dikembalikan** & riwayat `batal`. `kyyzz.apikey` hanya dikirim ke VPS, tidak
+   disimpan di `riwayat_pesanan.detail`.
 3. Respon: `{ok, orderId, new_balance, ...}` — UI memakai `new_balance` dari server.
 4. `agent.php?action=create` kini ditolak (410); `status`/`resend` wajib token pemilik order.
 

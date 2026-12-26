@@ -99,6 +99,7 @@ export default function SewaAgenAiPage() {
   const [refundInfo, setRefundInfo] = useState<string | null>(null);
   const [waLog, setWaLog] = useState<string[]>([]);
   const [waPhone, setWaPhone] = useState('');
+  const [waCode, setWaCode] = useState<string | null>(null);
   const finishedRef = useRef(false);
 
   const firstName = user?.username?.split(' ')[0] || user?.email?.split('@')[0] || 'Bos';
@@ -163,7 +164,8 @@ export default function SewaAgenAiPage() {
       setStepIdx(i + 1);
     }
     // Pesan ke server: saldo dipotong DI DATABASE (agent_order.php, format seperti order.php),
-    // riwayat_pesanan tersimpan, lalu server meminta VPS menyiapkan agen + kirim kode pairing.
+    // riwayat_pesanan tersimpan, lalu PHP memanggil bot/server.js di VPS bot untuk membuat
+    // sesi baru dengan config.json milik user ini + mengirim kode pairing ke email.
     const res = await orderAgent({ tier: tier.id, months, config });
     if (!res.ok || !res.orderId) {
       setNotice({ ok: false, msg: res.message || 'Gagal membuat pesanan. Coba lagi.' });
@@ -183,6 +185,7 @@ export default function SewaAgenAiPage() {
     }
     setWaStatus(res.status || 'pairing');
     setWaPhone(config.ownerNumbers[0]);
+    setWaCode(res.code || null);
     setWaLog([]);
     setWaRemaining(600); // batas tautan 10 menit (disinkronkan dari VPS saat polling)
     setRefundInfo(null);
@@ -197,6 +200,7 @@ export default function SewaAgenAiPage() {
       if (r.ok && r.status) {
         setWaStatus(r.status);
         if (Array.isArray(r.log)) setWaLog(r.log);
+        if (r.code) setWaCode(r.code);
         if (r.phone) setWaPhone(r.phone);
         if (typeof r.remainingSec === 'number') setWaRemaining(r.remainingSec);
         if (r.status === 'linked') { window.clearInterval(t); finishOrder(); }
@@ -225,6 +229,7 @@ export default function SewaAgenAiPage() {
   const resendCode = async () => {
     if (!orderIdRef.current) return;
     setResending(true);
+    setWaCode(null);
     const r = await resendAgentCode(orderIdRef.current);
     setResending(false);
     setNotice(r?.ok ? { ok: true, msg: 'Kode pairing baru sudah dikirim ke email. Waktu tautan diulang 10 menit.' } : { ok: false, msg: r?.message || 'Gagal kirim ulang kode.' });
@@ -330,6 +335,7 @@ export default function SewaAgenAiPage() {
             refundInfo={refundInfo}
             onNewOrder={() => { setRefundInfo(null); setWaRemaining(null); setPhase('form'); }}
             log={waLog}
+            code={waCode}
             onResend={resendCode}
             resending={resending}
             notice={notice}
@@ -555,6 +561,7 @@ function PairingCard(props: {
   refundInfo: string | null;
   onNewOrder: () => void;
   log: string[];
+  code?: string | null;
   onResend: () => void; resending: boolean;
   notice: { ok: boolean; msg: string } | null;
 }) {
@@ -604,6 +611,13 @@ function PairingCard(props: {
             <><CheckCircle2 className="h-4 w-4" /> WhatsApp tertaut!</>
           )}
         </div>
+
+        {props.code && (
+          <div className="mt-4 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/70 px-3 py-2.5 dark:border-emerald-700 dark:bg-emerald-950/30">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Kode pairing (juga dikirim ke email)</p>
+            <p className="font-mono text-[18px] font-extrabold tracking-wider text-emerald-700 dark:text-emerald-300">{props.code}</p>
+          </div>
+        )}
 
         {/* Log dari bot di VPS (nomor yang dipakai + progres) */}
         {props.log.length > 0 && (

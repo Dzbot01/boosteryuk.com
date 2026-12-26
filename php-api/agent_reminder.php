@@ -253,6 +253,74 @@ function agent_reminder_check_user($conn, $uid) {
     return $out;
 }
 
+/**
+ * Kirim kode pairing dari bot/server.js ke email pemilik order (sekali per kode).
+ * Memakai kredensial Resend / email worker yang sama dengan pengingat jatuh tempo.
+ * Idempoten: tercatat di agent_reminder_log dengan kind='pair'.
+ */
+function agent_pairing_mail($conn, $orderId, $email, $code, $phone = '') {
+    $email = trim((string)$email);
+    $code = trim((string)$code);
+    if (!$conn || $email === '' || $code === '') return false;
+    agent_reminder_table($conn);
+    $logged = agent_reminder_logged($conn, $orderId);
+    if (!empty($logged['pair'])) return false;
+
+    $esc = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+    $body = [
+        'from'    => AGENT_REMINDER_FROM,
+        'to'      => [$email],
+        'subject' => 'Kode Pairing Agen AI WhatsApp — Boosteryuk',
+        'html'    => '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1e293b">'
+            . '<h2 style="color:#0e7490">Kode Pairing Agen AI Kamu</h2>'
+            . '<p>Halo,</p>'
+            . '<p>Agen AI WhatsApp untuk pesanan <code>' . $esc($orderId) . '</code> sudah siap ditautkan.'
+            . ($phone !== '' ? ' Nomor tujuan: <b>' . $esc($phone) . '</b>.' : '') . '</p>'
+            . '<p style="font-size:26px;font-weight:bold;letter-spacing:2px;color:#059669;padding:14px 16px;border:1px dashed #10b981;border-radius:10px">'
+            . $esc($code) . '</p>'
+            . '<ol><li>Buka <b>WhatsApp</b> di HP</li><li><b>Perangkat tertaut → Tautkan perangkat</b></li>'
+            . '<li>Pilih <b>Tautkan dengan nomor telepon</b></li><li>Masukkan kode di atas</li></ol>'
+            . '<p style="font-size:12px;color:#64748b">Kode berlaku 10 menit. Lewat dari itu, bot dihentikan dan saldo dikembalikan otomatis.</p>'
+            . '</div>',
+    ];
+    $key = agent_reminder_resend_key();
+    if ($key) {
+        $url = getenv('AGENT_RESEND_URL') ?: 'https://api.resend.com/emails';
+        $headers = ['Content-Type: application/json', 'Authorization: Bearer ' . $key];
+    } else {
+        $url = getenv('AGENT_EMAIL_WORKER') ?: AGENT_REMINDER_WORKER;
+        $headers = ['Content-Type: application/json'];
+        $body['to'] = $email;
+    }
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_UNICODE),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_HTTPHEADER => $headers,
+    ]);
+    $resp = curl_exec($ch);
+    $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    $j = $resp ? json_decode($resp, true) : null;
+    $ok = $http >= 200 && $http < 300;
+    if ($ok) agent_reminder_log($conn, $orderId, 'pair', $email, 'sent', time(), is_array($j) ? ($j['id'] ?? null) : null);
+    return $ok;
+}
+
+/** Hapus catatan email pairing agar kode baru (kirim ulang) bisa dikirim. */
+function agent_pairing_mail_reset($conn, $orderId) {
+    if (!$conn) return;
+    try {
+        agent_reminder_table($conn);
+        $st = $conn->prepare("DELETE FROM agent_reminder_log WHERE order_id = ? AND kind = 'pair'");
+        $st->bind_param('s', $orderId);
+        $st->execute();
+        $st->close();
+    } catch (Throwable $e) { /* abaikan */ }
+}
+
 /** Jalankan fungsi setelah respons terkirim ke browser (user tidak menunggu email). */
 function agent_reminder_after_response(callable $fn) {
     register_shutdown_function(function () use ($fn) {
