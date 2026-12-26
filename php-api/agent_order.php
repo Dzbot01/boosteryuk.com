@@ -5,8 +5,11 @@
  * agent_config.php). Format mengikuti order.php: token -> users, cek saldo, potong saldo,
  * simpan ke riwayat_pesanan. order.php TIDAK diubah.
  *
- * POST JSON: { token, tier: 'starter'|'medium'|'bisnis', months: 1..12, phone, nama, ewallet, toko, platform? }
- *   phone = nomor pemilik / nomor WhatsApp bot, nama = nama AI, ewallet & toko = fitur Store.
+ * POST JSON: { token, tier: 'starter'|'medium'|'bisnis', months: 1..12, config }
+ *   config = konfigurasi bot berbentuk persis config.json (botName, ownerName, botVersion,
+ *            ownerNumbers[], stickerData{packname,author}, channelID,
+ *            prefix{multi,single,list[]}, kyyzz{apikey,base},
+ *            messages{wait[], permission{owner,group,private,admin,botAdmin,registered}}).
  * Resp     : { ok, orderId, status, new_balance, serviceName, price, dueDate }
  *
  * Alur:
@@ -43,11 +46,75 @@ $data   = json_decode(file_get_contents("php://input"), true) ?: [];
 $token  = trim($data['token'] ?? '');
 $tierId = strtolower(trim($data['tier'] ?? ''));
 $months = (int)($data['months'] ?? 1);
-$phone  = preg_replace('/\D/', '', $data['phone'] ?? '');
-$nama   = mb_substr(trim($data['nama'] ?? ''), 0, 60);
-$platform = strtolower(trim($data['platform'] ?? 'whatsapp'));
-$ewallet = mb_substr(preg_replace('/[^\d+\- ]/', '', $data['ewallet'] ?? ''), 0, 30);
-$toko    = mb_substr(trim(strip_tags($data['toko'] ?? '')), 0, 80);
+$platform = 'whatsapp';
+
+/** Validasi & normalisasi config.json bot → bentuk kanonik yang dikirim ke VPS. */
+function clean_agent_config($raw) {
+    if (!is_array($raw)) return [null, 'Konfigurasi agen (config) wajib berupa objek.'];
+    $str = function ($v, $max = 500) { return mb_substr(trim(strip_tags((string)$v)), 0, $max); };
+    $arr = function ($v, $max = 40) {
+        if (!is_array($v)) return [];
+        return array_values(array_map(function ($x) use ($max, $str) { return $str($x, $max); }, array_slice($v, 0, $max)));
+    };
+    $botName    = $str($raw['botName'] ?? '', 80);
+    $ownerName  = $str($raw['ownerName'] ?? '', 80);
+    $botVersion = $str($raw['botVersion'] ?? '', 30);
+    $channelID  = $str($raw['channelID'] ?? '', 120);
+    if ($botName === '' || $ownerName === '' || $botVersion === '' || $channelID === '') {
+        return [null, 'Field wajib config: botName, ownerName, botVersion, channelID.'];
+    }
+    $nums = [];
+    foreach ($arr($raw['ownerNumbers'] ?? [], 20) as $n) {
+        $d = preg_replace('/\D/', '', $n);
+        if (strlen($d) >= 9) $nums[] = $d;
+    }
+    if (!$nums) return [null, 'ownerNumbers wajib berisi minimal satu nomor WhatsApp pemilik.'];
+
+    $sticker = is_array($raw['stickerData'] ?? null) ? $raw['stickerData'] : [];
+    $prefix  = is_array($raw['prefix'] ?? null) ? $raw['prefix'] : [];
+    $kyyzz   = is_array($raw['kyyzz'] ?? null) ? $raw['kyyzz'] : [];
+    $messages = is_array($raw['messages'] ?? null) ? $raw['messages'] : [];
+    $perm    = is_array($messages['permission'] ?? null) ? $messages['permission'] : [];
+
+    $cfg = [
+        'botName'     => $botName,
+        'ownerName'   => $ownerName,
+        'botVersion'  => $botVersion,
+        'ownerNumbers'=> $nums,
+        'stickerData' => [
+            'packname' => $str($sticker['packname'] ?? $botName, 80),
+            'author'   => $str($sticker['author'] ?? $ownerName, 80),
+        ],
+        'channelID'   => $channelID,
+        'prefix'      => [
+            'multi'  => !empty($prefix['multi']),
+            'single' => $str($prefix['single'] ?? '.', 10),
+            'list'   => array_values(array_filter($arr($prefix['list'] ?? [], 20), 'strlen')),
+        ],
+        'kyyzz'       => [
+            'apikey' => mb_substr(trim((string)($kyyzz['apikey'] ?? '')), 0, 300),
+            'base'   => $str($kyyzz['base'] ?? 'https://api.kyzzz.xyz', 200),
+        ],
+        'messages'    => [
+            'wait'       => array_values(array_filter($arr($messages['wait'] ?? [], 40), 'strlen')),
+            'permission' => [
+                'owner'      => (string)($perm['owner'] ?? ''),
+                'group'      => (string)($perm['group'] ?? ''),
+                'private'    => (string)($perm['private'] ?? ''),
+                'admin'      => (string)($perm['admin'] ?? ''),
+                'botAdmin'   => (string)($perm['botAdmin'] ?? ''),
+                'registered' => (string)($perm['registered'] ?? ''),
+            ],
+        ],
+    ];
+    if ($cfg['prefix']['single'] === '') return [null, 'prefix.single wajib diisi.'];
+    if ($cfg['kyyzz']['apikey'] === '') return [null, 'kyyzz.apikey wajib diisi.'];
+    return [$cfg, null];
+}
+
+list($config, $configErr) = clean_agent_config($data['config'] ?? null);
+$phone = $config['ownerNumbers'][0] ?? '';
+$nama  = $config['botName'] ?? '';
 
 /* ===== Harga paket (sumber kebenaran ada di server) ===== */
 $TIERS = [
@@ -55,11 +122,10 @@ $TIERS = [
     'medium'  => ['name' => 'Medium',  'price' => 35000, 'pg' => false],
     'bisnis'  => ['name' => 'Bisnis',  'price' => 75000, 'pg' => true],
 ];
-if ($platform !== 'whatsapp') reply(["ok" => false, "message" => "Saat ini hanya Agen AI WhatsApp yang tersedia."], 400);
 if (!isset($TIERS[$tierId])) reply(["ok" => false, "message" => "Paket tidak valid."], 400);
 if ($months < 1 || $months > 12) reply(["ok" => false, "message" => "Durasi sewa 1–12 bulan."], 400);
-if ($token === '' || strlen($phone) < 9) reply(["ok" => false, "message" => "Data wajib diisi (token & nomor WhatsApp)."], 400);
-if ($nama === '') reply(["ok" => false, "message" => "Nama AI wajib diisi."], 400);
+if ($configErr) reply(["ok" => false, "message" => $configErr], 400);
+if ($token === '') reply(["ok" => false, "message" => "Token wajib diisi."], 400);
 
 $tier  = $TIERS[$tierId];
 $basePrice = (float)($tier['price'] * $months);
@@ -111,15 +177,14 @@ $saved  = false;
 if (riwayat_ensure_columns($conn)) {
     $type   = 'agent_ai';
     $paket  = $tier['name'];
-    // Data form order (ditampilkan di halaman "Agen AI Saya")
+    // Konfigurasi bot dari form order (dipakai "Agen AI Saya" & sinkron ke VPS).
+    // kyyzz.apikey sengaja TIDAK disimpan di riwayat pesanan — hanya dikirim ke VPS.
+    $publicConfig = $config;
+    unset($publicConfig['kyyzz']['apikey']);
     $detail = json_encode([
-        'nama_ai'         => $nama,
-        'nomor_pemilik'   => $phone,
-        'ewallet'         => $ewallet,
-        'nama_toko'       => $toko,
+        'config'          => $publicConfig,
         'platform'        => $platform,
         'tier'            => $tierId,
-        'payment_gateway' => $tier['pg'],
         'child_panel_id'  => $tenant['id'] ?? null,
         'harga_dasar'     => $basePrice,
     ], JSON_UNESCAPED_UNICODE);
@@ -179,9 +244,9 @@ $payload = json_encode([
     'orderId' => $orderId,
     'phone'   => $phone,
     'email'   => $user['email'],
-    'nama'    => $nama,
+    'config'  => $config,
     'paket'   => "WhatsApp {$tier['name']}",
-]);
+], JSON_UNESCAPED_UNICODE);
 $ch = curl_init(rtrim($AG_ORIGIN, '/') . '/session');
 curl_setopt_array($ch, [
     CURLOPT_POST => 1,

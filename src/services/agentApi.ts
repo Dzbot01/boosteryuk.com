@@ -1,4 +1,5 @@
 import { MAIN_API } from '../lib/apiBase';
+import type { AgentBotConfig } from '../data/agentBotConfig';
 // Klien Agen Sewa AI. Memanggil PHP proxy (agent.php) yang meneruskan ke VPS
 // lewat Cloudflare tunnel. Token disimpan server-side (tidak di browser).
 const API_BASE = MAIN_API;
@@ -36,17 +37,13 @@ export interface AgentOrderResult {
 
 /**
  * Pesan Agen AI: saldo dipotong DI DATABASE (agent_order.php), riwayat tersimpan,
- * lalu server meminta VPS membuat agen. Harga dihitung server dari paket x durasi.
- * Jika VPS gagal, saldo otomatis dikembalikan oleh server.
+ * lalu server meminta VPS membuat agen dengan konfigurasi bot (config.json).
+ * Harga dihitung server dari paket x durasi. Jika VPS gagal, saldo dikembalikan.
  */
 export async function orderAgent(body: {
   tier: string;
   months: number;
-  phone: string;
-  nama: string;
-  ewallet?: string;
-  toko?: string;
-  platform?: string;
+  config: AgentBotConfig;
 }): Promise<AgentOrderResult> {
   try {
     const r = await fetch(`${API_BASE}/agent_order.php`, {
@@ -107,14 +104,19 @@ export interface MyAgent {
   jatuh_tempo: number | null;
   sisa_hari: number | null;
   nomor_bot: string | null;
-  nama_ai: string | null;
-  nomor_pemilik: string | null;
-  ewallet: string | null;
-  nama_toko: string | null;
-  payment_gateway: boolean;
   platform: string;
   /** Detik tersisa untuk menautkan WhatsApp (hanya state 'menunggu'). */
   sisa_tunggu?: number | null;
+  /** Konfigurasi bot dari form order (config.json). */
+  botName?: string | null;
+  ownerName?: string | null;
+  botVersion?: string | null;
+  ownerNumbers?: string[];
+  channelID?: string | null;
+  prefixSingle?: string | null;
+  prefixMulti?: boolean | null;
+  prefixList?: string[];
+  stickerData?: { packname: string; author: string } | null;
 }
 
 /** Daftar Agen AI user yang login. Juga memicu email pengingat jatuh tempo di server. */

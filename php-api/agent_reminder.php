@@ -207,7 +207,7 @@ function agent_reminder_process_row($conn, $r) {
         'email'    => $r['email'],
         'name'     => $r['name'] ?: 'Pelanggan',
         'paket'    => $r['paket'] ?: trim(preg_replace('/^Agen AI WhatsApp\s*|\s*-\s*Jatuh tempo.*$/i', '', $r['service_name'])),
-        'nama_ai'  => $detail['nama_ai'] ?? '',
+        'nama_ai'  => $detail['config']['botName'] ?? ($detail['nama_ai'] ?? ''),
         'due_date' => $dueDate,
     ];
     $logged = agent_reminder_logged($conn, $r['order_id']);

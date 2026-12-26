@@ -15,11 +15,16 @@
 //
 // Jalankan:  AGENT_TOKEN=xxxx node server.js   (atau pakai pm2/ecosystem)
 // Endpoint (semua butuh header x-agent-token = settings.agentToken):
-//   POST /session            { orderId, phone, email, nama?, paket? } -> mulai sesi + kirim kode
+//   POST /session            { orderId, email, config, paket? }        -> tulis config.json per order, mulai sesi + kirim kode
 //   POST /session/:id/resend                                          -> restart & kirim kode baru (jendela 10 menit baru)
 //   GET  /session/:id                                                 -> { status, hasCode, expiresAt, remainingSec, log }
 //   POST /nexspace/create|renew|cancel, GET /nexspace/status/:username  (lib/nexspace.js)
 //   GET  /health                                                      -> { ok:true }  (tanpa token)
+//
+// `config` mengikuti persis struktur config.json bot: botName, ownerName, botVersion,
+// ownerNumbers[], stickerData{packname,author}, channelID, prefix{multi,single,list[]},
+// kyyzz{apikey,base}, messages{wait[],permission{...}}. Disimpan di
+// agen-sewa/<orderId>/config.json dan diberikan ke bot via AGENT_BOT_CONFIG_FILE.
 
 const http = require('http');
 const path = require('path');
@@ -64,9 +69,10 @@ function saveState(orderId, rec) {
   try {
     fs.mkdirSync(agentDir(orderId), { recursive: true });
     fs.writeFileSync(path.join(agentDir(orderId), 'state.json'), JSON.stringify({
+      // info memuat config (termasuk kyyzz.apikey); file dibatasi hanya owner VPS.
       status: rec.status, phone: rec.phone, expiresAt: rec.expiresAt, updatedAt: Date.now(),
       info: rec.info, // dipakai untuk menjalankan ulang agen yang sudah tertaut setelah restart
-    }));
+    }), { mode: 0o600 });
   } catch (e) { console.error(`[${orderId}] gagal simpan state:`, e.message); }
 }
 function readState(orderId) {
@@ -85,11 +91,59 @@ function setStatus(orderId, rec, status) {
   saveState(orderId, rec);
 }
 
+/** Validasi ringan config.json bot sebelum ditulis ke folder agen. */
+function normalizeBotConfig(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const str = (v, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const arr = (v, max = 40) => Array.isArray(v)
+    ? v.slice(0, max).map((x) => str(x)).filter(Boolean)
+    : [];
+  const nums = arr(raw.ownerNumbers, 20).map((n) => onlyDigits(n)).filter((n) => n.length >= 9);
+  if (!str(raw.botName, 80) || !str(raw.ownerName, 80) || !str(raw.botVersion, 30) || !str(raw.channelID, 120) || !nums.length) return null;
+  const sticker = raw.stickerData && typeof raw.stickerData === 'object' ? raw.stickerData : {};
+  const prefix = raw.prefix && typeof raw.prefix === 'object' ? raw.prefix : {};
+  const kyyzz = raw.kyyzz && typeof raw.kyyzz === 'object' ? raw.kyyzz : {};
+  const messages = raw.messages && typeof raw.messages === 'object' ? raw.messages : {};
+  const perm = messages.permission && typeof messages.permission === 'object' ? messages.permission : {};
+  const single = str(prefix.single, 10);
+  const apikey = str(kyyzz.apikey, 300);
+  if (!single || !apikey) return null;
+  return {
+    botName: str(raw.botName, 80),
+    ownerName: str(raw.ownerName, 80),
+    botVersion: str(raw.botVersion, 30),
+    ownerNumbers: nums,
+    stickerData: {
+      packname: str(sticker.packname, 80),
+      author: str(sticker.author, 80),
+    },
+    channelID: str(raw.channelID, 120),
+    prefix: { multi: !!prefix.multi, single, list: arr(prefix.list, 20) },
+    kyyzz: { apikey, base: str(kyyzz.base, 200) || 'https://api.kyzzz.xyz' },
+    messages: {
+      wait: arr(messages.wait, 40),
+      permission: {
+        owner: String(perm.owner ?? ''),
+        group: String(perm.group ?? ''),
+        private: String(perm.private ?? ''),
+        admin: String(perm.admin ?? ''),
+        botAdmin: String(perm.botAdmin ?? ''),
+        registered: String(perm.registered ?? ''),
+      },
+    },
+  };
+}
+
 function startBot(orderId, info) {
   const base = agentDir(orderId);
   const sessionDir = path.join(base, 'sesi');
   const dataDir = path.join(base, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
+  const configFile = path.join(base, 'config.json');
+  if (info.config) {
+    // config.json per order, persis sesuai skema bot (berisi kyyzz.apikey milik user).
+    fs.writeFileSync(configFile, JSON.stringify(info.config, null, 2), { mode: 0o600 });
+  }
   const expiresAt = Date.now() + PAIR_TIMEOUT_MS;
 
   const proc = spawn(process.execPath, [BOT_SCRIPT], {
@@ -101,6 +155,7 @@ function startBot(orderId, info) {
       ORDER_DATA_FILE: path.join(dataDir, 'orders.json'),
       DEPOSIT_DATA_FILE: path.join(dataDir, 'deposits.json'),
       CONTACTS_DATA_FILE: path.join(dataDir, 'contacts.json'),
+      AGENT_BOT_CONFIG_FILE: configFile, // bot membaca config.json per order ini
       AGENT_MODE: '1',
       ORDER_ID: orderId,
       AGENT_DEADLINE: String(expiresAt), // index.js juga berhenti sendiri bila lewat batas
@@ -222,12 +277,14 @@ const server = http.createServer(async (req, res) => {
   // POST /session
   if (req.method === 'POST' && parts.length === 1 && parts[0] === 'session') {
     const body = await readBody(req);
-    const phone = normalizePhone(body.phone);
+    const config = normalizeBotConfig(body.config);
     const email = String(body.email || '').trim();
     const orderId = safeId(body.orderId || ('AI' + Date.now()));
-    if (!phone || !email) return send(res, 400, { ok: false, message: 'phone & email wajib' });
+    const phone = normalizePhone(config ? config.ownerNumbers[0] : body.phone);
+    if (!config) return send(res, 400, { ok: false, message: 'config bot tidak valid (field config.json wajib diisi)' });
+    if (!phone || !email) return send(res, 400, { ok: false, message: 'email & ownerNumbers wajib' });
     if (sessions.has(orderId)) stopBot(orderId);
-    const rec = startBot(orderId, { phone, email, nama: body.nama || '', paket: body.paket || '' });
+    const rec = startBot(orderId, { phone, email, config, paket: body.paket || '' });
     return send(res, 200, view(orderId, rec));
   }
 

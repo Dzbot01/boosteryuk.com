@@ -68,12 +68,15 @@ Simpan (POST) hanya untuk **admin**: token dicek di tabel `sessions` (pakai
 
 Saldo user dipotong **di database** (bukan hanya di UI), pola sama seperti `order.php`.
 
-1. Upload `agent_order.php` + `agent.php` (versi terbaru) ke `/api`. `order.php` tidak diubah.
+1. Upload `agent_order.php` + `agent.php` + `my_agents.php` + `agent_reminder.php` (versi terbaru) ke `/api`. `order.php` tidak diubah.
 2. Alur: token → `users` → harga dihitung server (`starter` 10.000, `medium` 35.000,
    `bisnis` 75.000 × bulan 1–12; harga dari klien diabaikan) →
+   validasi `config` (skema persis `config.json` bot: `botName`, `ownerName`, `botVersion`,
+   `ownerNumbers[]`, `stickerData`, `channelID`, `prefix`, `kyyzz`, `messages`) →
    `UPDATE users SET balance = balance - ? WHERE id = ? AND balance >= ?` (atomik) →
    insert `riwayat_pesanan` (`AI<timestamp>`, "Agen AI WhatsApp <Paket> - Jatuh tempo ...") →
-   panggil VPS `/session`. Jika VPS gagal → saldo **dikembalikan** & riwayat `batal`.
+   panggil VPS `/session` dengan `config` lengkap. Jika VPS gagal → saldo **dikembalikan** & riwayat `batal`.
+   `kyyzz.apikey` hanya dikirim ke VPS, tidak disimpan di `riwayat_pesanan.detail`.
 3. Respon: `{ok, orderId, new_balance, ...}` — UI memakai `new_balance` dari server.
 4. `agent.php?action=create` kini ditolak (410); `status`/`resend` wajib token pemilik order.
 
@@ -89,7 +92,7 @@ Kartu Overview "Server VPS Aktif" & "AI Agent Aktif" dihitung dari `riwayat_pesa
 | `durasi_bulan` | TINYINT NULL | lama sewa |
 | `jatuh_tempo` | DATETIME NULL | akhir masa aktif |
 | `target` | VARCHAR(100) NULL | nomor WhatsApp agen / hostname VPS |
-| `detail` | TEXT NULL | JSON (nama AI, platform, tier) |
+| `detail` | TEXT NULL | JSON (`config` bot tanpa `kyyzz.apikey`, platform, tier, harga_dasar) |
 | `updated_at` | TIMESTAMP NULL | otomatis saat status berubah |
 
 Pesanan SMM (order.php / riwayat_pesanan.php) **tidak berubah** — kolom baru boleh NULL.
@@ -106,10 +109,11 @@ belum lewat `jatuh_tempo`). Overview tidak lagi memakai riwayat lokal browser.
 ## Halaman "Agen AI Saya" — `my_agents.php`
 
 `GET /api/my_agents.php?token=...` → daftar Agen AI milik user: paket, status (`aktif` / `menunggu` /
-`kedaluwarsa`), harga, durasi, tanggal beli, jatuh tempo, sisa hari, dan data form order
-(nama AI, nomor pemilik/bot, nama toko, alamat e-wallet, payment gateway).
+`kedaluwarsa`), harga, durasi, tanggal beli, jatuh tempo, sisa hari, dan konfigurasi bot
+dari `config.json` (`botName`, `ownerName`, `botVersion`, `ownerNumbers`, `channelID`, `prefix`,
+`stickerData`; `kyyzz.apikey` tidak dikembalikan ke browser).
 Data form disimpan `agent_order.php` di kolom `detail` (JSON). Pesanan lama yang dibuat
-sebelum update ini tidak punya data form, jadi tampil "—".
+sebelum update ini tidak punya data konfigurasi, jadi tampil "—".
 
 ## Email pengingat jatuh tempo — `agent_reminder.php` (tanpa cron job)
 

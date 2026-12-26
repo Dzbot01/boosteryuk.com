@@ -1,19 +1,17 @@
 import TransactionButton from '../components/TransactionButton';
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, X, LoaderCircle, CheckCircle2, AlertCircle, Smartphone, Bot } from 'lucide-react';
 import Seo from '../components/Seo';
 import Reveal from '../components/Reveal';
 import AiAssistantCard from '../components/AiAssistantCard';
 import { socialIconUrl } from '../constants';
-import { useSlides } from '../lib/useSlides';
 import { markupFactor } from '../lib/tenant';
+import { buildAgentBotConfig, DEFAULT_AGENT_BOT_FORM, type AgentBotFormValues } from '../data/agentBotConfig';
 import aiAgent from '../assets/ai-agent.png';
 import { useAuth } from '../context/AuthContext';
 import { isValidEmail } from '../services/otp';
 import { orderAgent, resendAgentCode, getAgentStatus, getMyAgents, type MyAgent } from '../services/agentApi';
-
-const SLIDE_INTERVAL = 4500;
 
 const formatRupiah = (v: number) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(v);
@@ -74,21 +72,8 @@ const PROCESS_STEPS = [
 type Phase = 'select' | 'beam' | 'packages' | 'form' | 'processing' | 'pairing' | 'done';
 
 export default function SewaAgenAiPage() {
-  const SLIDES = useSlides();
-
   const navigate = useNavigate();
   const { user, topUp, refresh } = useAuth();
-
-  // slider
-  const [index, setIndex] = useState(0);
-  const paused = useRef(false);
-  const activeSlideIndex = index % SLIDES.length;
-  const [ratios, setRatios] = useState<Record<string, number>>({});
-  const next = useCallback(() => setIndex((i) => (i + 1) % SLIDES.length), [SLIDES.length]);
-  useEffect(() => {
-    const t = window.setInterval(() => { if (!paused.current) next(); }, SLIDE_INTERVAL);
-    return () => window.clearInterval(t);
-  }, [next]);
 
   // flow
   const [platform, setPlatform] = useState<PlatformId | null>(null);
@@ -96,11 +81,10 @@ export default function SewaAgenAiPage() {
   const [beamKey, setBeamKey] = useState(0);
   const [tierIdx, setTierIdx] = useState<number | null>(null);
 
-  // form
-  const [namaAi, setNamaAi] = useState('');
-  const [nomor, setNomor] = useState('');
-  const [ewallet, setEwallet] = useState('');
-  const [toko, setToko] = useState('');
+  // form konfigurasi bot (field mengikuti config.json)
+  const [form, setForm] = useState<AgentBotFormValues>(DEFAULT_AGENT_BOT_FORM);
+  const setField = <K extends keyof AgentBotFormValues>(key: K, value: AgentBotFormValues[K]) =>
+    setForm((prev) => ({ ...prev, [key]: value }));
   const [durasi, setDurasi] = useState('1');
 
   // processing / pairing
@@ -156,8 +140,16 @@ export default function SewaAgenAiPage() {
   const runProcessing = async () => {
     if (!tier) return;
     if (!user) { setNotice({ ok: false, msg: 'Silakan login dulu untuk memesan.' }); return; }
-    if (!namaAi.trim() || !nomor.trim()) { setNotice({ ok: false, msg: 'Nama AI & nomor pemilik wajib diisi.' }); return; }
-    if (!ewallet.trim() || !toko.trim()) { setNotice({ ok: false, msg: 'Alamat e-wallet & nama toko wajib diisi (fitur Store).' }); return; }
+    const config = buildAgentBotConfig(form);
+    if (!config.botName || !config.ownerName || !config.botVersion) {
+      setNotice({ ok: false, msg: 'botName, ownerName, dan botVersion wajib diisi.' }); return;
+    }
+    if (!config.ownerNumbers.length) {
+      setNotice({ ok: false, msg: 'Isi minimal satu ownerNumbers (nomor WhatsApp pemilik).' }); return;
+    }
+    if (!config.channelID || !config.prefix.single || !config.kyyzz.apikey) {
+      setNotice({ ok: false, msg: 'channelID, prefix.single, dan kyyzz.apikey wajib diisi.' }); return;
+    }
     if (user.balance < total) { setNotice({ ok: false, msg: `Saldo tidak cukup. Butuh ${formatRupiah(total)}.` }); return; }
     if (!isValidEmail(user.email || '')) { setNotice({ ok: false, msg: 'Email akun tidak valid untuk kirim kode pairing.' }); return; }
 
@@ -172,15 +164,7 @@ export default function SewaAgenAiPage() {
     }
     // Pesan ke server: saldo dipotong DI DATABASE (agent_order.php, format seperti order.php),
     // riwayat_pesanan tersimpan, lalu server meminta VPS menyiapkan agen + kirim kode pairing.
-    const res = await orderAgent({
-      tier: tier.id,
-      months,
-      phone: nomor.replace(/\D/g, ''),
-      nama: namaAi.trim(),
-      ewallet: ewallet.trim(),
-      toko: toko.trim(),
-      platform: platform || 'whatsapp',
-    });
+    const res = await orderAgent({ tier: tier.id, months, config });
     if (!res.ok || !res.orderId) {
       setNotice({ ok: false, msg: res.message || 'Gagal membuat pesanan. Coba lagi.' });
       setPhase('form');
@@ -198,7 +182,7 @@ export default function SewaAgenAiPage() {
       void refresh();
     }
     setWaStatus(res.status || 'pairing');
-    setWaPhone(nomor);
+    setWaPhone(config.ownerNumbers[0]);
     setWaLog([]);
     setWaRemaining(600); // batas tautan 10 menit (disinkronkan dari VPS saat polling)
     setRefundInfo(null);
@@ -252,32 +236,8 @@ export default function SewaAgenAiPage() {
       <Seo title="Sewa Agen AI" description="Sewa Agen AI WhatsApp, Telegram, Facebook & Discord dari Boosteryuk. Pilih paket, atur fitur, langsung aktif." noindex />
 
 
-      {/* Slider (sama seperti halaman Buat Pesanan) */}
-      <Reveal delay={40}>
-        <div
-          className="relative mx-auto aspect-[16/9] w-full max-w-2xl overflow-hidden rounded-[22px] border border-slate-200 shadow-[0_18px_44px_-28px_rgba(15,23,42,0.5)] dark:border-slate-700/60 sm:aspect-[21/8] lg:![aspect-ratio:var(--slide-aspect)]"
-          style={{ '--slide-aspect': ratios[SLIDES[activeSlideIndex].url] || 3 } as CSSProperties}
-          data-slider-agent-ai="true"
-          onMouseEnter={() => (paused.current = true)}
-          onMouseLeave={() => (paused.current = false)}
-        >
-          <div className="flex h-full transition-transform duration-500 ease-out" style={{ width: `${SLIDES.length * 100}%`, transform: `translateX(-${activeSlideIndex * (100 / SLIDES.length)}%)` }}>
-            {SLIDES.map((s) => (
-              <div key={s.url} className="h-full" style={{ width: `${100 / SLIDES.length}%` }}>
-                <img src={s.url} alt={s.title} className="h-full w-full object-cover lg:object-contain" onLoad={(event) => { const { naturalWidth, naturalHeight } = event.currentTarget; if (naturalWidth && naturalHeight) setRatios((old) => old[s.url] === naturalWidth / naturalHeight ? old : { ...old, [s.url]: naturalWidth / naturalHeight }); }} loading={s.url === SLIDES[0].url ? 'eager' : 'lazy'} />
-              </div>
-            ))}
-          </div>
-          <div className="absolute bottom-4 right-5 flex items-center gap-1.5 sm:bottom-6 sm:right-8">
-            {SLIDES.map((s, i) => (
-              <button key={s.url} onClick={() => setIndex(i)} aria-label={`Slide ${i + 1}`} className={`h-1.5 rounded-full transition-all duration-300 ${i === activeSlideIndex ? 'w-6 bg-white dark:bg-slate-900' : 'w-1.5 bg-white/50 hover:bg-white/80 dark:bg-slate-900/50'}`} />
-            ))}
-          </div>
-        </div>
-      </Reveal>
-
       {/* Guri Booster card (sama seperti layanan) */}
-      <Reveal delay={80} className="mt-8">
+      <Reveal delay={80}>
         <AiAssistantCard userName={firstName} category="" serviceName={null} hasTarget={false} qty={0} priceText="" ordering={false} orderNotice={null} />
       </Reveal>
 
@@ -347,11 +307,8 @@ export default function SewaAgenAiPage() {
         {phase === 'form' && tier && (
           <OrderForm
             tier={tier}
-            platformName={platformName()}
-            namaAi={namaAi} setNamaAi={setNamaAi}
-            nomor={nomor} setNomor={setNomor}
-            ewallet={ewallet} setEwallet={setEwallet}
-            toko={toko} setToko={setToko}
+            values={form}
+            setField={setField}
             durasi={durasi} setDurasi={setDurasi}
             total={total}
             notice={notice}
@@ -367,7 +324,7 @@ export default function SewaAgenAiPage() {
         {phase === 'pairing' && (
           <PairingCard
             email={user?.email || ''}
-            phone={waPhone || nomor}
+            phone={waPhone || form.ownerNumbers.split(',')[0]?.replace(/\D/g, '') || ''}
             status={waStatus}
             remainingSec={waRemaining}
             refundInfo={refundInfo}
@@ -431,59 +388,114 @@ function PackageCarousel({ onPick }: { onPick: (i: number) => void }) {
   );
 }
 
+const ta = 'min-h-[84px] w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] text-slate-800 outline-none transition-colors focus:border-emerald-400 focus:ring-4 focus:ring-emerald-500/10 dark:border-slate-700 dark:bg-slate-800 dark:text-white';
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-700">
+      <p className="mb-3 text-[12px] font-bold text-slate-700 dark:text-slate-200">{title}</p>
+      <div className="space-y-3">{children}</div>
+    </div>
+  );
+}
+
+type SetForm = <K extends keyof AgentBotFormValues>(key: K, value: AgentBotFormValues[K]) => void;
+
 function OrderForm(props: {
-  tier: Tier; platformName: string;
-  namaAi: string; setNamaAi: (v: string) => void;
-  nomor: string; setNomor: (v: string) => void;
-  ewallet: string; setEwallet: (v: string) => void;
-  toko: string; setToko: (v: string) => void;
+  tier: Tier;
+  values: AgentBotFormValues; setField: SetForm;
   durasi: string; setDurasi: (v: string) => void;
   total: number;
   notice: { ok: boolean; msg: string } | null;
   onBack: () => void; onSubmit: () => void;
 }) {
-  const { tier } = props;
+  const { tier, values: v, setField: set } = props;
   return (
     <Reveal>
-      <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_18px_44px_-26px_rgba(15,23,42,0.4)] dark:border-slate-700 dark:bg-slate-900 sm:p-6">
+      <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_18px_44px_-26px_rgba(15,23,42,0.4)] dark:border-slate-700 dark:bg-slate-900 sm:p-6">
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="font-display text-[17px] font-extrabold text-slate-900 dark:text-white">Form Agen AI {props.platformName} · {tier.name}</h3>
+          <h3 className="font-display text-[17px] font-extrabold text-slate-900 dark:text-white">Konfigurasi Agen AI · {tier.name}</h3>
           <button onClick={props.onBack} className="text-[12px] font-bold text-emerald-600 hover:underline dark:text-emerald-400">Ganti paket</button>
         </div>
 
         <div className="space-y-4">
-          <L label="Nama AI">
-            <input value={props.namaAi} onChange={(e) => props.setNamaAi(e.target.value)} placeholder="mis. Guri Store Bot" className={inp} />
-          </L>
-          <L label="Nomor Pemilik (WhatsApp)">
-            <input value={props.nomor} onChange={(e) => props.setNomor(e.target.value)} placeholder="628xxxxxxxxxx" inputMode="numeric" className={inp} />
-          </L>
-
-          {/* Fitur Store */}
-          <div className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-700">
-            <p className="mb-2 text-[12px] font-bold text-slate-700 dark:text-slate-200">Fitur Store (Auto Order)</p>
-            <div className="space-y-3">
-              <L label="Alamat e-wallet (mis. DANA)">
-                <input value={props.ewallet} onChange={(e) => props.setEwallet(e.target.value)} placeholder="08xx (nomor DANA)" inputMode="numeric" className={inp} />
+          <Section title="Identitas Bot">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <L label="botName">
+                <input value={v.botName} onChange={(e) => set('botName', e.target.value)} className={inp} />
               </L>
-              <L label="Nama Toko">
-                <input value={props.toko} onChange={(e) => props.setToko(e.target.value)} placeholder="Nama toko kamu" className={inp} />
+              <L label="ownerName">
+                <input value={v.ownerName} onChange={(e) => set('ownerName', e.target.value)} className={inp} />
+              </L>
+              <L label="botVersion">
+                <input value={v.botVersion} onChange={(e) => set('botVersion', e.target.value)} className={inp} />
               </L>
             </div>
-          </div>
+            <L label="ownerNumbers (pisah koma / baris)">
+              <input value={v.ownerNumbers} onChange={(e) => set('ownerNumbers', e.target.value)} placeholder="628xxxxxxxxxx, 628xxxxxxxxxx" inputMode="numeric" className={inp} />
+            </L>
+            <L label="channelID">
+              <input value={v.channelID} onChange={(e) => set('channelID', e.target.value)} placeholder="120363...@newsletter" className={inp} />
+            </L>
+          </Section>
 
-          {/* API Payment Gateway */}
-          <L label="API Payment Gateway">
-            {tier.paymentGateway ? (
-              <div className="flex h-11 items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-[13px] font-semibold text-emerald-700 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-300">
-                <Check className="h-4 w-4" strokeWidth={2.6} /> Aktif otomatis (termasuk paket {tier.name})
-              </div>
-            ) : (
-              <div className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-[13px] font-semibold text-slate-400 line-through dark:border-slate-700 dark:bg-slate-800">
-                <X className="h-4 w-4 no-underline" strokeWidth={2.6} /> Tidak termasuk paket ini
-              </div>
-            )}
-          </L>
+          <Section title="stickerData">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <L label="packname">
+                <input value={v.stickerPackname} onChange={(e) => set('stickerPackname', e.target.value)} className={inp} />
+              </L>
+              <L label="author">
+                <input value={v.stickerAuthor} onChange={(e) => set('stickerAuthor', e.target.value)} className={inp} />
+              </L>
+            </div>
+          </Section>
+
+          <Section title="prefix">
+            <label className="flex items-center gap-2 text-[12.5px] font-semibold text-slate-700 dark:text-slate-200">
+              <input type="checkbox" checked={v.prefixMulti} onChange={(e) => set('prefixMulti', e.target.checked)} className="h-4 w-4 accent-emerald-600" />
+              multi (aktifkan beberapa prefix)
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <L label="single">
+                <input value={v.prefixSingle} onChange={(e) => set('prefixSingle', e.target.value)} className={inp} />
+              </L>
+              <L label="list (pisah koma)">
+                <input value={v.prefixList} onChange={(e) => set('prefixList', e.target.value)} className={inp} />
+              </L>
+            </div>
+          </Section>
+
+          <Section title="kyyzz">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <L label="apikey">
+                <input type="password" value={v.kyyzzApikey} onChange={(e) => set('kyyzzApikey', e.target.value)} placeholder="Masukkan API key kamu" autoComplete="off" className={inp} />
+              </L>
+              <L label="base">
+                <input value={v.kyyzzBase} onChange={(e) => set('kyyzzBase', e.target.value)} className={inp} />
+              </L>
+            </div>
+          </Section>
+
+          <Section title="messages.wait (satu pesan per baris)">
+            <textarea value={v.waitMessages} onChange={(e) => set('waitMessages', e.target.value)} className={ta} />
+          </Section>
+
+          <Section title="messages.permission">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {([
+                ['owner', 'permOwner'],
+                ['group', 'permGroup'],
+                ['private', 'permPrivate'],
+                ['admin', 'permAdmin'],
+                ['botAdmin', 'permBotAdmin'],
+                ['registered', 'permRegistered'],
+              ] as const).map(([key, field]) => (
+                <L key={key} label={key}>
+                  <textarea value={v[field]} onChange={(e) => set(field, e.target.value)} className={ta} />
+                </L>
+              ))}
+            </div>
+          </Section>
 
           <L label="Durasi Sewa (bulan)">
             <input type="number" min={1} max={12} value={props.durasi} onChange={(e) => props.setDurasi(e.target.value)} className={inp} />
@@ -700,8 +712,8 @@ function MyActiveAgents({ refreshKey, onOpen }: { refreshKey: string; onOpen: ()
                   )}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] font-bold text-slate-900 dark:text-white">{a.nama_ai || 'Agen AI WhatsApp'}</span>
-                  <span className="block text-[11.5px] text-slate-500">Paket {a.paket || '-'} · {a.nomor_bot || a.nomor_pemilik || '-'}</span>
+                  <span className="block truncate text-[14px] font-bold text-slate-900 dark:text-white">{a.botName || 'Agen AI WhatsApp'}</span>
+                  <span className="block text-[11.5px] text-slate-500">Paket {a.paket || '-'} · {a.ownerNumbers?.join(', ') || a.nomor_bot || '-'}</span>
                   <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${aktif ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'}`}>
                       {aktif ? 'Aktif' : 'Menunggu tautan'}
