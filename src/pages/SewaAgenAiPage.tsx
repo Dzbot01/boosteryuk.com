@@ -5,7 +5,7 @@ import { Check, X, LoaderCircle, CheckCircle2, AlertCircle, Smartphone, Bot } fr
 import Seo from '../components/Seo';
 import Reveal from '../components/Reveal';
 import AiAssistantCard from '../components/AiAssistantCard';
-import { socialIconUrl } from '../constants';
+import { socialIconUrl, waLink } from '../constants';
 import { markupFactor } from '../lib/tenant';
 import { buildAgentBotConfig, DEFAULT_AGENT_BOT_FORM, type AgentBotFormValues } from '../data/agentBotConfig';
 import aiAgent from '../assets/ai-agent.png';
@@ -37,12 +37,14 @@ const CORNER_POS: Record<string, string> = {
 const WA_FEATURES = [
   'Jaga Grup',
   'Auto Respon',
-  'Auto Order',
-  'Reply Status Verified Meta',
+  'Store Manajemen',
+  'Tampilan Button Ekslusif',
   'Database User',
   'Fitur Multi Media',
   'API Payment Gateway',
 ];
+
+const BISNIS_SALES_URL = waLink('Min, aku dari website. Info selengkapnya tentang pake bisnis ai agent.');
 
 interface Tier {
   id: string;
@@ -56,7 +58,7 @@ interface Tier {
 
 const WA_TIERS: Tier[] = [
   { id: 'starter', name: 'Starter', price: 10000, badge: 'Pemula', desc: 'Cocok untuk pemula yang baru mulai pakai Agen AI WhatsApp.', featureCount: 3, paymentGateway: false },
-  { id: 'medium', name: 'Medium', price: 35000, badge: 'Populer', desc: 'Untuk yang mulai serius — fitur lebih lengkap & verified.', featureCount: 5, paymentGateway: false },
+  { id: 'medium', name: 'Medium', price: 39000, badge: 'Populer', desc: 'Untuk yang mulai serius — fitur lebih lengkap & siap berkembang.', featureCount: 6, paymentGateway: false },
   { id: 'bisnis', name: 'Bisnis', price: 75000, badge: 'Terlengkap', desc: 'Paket terlengkap untuk bisnis — semua fitur + payment gateway.', featureCount: 7, paymentGateway: true },
 ];
 
@@ -389,9 +391,20 @@ function PackageCarousel({ onPick }: { onPick: (i: number) => void }) {
                   );
                 })}
               </ul>
-              <button type="button" onClick={() => onPick(i)} className="mt-5 h-11 w-full rounded-xl bg-emerald-600 text-[14px] font-bold text-white shadow-lg shadow-emerald-600/25 transition-colors hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
-                Pilih {t.name}
-              </button>
+              {t.id === 'bisnis' ? (
+                <a
+                  href={BISNIS_SALES_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl bg-emerald-600 text-[14px] font-bold text-white shadow-lg shadow-emerald-600/25 transition-colors hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                >
+                  Contact Sales
+                </a>
+              ) : (
+                <button type="button" onClick={() => onPick(i)} className="mt-5 h-11 w-full rounded-xl bg-emerald-600 text-[14px] font-bold text-white shadow-lg shadow-emerald-600/25 transition-colors hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
+                  Pilih {t.name}
+                </button>
+              )}
             </div>
           </div>
         ))}

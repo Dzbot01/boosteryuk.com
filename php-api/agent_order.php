@@ -141,7 +141,7 @@ $nama  = $config['botName'] ?? '';
 /* ===== Harga paket (sumber kebenaran ada di server) ===== */
 $TIERS = [
     'starter' => ['name' => 'Starter', 'price' => 10000, 'pg' => false],
-    'medium'  => ['name' => 'Medium',  'price' => 35000, 'pg' => false],
+    'medium'  => ['name' => 'Medium',  'price' => 39000, 'pg' => false],
     'bisnis'  => ['name' => 'Bisnis',  'price' => 75000, 'pg' => true],
 ];
 if (!isset($TIERS[$tierId])) reply(["ok" => false, "message" => "Paket tidak valid."], 400);

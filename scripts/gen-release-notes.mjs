@@ -1,4 +1,4 @@
-// Generate public/release-notes.json dari maksimal 50 PR terakhir yang di-merge di repo ini.
+// Generate public/release-notes.json dari maksimal 10 PR terakhir yang di-merge di repo ini.
 // Dijalankan otomatis saat `npm run build` (prebuild) sebagai fallback saat GitHub API
 // tidak reachable dari browser. Label profesional tanpa nama repo/branch/hash commit:
 //   - Update Patch #222
@@ -10,13 +10,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const LIMIT = Number(process.env.RELEASE_NOTES_LIMIT || 50);
+const LIMIT = Number(process.env.RELEASE_NOTES_LIMIT || 10);
 const API = `https://api.github.com/repos/Dzbot01/boosteryuk.com/pulls?state=closed&per_page=${LIMIT}&sort=updated&direction=desc`;
 
 const classify = (subject = '') => {
-  const s = subject.toLowerCase();
-  if (/\b(fix|hotfix|bug|error|perbaiki|perbakki|perbaikan|memperbaiki|solve)\b/.test(s)) return 'Fix Bug';
-  if (/\b(versi|version|release|rilis|bump|v\d+\.\d+)\b/.test(s)) return 'Versi';
+  const s = subject.trim().toLowerCase();
+  if (/^(fix|hotfix|perbaiki|perbakki|perbaikan|memperbaiki|solve)\b/.test(s)) return 'Fix Bug';
+  if (/^(versi|version|release|rilis|bump)\b/.test(s)) return 'Versi';
   return 'Update Patch';
 };
 
