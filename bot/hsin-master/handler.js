@@ -1,0 +1,268 @@
+// Credits
+// Script Hsin Asistent By ONEPAY-ID
+// Developer RyuZen
+// Website panel https://onepay.web.id
+
+import { jidNormalizedUser } from '@shirokocode/shiroko-baileys'
+import logger from './utils/logger.js'
+import store from './utils/store.js'
+import { executePlugin } from './utils/errorHandler.js'
+import { findBlockedLink } from './utils/antilink.js'
+import { smsg, getConfig, downloadMedia, cacheViewOnce } from './utils/myfunction.js'
+
+const VIEWONCE_MEDIA_TYPES = ['imageMessage', 'videoMessage', 'audioMessage']
+const BOT_START_TIME = Date.now()
+
+// Private-chat JIDs that were already blocked by only-group mode (avoids repeated block calls).
+const autoBlocked = new Set()
+const isPrivateUserChat = (jid) => /@(s\.whatsapp\.net|lid)$/.test(jid) && jid !== '0@s.whatsapp.net'
+
+// ─── CACHE VIEW-ONCE MEDIA ON ARRIVAL ─────────────────────────────────────────
+// WhatsApp revokes access to view-once media once opened by recipients,
+// so we download and cache its buffer in memory immediately on message ingress.
+async function cacheIncomingViewOnce(m) {
+  const type = m.type
+  if (!VIEWONCE_MEDIA_TYPES.includes(type)) return
+
+  try {
+    const mediaType = type.replace('Message', '')
+    const buffer = await downloadMedia(m.msg, mediaType)
+
+    cacheViewOnce(m.key.id, {
+      buffer,
+      mediaType,
+      mimetype: m.msg?.[type]?.mimetype,
+      caption: m.msg?.[type]?.caption || '',
+      sender: m.sender,
+      chat: m.chat
+    })
+  } catch (err) {
+    logger.error('ViewOnce Cache Failure', err)
+  }
+}
+
+const groupCache = new Map()
+
+export async function handleMessages(sock, rawM, plugins) {
+  if (!rawM.message && !rawM.key?.isViewOnce) return
+
+  const chat = rawM.key.remoteJid || ''
+  if (chat === 'status@broadcast') return
+
+  // ─── MESSAGE DEDUPLICATION & TIMESTAMP AGE GUARD ───────────────────────────
+  const msgId = rawM.key?.id
+  if (msgId && store.isMessageProcessed(chat, msgId)) return
+  if (msgId) store.markMessageProcessed(chat, msgId)
+
+  const msgTimestamp = Number(rawM.messageTimestamp || 0) * 1000
+  if (msgTimestamp > 0) {
+    const now = Date.now()
+    // Ignore messages sent prior to bot startup (offline history synchronization)
+    if (msgTimestamp < BOT_START_TIME - 15000) return
+    // Ignore buffered messages delayed for more than 60 seconds
+    if (now - msgTimestamp > 60000) return
+  }
+
+  const m = smsg(sock, rawM)
+  const config = getConfig()
+
+  // ─── ONLY GROUP MODE: anyone but the owner who writes in private is blocked silently ──
+  if (isPrivateUserChat(chat) && !m.isFromMe && !m.isOwner && store.getSetting('only_group') === 'on') {
+    if (!autoBlocked.has(chat)) {
+      autoBlocked.add(chat)
+      try {
+        await sock.updateBlockStatus(chat, 'block')
+        logger.info(`Only-group mode blocked a private chat: ${chat}`)
+      } catch (err) {
+        autoBlocked.delete(chat)
+        logger.error('Only-group auto block failure', err)
+      }
+    }
+    return
+  }
+
+  if (m.isViewOnce && !m.isFromMe) {
+    await cacheIncomingViewOnce(m)
+  }
+
+  let groupMetadata = null
+  let isAdmin = false
+  let isBotAdmin = false
+
+  if (m.isGroup) {
+    const cached = groupCache.get(chat)
+    if (cached && Date.now() - cached.timestamp < 300000) {
+      groupMetadata = cached.data
+    } else {
+      try {
+        groupMetadata = await sock.groupMetadata(chat)
+        groupCache.set(chat, { data: groupMetadata, timestamp: Date.now() })
+      } catch {
+        groupMetadata = null
+      }
+    }
+
+    if (groupMetadata) {
+      const participants = groupMetadata.participants || []
+
+      // Participants may be listed by LID or phone number — collect every known id.
+      const adminIds = new Set()
+      for (const p of participants) {
+        if (p.admin !== 'admin' && p.admin !== 'superadmin') continue
+        for (const j of [p.id, p.phoneNumber, p.lid]) {
+          if (j) adminIds.add(jidNormalizedUser(j))
+        }
+      }
+
+      const senderIds = [m.sender, m.key?.participantAlt].filter(Boolean).map((j) => jidNormalizedUser(j))
+      const botIds = [m.botJid, sock.user?.lid].filter(Boolean).map((j) => jidNormalizedUser(j))
+
+      isAdmin = senderIds.some((id) => adminIds.has(id))
+      isBotAdmin = botIds.some((id) => adminIds.has(id))
+    }
+  }
+
+  m.isAdmin = isAdmin
+  m.isBotAdmin = isBotAdmin
+  m.groupMetadata = groupMetadata
+
+  logger.message(rawM, sock, groupMetadata)
+
+  // ─── ANTILINK: delete any link that is not YouTube or TikTok ───────────────
+  if (
+    m.isGroup && !m.isFromMe && !m.isOwner && !m.isAdmin &&
+    m.isBotAdmin && !store.getBlacklist(m.chat) && store.getSetting(`antilink:${m.chat}`) === 'on'
+  ) {
+    const blocked = findBlockedLink(m.body)
+    if (blocked) {
+      await sock.sendMessage(m.chat, { delete: m.key }).catch(() => {})
+      logger.info(`Antilink deleted a link from ${m.pushName || m.senderNumber}: ${blocked}`)
+      return
+    }
+  }
+
+  // ─── SELF MODE: when ON, only the owner (and the bot itself) gets a response ─
+  if (!m.isOwner && store.isSelfMode()) return
+
+  const activePrefixes = config.prefix?.multi
+    ? (Array.isArray(config.prefix?.list) && config.prefix.list.length > 0 ? config.prefix.list : ['!'])
+    : [config.prefix?.single || '!']
+
+  const trimmedBody = (m.body || '').trim()
+  const matchedPrefix = activePrefixes.find((p) => trimmedBody.startsWith(p))
+  if (!matchedPrefix) return
+
+  const args = trimmedBody.slice(matchedPrefix.length).trim().split(/ +/)
+  const command = args.shift().toLowerCase()
+  const text = args.join(' ')
+
+  let matchedPlugin = null
+  for (const module of plugins.values()) {
+    const fn = module.default || module
+    const cmd = fn.command || module.command
+    if (!cmd) continue
+
+    let isMatch = false
+    if (Array.isArray(cmd)) {
+      isMatch = cmd.some((c) => (c instanceof RegExp ? c.test(command) : c?.toLowerCase() === command))
+    } else if (typeof cmd === 'string') {
+      isMatch = cmd.toLowerCase() === command
+    } else if (cmd instanceof RegExp) {
+      isMatch = cmd.test(command)
+    }
+
+    if (isMatch) {
+      matchedPlugin = fn
+      break
+    }
+  }
+
+  if (!matchedPlugin) return
+
+  m.isCommand = true
+  m.commandName = command
+  m.usedPrefix = matchedPrefix
+
+  // ─── BLACKLIST CHECK (USER & CHAT) ──────────────────────────────────────────
+  if (!m.isOwner) {
+    const isChatBlacklisted = store.getBlacklist(m.chat)
+    const isUserBlacklisted = store.getBlacklist(m.sender)
+    if (isChatBlacklisted || isUserBlacklisted) {
+      return
+    }
+  }
+
+  // ─── USER REGISTRATION & DAILY WARNING RATE LIMIT ───────────────────────────
+  const isRegisterCommand = ['register', 'reg'].includes(command) || matchedPlugin.unregistered === true
+  if (!m.isOwner && !isRegisterCommand) {
+    const registeredUser = store.getUser(m.sender)
+    if (!registeredUser || !registeredUser.registeredAt) {
+      const lastWarned = store.getUserWarnedTime(m.sender)
+      const now = Date.now()
+      const ONE_DAY = 24 * 60 * 60 * 1000
+
+      if (lastWarned && now - Number(lastWarned) < ONE_DAY) {
+        // Ignores user silently for 24 hours if already warned today
+        return
+      }
+
+      // Record warning timestamp for today
+      store.setUserWarnedTime(m.sender, now)
+
+      const onlyGroup = store.getSetting('only_group') === 'on'
+      const warningText = onlyGroup
+        ? `*Registration Required*\n\n` +
+          `You are not registered in Hsin Asistent system.\n` +
+          `Please register here in this group.\n\n` +
+          `Example:\n` +
+          `${matchedPrefix}register name.age`
+        : `*Registration Required*\n\n` +
+          `You are not registered in Hsin Asistent system.\n` +
+          `Please register in private chat to access bot commands.\n\n` +
+          `Example in Private Chat:\n` +
+          `${matchedPrefix}register name.age`
+
+      // Reply only in the chat where the command was used (never DM the user).
+      return await m.reply(warningText)
+    }
+  }
+
+  logger.command(m, {
+    command,
+    usedPrefix: matchedPrefix,
+    args,
+    groupMetadata
+  })
+
+  const permMsgs = config.messages?.permission || {}
+
+  if (matchedPlugin.owner && !m.isOwner) {
+    return await m.reply(permMsgs.owner || '[!] Access Denied: This command is reserved for the bot owner.')
+  }
+  if (matchedPlugin.group && !m.isGroup) {
+    return await m.reply(permMsgs.group || '[!] Invalid Context: This command can only be used inside a group.')
+  }
+  if (matchedPlugin.private && !m.isPrivate) {
+    return await m.reply(permMsgs.private || '[!] Invalid Context: This command can only be used in private chat.')
+  }
+  if (matchedPlugin.admin && !m.isAdmin) {
+    return await m.reply(permMsgs.admin || '[!] Permission Required: You must be an administrator in this group.')
+  }
+  if (matchedPlugin.botAdmin && !m.isBotAdmin) {
+    return await m.reply(permMsgs.botAdmin || '[!] Bot Permission Required: Hsin Asistent must be promoted to admin.')
+  }
+
+  await executePlugin(matchedPlugin, m, {
+    conn: sock,
+    sock,
+    args,
+    text,
+    command,
+    usedPrefix: matchedPrefix,
+    plugins
+  })
+}
+
+export default {
+  handleMessages
+}
