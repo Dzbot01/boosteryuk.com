@@ -70,7 +70,9 @@ function agent_vps_relay($code, $body) {
     if (is_array($j)) return $j;
     $hint = '';
     if ($code == 530 || $code == 1033) $hint = ' — Cloudflare 530: tunnel ke VPS bot belum aktif. Jalankan cloudflared & cek route DNS.';
-    elseif ($code == 502 || $code == 504) $hint = ' — tunnel aktif tapi bot/server.js (port 8787) tidak merespons. Cek pm2.';
+    elseif ($code == 502 || $code == 504) $hint = ' — tunnel aktif tapi bot/server.js (port 8787) tidak merespons / POST gagal. Cek pm2 logs agent-connector.';
     elseif ($code >= 500) $hint = ' — VPS bot tidak terjangkau.';
-    return ['ok' => false, 'message' => "VPS HTTP $code$hint"];
+    $preview = is_string($body) ? trim(preg_replace('/\s+/', ' ', strip_tags($body))) : '';
+    if ($preview !== '') $hint .= ' Body: ' . (function_exists('mb_substr') ? mb_substr($preview, 0, 180, 'UTF-8') : substr($preview, 0, 360));
+    return ['ok' => false, 'message' => "VPS HTTP $code$hint", 'httpCode' => $code];
 }
