@@ -21,6 +21,7 @@ export interface AgentOrderResult {
   orderId?: string;
   status?: AgentStatus;
   code?: string | null;
+  qr?: string | null;
   new_balance?: number;
   serviceName?: string;
   price?: number;
@@ -37,6 +38,7 @@ export async function orderAgent(body: {
   tier: string;
   months: number;
   config: AgentBotConfig;
+  pairingMethod?: 'code' | 'qr';
 }): Promise<AgentOrderResult> {
   try {
     const r = await fetch(`${API_BASE}/agent_order.php`, {
@@ -70,7 +72,7 @@ export function resendAgentCode(orderId: string) {
 }
 
 /** Cek status sesi (starting | pairing | linked | closed | expired) dari bot/server.js. */
-export async function getAgentStatus(orderId: string): Promise<{ ok: boolean; status?: AgentStatus; hasCode?: boolean; code?: string | null; botJid?: string | null; phone?: string; log?: string[]; message?: string; remainingSec?: number; refunded?: boolean; refund_amount?: number; new_balance?: number }> {
+export async function getAgentStatus(orderId: string): Promise<{ ok: boolean; status?: AgentStatus; hasCode?: boolean; code?: string | null; qr?: string | null; botJid?: string | null; phone?: string; log?: string[]; message?: string; remainingSec?: number; refunded?: boolean; refund_amount?: number; new_balance?: number }> {
   try {
     const r = await fetch(`${API_BASE}/agent.php?action=status&id=${encodeURIComponent(orderId)}&token=${encodeURIComponent(authToken())}`);
     return await r.json();

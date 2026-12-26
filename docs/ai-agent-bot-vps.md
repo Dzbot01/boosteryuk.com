@@ -157,8 +157,12 @@ bisa dipanggil. Kode pairing juga tampil langsung di halaman pairing sebagai cad
 | Method & path | Body / hasil |
 |---|---|
 | `GET /health` | `{ok, up, pairTimeoutMin}` (tanpa token) |
-| `POST /session` | `{orderId, email, config, phone?, paket?}` → buat sesi + `config.json` + spawn bot |
-| `GET /session/:id` | `{ok, status, hasCode, code, phone, botJid, expiresAt, remainingSec, log}` |
+| `POST /session` | `{orderId, email, config, pairingMethod?: 'code'|'qr', phone?, paket?}` → buat sesi + `config.json` + spawn bot |
+| `GET /session/:id` | `{ok, status, hasCode, code, qr, pairingMethod, phone, botJid, expiresAt, remainingSec, log}` |
+
+**Metode pairing** (dipilih di form order website, tidak masuk `config.json` bot):
+- `'code'` (bawaan): connector menjawab `[1]` + `ownerNumbers[0]` ke prompt `hsin.js`; kode pairing dikirim ke email & ditampilkan di website.
+- `'qr'`: connector menjawab `[2]`; matriks QR dari stdout bot ditangkap sebagai `qr` dan ditampilkan di halaman pairing untuk discan di WhatsApp.
 | `POST /session/:id/resend` | Hapus creds lama, spawn ulang, kode pairing baru |
 | `POST /session/:id/config` | `{config}` → perbarui `config.json` sesi (restart bot untuk efek penuh) |
 | `DELETE /session/:id` | Hentikan bot & hapus folder sesi |

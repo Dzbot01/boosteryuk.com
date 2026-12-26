@@ -5,7 +5,9 @@
  * agent_config.php, agent_vps.php, agent_reminder.php). Format mengikuti order.php:
  * token -> users, cek saldo, potong saldo, simpan ke riwayat_pesanan. order.php TIDAK diubah.
  *
- * POST JSON: { token, tier: 'starter'|'medium'|'bisnis', months: 1..12, config }
+ * POST JSON: { token, tier: 'starter'|'medium'|'bisnis', months: 1..12, config, pairingMethod?: 'code'|'qr' }
+ *   pairingMethod = 'code' (bawaan) → nomor ownerNumbers[0] menerima kode pairing;
+ *                   'qr'            → bot menampilkan QR untuk discan user.
  *   config = konfigurasi bot berbentuk persis config.json (botName, ownerName, botVersion,
  *            ownerNumbers[], stickerData{packname,author}, channelID,
  *            prefix{multi,single,list[]}, kyyzz{apikey,base},
@@ -64,6 +66,7 @@ $data   = json_decode(file_get_contents("php://input"), true) ?: [];
 $token  = trim($data['token'] ?? '');
 $tierId = strtolower(trim($data['tier'] ?? ''));
 $months = (int)($data['months'] ?? 1);
+$pairingMethod = ($data['pairingMethod'] ?? 'code') === 'qr' ? 'qr' : 'code';
 $platform = 'whatsapp';
 
 /** Validasi & normalisasi config.json bot → bentuk kanonik yang dikirim ke VPS. */
@@ -205,6 +208,7 @@ try {
         $detail = json_encode([
             'config'          => $publicConfig,
             'platform'        => $platform,
+            'pairingMethod'   => $pairingMethod,
             'tier'            => $tierId,
             'child_panel_id'  => $tenant['id'] ?? null,
             'harga_dasar'     => $basePrice,
@@ -265,8 +269,9 @@ list($code, $resp, $cerr) = agent_vps_request('POST', '/session', [
     'orderId' => $orderId,
     'phone'   => $phone,
     'email'   => $user['email'],
-    'config'  => $config, // persis config.json bot, dipakai bot/server.js menulis config.json per sesi
-    'paket'   => "WhatsApp {$tier['name']}",
+    'config'         => $config, // persis config.json bot, dipakai bot/server.js menulis config.json per sesi
+    'pairingMethod'  => $pairingMethod, // 'code' → ownerNumbers[0] menerima pairing code; 'qr' → QR
+    'paket'          => "WhatsApp {$tier['name']}",
 ], 25);
 $vps = agent_vps_relay($code, $resp);
 

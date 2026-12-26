@@ -100,6 +100,7 @@ export default function SewaAgenAiPage() {
   const [waLog, setWaLog] = useState<string[]>([]);
   const [waPhone, setWaPhone] = useState('');
   const [waCode, setWaCode] = useState<string | null>(null);
+  const [waQr, setWaQr] = useState<string | null>(null);
   const finishedRef = useRef(false);
 
   const firstName = user?.username?.split(' ')[0] || user?.email?.split('@')[0] || 'Bos';
@@ -166,7 +167,7 @@ export default function SewaAgenAiPage() {
     // Pesan ke server: saldo dipotong DI DATABASE (agent_order.php, format seperti order.php),
     // riwayat_pesanan tersimpan, lalu PHP memanggil bot/server.js di VPS bot untuk membuat
     // sesi baru dengan config.json milik user ini + mengirim kode pairing ke email.
-    const res = await orderAgent({ tier: tier.id, months, config });
+    const res = await orderAgent({ tier: tier.id, months, config, pairingMethod: form.pairingMethod });
     if (!res.ok || !res.orderId) {
       setNotice({ ok: false, msg: res.message || 'Gagal membuat pesanan. Coba lagi.' });
       setPhase('form');
@@ -186,6 +187,7 @@ export default function SewaAgenAiPage() {
     setWaStatus(res.status || 'pairing');
     setWaPhone(config.ownerNumbers[0]);
     setWaCode(res.code || null);
+    setWaQr(res.qr || null);
     setWaLog([]);
     setWaRemaining(600); // batas tautan 10 menit (disinkronkan dari VPS saat polling)
     setRefundInfo(null);
@@ -201,6 +203,7 @@ export default function SewaAgenAiPage() {
         setWaStatus(r.status);
         if (Array.isArray(r.log)) setWaLog(r.log);
         if (r.code) setWaCode(r.code);
+        if (r.qr) setWaQr(r.qr);
         if (r.phone) setWaPhone(r.phone);
         if (typeof r.remainingSec === 'number') setWaRemaining(r.remainingSec);
         if (r.status === 'linked') { window.clearInterval(t); finishOrder(); }
@@ -230,6 +233,7 @@ export default function SewaAgenAiPage() {
     if (!orderIdRef.current) return;
     setResending(true);
     setWaCode(null);
+    setWaQr(null);
     const r = await resendAgentCode(orderIdRef.current);
     setResending(false);
     setNotice(r?.ok ? { ok: true, msg: 'Kode pairing baru sudah dikirim ke email. Waktu tautan diulang 10 menit.' } : { ok: false, msg: r?.message || 'Gagal kirim ulang kode.' });
@@ -336,6 +340,8 @@ export default function SewaAgenAiPage() {
             onNewOrder={() => { setRefundInfo(null); setWaRemaining(null); setPhase('form'); }}
             log={waLog}
             code={waCode}
+            qr={waQr}
+            pairingMethod={form.pairingMethod}
             onResend={resendCode}
             resending={resending}
             notice={notice}
@@ -437,8 +443,14 @@ function OrderForm(props: {
                 <input value={v.botVersion} onChange={(e) => set('botVersion', e.target.value)} className={inp} />
               </L>
             </div>
-            <L label="ownerNumbers (pisah koma / baris)">
+            <L label="ownerNumbers (nomor penerima kode pairing, pisah koma / baris)">
               <input value={v.ownerNumbers} onChange={(e) => set('ownerNumbers', e.target.value)} placeholder="628xxxxxxxxxx, 628xxxxxxxxxx" inputMode="numeric" className={inp} />
+            </L>
+            <L label="Metode pairing WhatsApp">
+              <select value={v.pairingMethod} onChange={(e) => set('pairingMethod', e.target.value as 'code' | 'qr')} className={inp}>
+                <option value="code">Pairing Code — kode dikirim ke nomor ownerNumbers pertama & email</option>
+                <option value="qr">QR Code — scan QR dari WhatsApp (tanpa kode pairing)</option>
+              </select>
             </L>
             <L label="channelID">
               <input value={v.channelID} onChange={(e) => set('channelID', e.target.value)} placeholder="120363...@newsletter" className={inp} />
@@ -562,6 +574,8 @@ function PairingCard(props: {
   onNewOrder: () => void;
   log: string[];
   code?: string | null;
+  qr?: string | null;
+  pairingMethod: 'code' | 'qr';
   onResend: () => void; resending: boolean;
   notice: { ok: boolean; msg: string } | null;
 }) {
@@ -590,16 +604,33 @@ function PairingCard(props: {
         <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
           <Smartphone className="h-6 w-6" strokeWidth={2.2} />
         </span>
-        <h3 className="mt-3 font-display text-[17px] font-extrabold text-slate-900 dark:text-white">Kode pairing dikirim ke email</h3>
-        <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400">
-          Cek email <b className="text-slate-700 dark:text-slate-200">{props.email}</b>, lalu tautkan WhatsApp nomor <b className="text-slate-700 dark:text-slate-200">{props.phone}</b>.
-        </p>
-        <ol className="mx-auto mt-4 max-w-xs space-y-1.5 text-left text-[12.5px] text-slate-600 dark:text-slate-300">
-          <li>1. Buka <b>WhatsApp</b> di HP kamu</li>
-          <li>2. Menu <b>Perangkat tertaut → Tautkan perangkat</b></li>
-          <li>3. Pilih <b>Tautkan dengan nomor telepon</b></li>
-          <li>4. Masukkan <b>kode pairing</b> dari email</li>
-        </ol>
+        <h3 className="mt-3 font-display text-[17px] font-extrabold text-slate-900 dark:text-white">
+          {props.pairingMethod === 'qr' ? 'Scan QR untuk menautkan WhatsApp' : 'Kode pairing dikirim ke email'}
+        </h3>
+        {props.pairingMethod === 'qr' ? (
+          <>
+            <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400">
+              Bot memakai metode <b>QR Code</b>. Buka WhatsApp di HP kamu untuk memindai QR di bawah ini.
+            </p>
+            <ol className="mx-auto mt-4 max-w-xs space-y-1.5 text-left text-[12.5px] text-slate-600 dark:text-slate-300">
+              <li>1. Buka <b>WhatsApp</b> di HP kamu</li>
+              <li>2. Menu <b>Perangkat tertaut → Tautkan perangkat</b></li>
+              <li>3. Pilih <b>Scan kode QR</b> lalu arahkan ke QR di bawah</li>
+            </ol>
+          </>
+        ) : (
+          <>
+            <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400">
+              Cek email <b className="text-slate-700 dark:text-slate-200">{props.email}</b>, lalu tautkan WhatsApp nomor <b className="text-slate-700 dark:text-slate-200">{props.phone}</b>.
+            </p>
+            <ol className="mx-auto mt-4 max-w-xs space-y-1.5 text-left text-[12.5px] text-slate-600 dark:text-slate-300">
+              <li>1. Buka <b>WhatsApp</b> di HP kamu</li>
+              <li>2. Menu <b>Perangkat tertaut → Tautkan perangkat</b></li>
+              <li>3. Pilih <b>Tautkan dengan nomor telepon</b></li>
+              <li>4. Masukkan <b>kode pairing</b> dari email</li>
+            </ol>
+          </>
+        )}
 
         <div className={`mt-5 flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-[12.5px] font-bold ${waiting ? 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-300' : 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-700/50 dark:bg-emerald-950/40 dark:text-emerald-300'}`}>
           {waiting ? (
@@ -614,9 +645,18 @@ function PairingCard(props: {
 
         {props.code && (
           <div className="mt-4 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/70 px-3 py-2.5 dark:border-emerald-700 dark:bg-emerald-950/30">
-            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Kode pairing (juga dikirim ke email)</p>
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Kode pairing untuk {props.phone || 'nomor owner'} (juga dikirim ke email)</p>
             <p className="font-mono text-[18px] font-extrabold tracking-wider text-emerald-700 dark:text-emerald-300">{props.code}</p>
           </div>
+        )}
+
+        {props.pairingMethod === 'qr' && props.qr && (
+          <div className="mt-4 overflow-x-auto rounded-xl bg-white p-3 text-left dark:bg-slate-100">
+            <pre className="text-[6px] leading-[6px] tracking-normal text-slate-900 sm:text-[8px] sm:leading-[8px]">{props.qr}</pre>
+          </div>
+        )}
+        {props.pairingMethod === 'qr' && !props.qr && (
+          <p className="mt-4 text-[12px] font-semibold text-amber-600">Menunggu QR dari bot…</p>
         )}
 
         {/* Log dari bot di VPS (nomor yang dipakai + progres) */}
@@ -632,9 +672,9 @@ function PairingCard(props: {
           <p className={`mt-3 text-[12px] font-semibold ${props.notice.ok ? 'text-emerald-600' : 'text-rose-600'}`}>{props.notice.msg}</p>
         )}
 
-        <p className="mt-3 text-[11px] text-slate-400">Tautkan dalam 10 menit. Bila lewat, bot dihentikan dan saldo otomatis dikembalikan. Kode kedaluwarsa? Tekan kirim ulang — sesi lama dihapus & dibuat kode pairing baru.</p>
+        <p className="mt-3 text-[11px] text-slate-400">Tautkan dalam 10 menit. Bila lewat, bot dihentikan dan saldo otomatis dikembalikan. Kedaluwarsa? Tekan kirim ulang — sesi lama dihapus &amp; dibuat kode/QR baru.</p>
         <button onClick={props.onResend} disabled={props.resending} className="mt-2 h-11 w-full rounded-xl border border-emerald-300 text-[13px] font-bold text-emerald-700 transition-colors hover:bg-emerald-50 disabled:opacity-60 dark:border-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-950/40">
-          {props.resending ? 'Mengirim…' : 'Kirim ulang kode pairing'}
+          {props.resending ? 'Mengirim…' : props.pairingMethod === 'qr' ? 'Buat ulang QR' : 'Kirim ulang kode pairing'}
         </button>
       </div>
     </Reveal>

@@ -23,7 +23,10 @@
  *   (atau: pm2 start /opt/hsin/server.js --name agent-connector)
  *
  * Endpoint (semua butuh x-agent-token, kecuali /health):
- *   POST /session              { orderId, email, config, paket? } → buat sesi + config.json + spawn bot
+ *   POST /session              { orderId, email, config, pairingMethod?: 'code'|'qr', paket? }
+ *                                                        → buat sesi + config.json + spawn bot
+ *                                                          'code' (bawaan): ownerNumbers[0] menerima pairing code
+ *                                                          'qr': bot pilih menu [2] & QR ditangkap untuk ditampilkan
  *   POST /session/:id/resend   → hapus creds lama, spawn ulang, kode pairing baru (10 menit baru)
  *   POST /session/:id/config   { config } → perbarui config.json sesi yang sudah ada
  *   GET  /session/:id          → { status, hasCode, code, phone, botJid, remainingSec, log }
@@ -215,9 +218,10 @@ async function main() {
     });
 
     const rec = {
-      proc, status: 'starting', code: null, phone, botJid: null, info: { ...info, phone },
+      proc, status: 'starting', code: null, qr: null, phone, botJid: null,
+      info: { ...info, phone, pairingMethod: info.pairingMethod === 'qr' ? 'qr' : 'code' },
       log: [], startedAt: Date.now(), expiresAt, timer: null,
-      methodSent: false, phoneSent: false, buf: '',
+      methodSent: false, phoneSent: false, capturingQr: false, qrLines: [], buf: '',
     };
     sessions.set(orderId, rec);
     saveState(orderId, rec);
@@ -236,13 +240,14 @@ async function main() {
       // hsin.js memakai readline.question() (prompt TANPA newline) → deteksi langsung dari buffer.
       if (!rec.methodSent && rec.buf.includes('Select method [1/2]')) {
         rec.methodSent = true;
-        try { proc.stdin.write('1\n'); } catch {}
-        pushLog(rec, 'Memilih autentikasi: Pairing Code.');
+        const isQr = rec.info.pairingMethod === 'qr';
+        try { proc.stdin.write((isQr ? '2' : '1') + '\n'); } catch {}
+        pushLog(rec, isQr ? 'Memilih autentikasi: QR Code.' : `Memilih autentikasi: Pairing Code untuk ${phone}.`);
       }
-      if (!rec.phoneSent && rec.buf.includes('Enter phone number:')) {
+      if (!rec.phoneSent && rec.info.pairingMethod !== 'qr' && rec.buf.includes('Enter phone number:')) {
         rec.phoneSent = true;
         try { proc.stdin.write(phone + '\n'); } catch {}
-        pushLog(rec, `Nomor WhatsApp tujuan: ${phone}`);
+        pushLog(rec, `Nomor WhatsApp penerima kode pairing: ${phone}`);
       }
 
       let idx;
@@ -251,6 +256,25 @@ async function main() {
         rec.buf = rec.buf.slice(idx + 1);
         const line = stripAnsi(rawLine).trim();
         if (!line) continue;
+
+        // logger.info('Scan visual QR matrix below:') → tangkap matriks QR dari stdout bot.
+        if (line.includes('Scan visual QR matrix below:')) {
+          rec.capturingQr = true;
+          rec.qrLines = [];
+          pushLog(rec, 'QR code siap discan dari halaman website.');
+          continue;
+        }
+        if (rec.capturingQr) {
+          const clean = stripAnsi(rawLine).replace(/\s+$/, '');
+          if (/^[█▀▄ ]+$/.test(clean) && clean.trim() !== '') {
+            if (rec.qrLines.length < 80) {
+              rec.qrLines.push(clean);
+              rec.qr = rec.qrLines.join('\n');
+            }
+            continue;
+          }
+          if (rec.qrLines.length) rec.capturingQr = false;
+        }
 
         // logger.pairingCode() mencetak baris "Code   : 1234 - 5678" di dalam kotak.
         const codeMatch = line.match(/^│\s*Code\s*:\s*([0-9][0-9\s-]*)/);
@@ -303,7 +327,8 @@ async function main() {
     // Jangan pernah mengembalikan info/config (berisi kyyzz.apikey) ke response.
     return {
       ok: true, orderId, status: rec.status,
-      hasCode: !!rec.code, code: rec.code || null,
+      hasCode: !!rec.code, code: rec.code || null, qr: rec.qr || null,
+      pairingMethod: rec.info?.pairingMethod || 'code',
       phone: rec.phone, botJid: rec.botJid || null,
       expiresAt: rec.expiresAt, remainingSec: remaining, log: rec.log || [],
     };
@@ -341,6 +366,7 @@ async function main() {
         phone: normalizePhone(body.phone || config.ownerNumbers[0]),
         email: String(body.email || '').trim(),
         config,
+        pairingMethod: body.pairingMethod === 'qr' ? 'qr' : 'code',
         paket: String(body.paket || ''),
       });
       return send(res, 200, view(orderId, rec));
@@ -385,6 +411,7 @@ async function main() {
         else if (status !== 'linked' && status !== 'expired' && Date.now() > (st.expiresAt || 0)) status = 'expired';
         return send(res, 200, {
           ok: true, orderId, status, hasCode: !!st.code, code: st.code || null,
+          qr: null, pairingMethod: st.info?.pairingMethod || 'code',
           phone: st.phone, botJid: st.botJid || null, expiresAt: st.expiresAt,
           remainingSec: 0, log: [], fromDisk: true,
         });
