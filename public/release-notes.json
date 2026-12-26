@@ -1,14 +1,245 @@
 {
-  "version": "0.0.0",
-  "buildHash": "b509daf",
-  "generatedAt": "2026-12-26T15:33:43.994Z",
+  "generatedAt": "2026-12-26T15:51:30.496Z",
   "items": [
     {
-      "hash": "b509daf0e4fb2c026a2bc92e89290dfab7d8c474",
-      "short": "b509daf",
-      "title": "APK debug Boosteryuk hasil build runner (workflow android-apk)",
-      "date": "2026-12-26T15:05:31+00:00",
-      "kind": "Update Patch"
+      "id": "pr-222",
+      "pr": 222,
+      "kind": "Update Patch",
+      "message": "Update Patch #222"
+    },
+    {
+      "id": "pr-221",
+      "pr": 221,
+      "kind": "Update Patch",
+      "message": "Update Patch #221"
+    },
+    {
+      "id": "pr-220",
+      "pr": 220,
+      "kind": "Update Patch",
+      "message": "Update Patch #220"
+    },
+    {
+      "id": "pr-219",
+      "pr": 219,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #219"
+    },
+    {
+      "id": "pr-218",
+      "pr": 218,
+      "kind": "Update Patch",
+      "message": "Update Patch #218"
+    },
+    {
+      "id": "pr-217",
+      "pr": 217,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #217"
+    },
+    {
+      "id": "pr-216",
+      "pr": 216,
+      "kind": "Update Patch",
+      "message": "Update Patch #216"
+    },
+    {
+      "id": "pr-215",
+      "pr": 215,
+      "kind": "Update Patch",
+      "message": "Update Patch #215"
+    },
+    {
+      "id": "pr-214",
+      "pr": 214,
+      "kind": "Update Patch",
+      "message": "Update Patch #214"
+    },
+    {
+      "id": "pr-213",
+      "pr": 213,
+      "kind": "Update Patch",
+      "message": "Update Patch #213"
+    },
+    {
+      "id": "pr-212",
+      "pr": 212,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #212"
+    },
+    {
+      "id": "pr-211",
+      "pr": 211,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #211"
+    },
+    {
+      "id": "pr-210",
+      "pr": 210,
+      "kind": "Update Patch",
+      "message": "Update Patch #210"
+    },
+    {
+      "id": "pr-209",
+      "pr": 209,
+      "kind": "Update Patch",
+      "message": "Update Patch #209"
+    },
+    {
+      "id": "pr-208",
+      "pr": 208,
+      "kind": "Update Patch",
+      "message": "Update Patch #208"
+    },
+    {
+      "id": "pr-207",
+      "pr": 207,
+      "kind": "Update Patch",
+      "message": "Update Patch #207"
+    },
+    {
+      "id": "pr-206",
+      "pr": 206,
+      "kind": "Update Patch",
+      "message": "Update Patch #206"
+    },
+    {
+      "id": "pr-205",
+      "pr": 205,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #205"
+    },
+    {
+      "id": "pr-204",
+      "pr": 204,
+      "kind": "Update Patch",
+      "message": "Update Patch #204"
+    },
+    {
+      "id": "pr-203",
+      "pr": 203,
+      "kind": "Update Patch",
+      "message": "Update Patch #203"
+    },
+    {
+      "id": "pr-202",
+      "pr": 202,
+      "kind": "Update Patch",
+      "message": "Update Patch #202"
+    },
+    {
+      "id": "pr-201",
+      "pr": 201,
+      "kind": "Update Patch",
+      "message": "Update Patch #201"
+    },
+    {
+      "id": "pr-200",
+      "pr": 200,
+      "kind": "Update Patch",
+      "message": "Update Patch #200"
+    },
+    {
+      "id": "pr-199",
+      "pr": 199,
+      "kind": "Update Patch",
+      "message": "Update Patch #199"
+    },
+    {
+      "id": "pr-198",
+      "pr": 198,
+      "kind": "Update Patch",
+      "message": "Update Patch #198"
+    },
+    {
+      "id": "pr-197",
+      "pr": 197,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #197"
+    },
+    {
+      "id": "pr-196",
+      "pr": 196,
+      "kind": "Update Patch",
+      "message": "Update Patch #196"
+    },
+    {
+      "id": "pr-195",
+      "pr": 195,
+      "kind": "Update Patch",
+      "message": "Update Patch #195"
+    },
+    {
+      "id": "pr-194",
+      "pr": 194,
+      "kind": "Update Patch",
+      "message": "Update Patch #194"
+    },
+    {
+      "id": "pr-193",
+      "pr": 193,
+      "kind": "Update Patch",
+      "message": "Update Patch #193"
+    },
+    {
+      "id": "pr-192",
+      "pr": 192,
+      "kind": "Update Patch",
+      "message": "Update Patch #192"
+    },
+    {
+      "id": "pr-191",
+      "pr": 191,
+      "kind": "Update Patch",
+      "message": "Update Patch #191"
+    },
+    {
+      "id": "pr-190",
+      "pr": 190,
+      "kind": "Update Patch",
+      "message": "Update Patch #190"
+    },
+    {
+      "id": "pr-189",
+      "pr": 189,
+      "kind": "Update Patch",
+      "message": "Update Patch #189"
+    },
+    {
+      "id": "pr-188",
+      "pr": 188,
+      "kind": "Update Patch",
+      "message": "Update Patch #188"
+    },
+    {
+      "id": "pr-187",
+      "pr": 187,
+      "kind": "Update Patch",
+      "message": "Update Patch #187"
+    },
+    {
+      "id": "pr-186",
+      "pr": 186,
+      "kind": "Update Patch",
+      "message": "Update Patch #186"
+    },
+    {
+      "id": "pr-185",
+      "pr": 185,
+      "kind": "Update Patch",
+      "message": "Update Patch #185"
+    },
+    {
+      "id": "pr-184",
+      "pr": 184,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #184"
+    },
+    {
+      "id": "pr-183",
+      "pr": 183,
+      "kind": "Update Patch",
+      "message": "Update Patch #183"
     }
   ]
 }
