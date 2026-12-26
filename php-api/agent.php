@@ -51,6 +51,21 @@ function vps($method, $pathUrl, $token, $json = null) {
 
 $action = $_GET['action'] ?? '';
 
+// Diagnostic tanpa token & tanpa DB: cek PHP → Cloudflare Tunnel → bot/server.js.
+if ($action === 'ping') {
+    $cfg = agent_vps_credentials();
+    list($code, $body, $err) = agent_vps_request('GET', '/health', null, 8);
+    $health = json_decode($body, true);
+    out([
+        'ok'         => empty($err) && $code === 200 && !empty($health['ok']),
+        'configready'=> $cfg['token'] !== '',
+        'origin'     => $cfg['origin'],
+        'http'       => $code,
+        'error'      => $err ?: null,
+        'vps'        => is_array($health) ? $health : null,
+    ]);
+}
+
 /**
  * Pastikan order milik user yang login (token -> sessions -> riwayat_pesanan).
  * Mencegah orang lain melihat log / mengirim ulang kode pairing order milik user lain.
