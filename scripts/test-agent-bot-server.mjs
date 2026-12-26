@@ -6,6 +6,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+// Pastikan closure $arr() di agent_order.php menangkap $str (bila tidak, PHP 8 melempar
+// "Value of type null is not callable" saat array_map memanggil $str).
+const orderPhp = fs.readFileSync('php-api/agent_order.php', 'utf8');
+assert.match(orderPhp, /\$arr\s*=\s*function\s*\([^)]*\)\s*use\s*\([^)]*\$str[^)]*\)/, 'closure $arr menangkap $str');
+assert.match(orderPhp, /\$str\s*=\s*function\s*\([^)]*\)\s*use\s*\([^)]*\$cut[^)]*\)/, 'closure $str menangkap $cut');
+
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-bot-connector-'));
 const botDir = path.join(tmp, 'hsin-master');
 fs.mkdirSync(path.join(botDir, 'utils'), { recursive: true });
