@@ -14,12 +14,13 @@ interface ReleaseNotes {
   items: ReleaseNote[];
 }
 
-const LIMIT = 50;
-const SEEN_KEY = 'boosteryuk_release_notes_v3_seen';
-const CACHE_KEY = 'boosteryuk_release_notes_v3_cache';
+const LIMIT = 10;
+const SEEN_KEY = 'boosteryuk_release_notes_v4_seen';
+const CACHE_KEY = 'boosteryuk_release_notes_v4_cache';
 const LEGACY_KEYS = [
   'boosteryuk_release_notes_seen', 'boosteryuk_release_notes_cache',
   'boosteryuk_release_notes_v2_seen', 'boosteryuk_release_notes_v2_cache',
+  'boosteryuk_release_notes_v3_seen', 'boosteryuk_release_notes_v3_cache',
 ];
 const CACHE_TTL = 10 * 60 * 1000; // 10 menit, agar tidak kena rate-limit GitHub API
 const REPO_API = `https://api.github.com/repos/Dzbot01/boosteryuk.com/pulls?state=closed&per_page=${LIMIT}&sort=updated&direction=desc`;
@@ -47,9 +48,9 @@ const FEATURE_RULES: [RegExp, string][] = [
 ];
 
 function classify(subject = ''): ReleaseNote['kind'] {
-  const s = subject.toLowerCase();
-  if (/\b(fix|hotfix|bug|error|perbaiki|perbakki|perbaikan|memperbaiki|solve)\b/.test(s)) return 'Fix Bug';
-  if (/\b(versi|version|release|rilis|bump|v\d+\.\d+)\b/.test(s)) return 'Versi';
+  const s = subject.trim().toLowerCase();
+  if (/^(fix|hotfix|perbaiki|perbakki|perbaikan|memperbaiki|solve)\b/.test(s)) return 'Fix Bug';
+  if (/^(versi|version|release|rilis|bump)\b/.test(s)) return 'Versi';
   return 'Update Patch';
 }
 
@@ -86,7 +87,7 @@ async function loadNotes(): Promise<ReleaseNotes> {
   try {
     const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
     if (cached?.at && Date.now() - cached.at < CACHE_TTL && Array.isArray(cached.notes?.items)) {
-      return cached.notes as ReleaseNotes;
+      return { ...cached.notes, items: cached.notes.items.slice(0, LIMIT) } as ReleaseNotes;
     }
   } catch {}
 
@@ -133,7 +134,7 @@ async function loadNotes(): Promise<ReleaseNotes> {
 
 /**
  * Tombol menu Playground diganti ikon message.svg.
- * Klik → kartu floating vertikal ke bawah tepat di bawah ikon, maksimal 50 pesan
+ * Klik → kartu floating vertikal ke bawah tepat di bawah ikon, maksimal 10 pesan
  * "Update Patch #222" / "Versi #..." / "Fix Bug #219 · <fitur>" dengan tanggal rilis
  * (bulan, tanggal, tahun), tanpa detail repo/branch/commit mentah.
  * Animasi SVG HANYA berjalan bila ada pesan baru yang belum dilihat user.
