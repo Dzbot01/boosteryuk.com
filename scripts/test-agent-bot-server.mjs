@@ -81,8 +81,9 @@ try {
   const unauth = await fetch(`http://127.0.0.1:${port}/session/ORD1`);
   assert.equal(unauth.status, 401, 'token wajib');
 
-  const [badCode] = await api('POST', '/session', { orderId: 'BAD', email: 'a@b.com', config: { botName: 'x' } });
+  const [badCode, badRes] = await api('POST', '/session', { orderId: 'BAD', email: 'a@b.com', config: { botName: 'x' } });
   assert.equal(badCode, 400, 'config tidak valid ditolak');
+  assert.match(badRes.message, /ownerNumbers|kyyzz\.apikey/, 'alasan field wajib jelas');
 
   const [s1, r1] = await api('POST', '/session', { orderId: 'ORD1', email: 'a@b.com', config: makeConfig('Bot Satu', 'KEY_ONE') });
   assert.equal(s1, 200, srvLog);

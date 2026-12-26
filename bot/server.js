@@ -105,9 +105,9 @@ async function main() {
     try { return JSON.parse(fs.readFileSync(path.join(sessionDir(orderId), 'state.json'), 'utf8')); } catch { return null; }
   }
 
-  /** Validasi & normalisasi config.json hasil form order. */
+  /** Validasi & normalisasi config.json hasil form order → [config|null, alasan] */
   function normalizeConfig(raw) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [null, 'config bukan objek'];
     const str = (v, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
     const arr = (v, max = 40) => Array.isArray(v)
       ? v.slice(0, max).map((x) => str(x)).filter(Boolean)
@@ -124,8 +124,17 @@ async function main() {
     const perm = messages.permission && typeof messages.permission === 'object' ? messages.permission : {};
     const single = str(prefix.single, 10);
     const apikey = str(kyyzz.apikey, 300);
-    if (!botName || !ownerName || !botVersion || !channelID || !nums.length || !single || !apikey) return null;
-    return {
+    const missing = [
+      !botName && 'botName',
+      !ownerName && 'ownerName',
+      !botVersion && 'botVersion',
+      !channelID && 'channelID',
+      !nums.length && 'ownerNumbers (minimal 9 digit)',
+      !single && 'prefix.single',
+      !apikey && 'kyyzz.apikey',
+    ].filter(Boolean);
+    if (missing.length) return [null, 'Field config wajib kosong/tidak valid: ' + missing.join(', ')];
+    const result = {
       botName,
       ownerName,
       botVersion,
@@ -146,6 +155,7 @@ async function main() {
         },
       },
     };
+    return [result, null];
   }
 
   /** Siapkan folder sesi: symlink source bot (baca saja) + config.json & database milik user. */
@@ -348,6 +358,7 @@ async function main() {
   }
 
   const server = http.createServer(async (req, res) => {
+    try {
     const url = new URL(req.url, 'http://localhost');
     const parts = url.pathname.split('/').filter(Boolean);
 
@@ -357,10 +368,10 @@ async function main() {
     // POST /session
     if (req.method === 'POST' && parts.length === 1 && parts[0] === 'session') {
       const body = await readBody(req);
-      const config = normalizeConfig(body.config);
+      const [config, cfgErr] = normalizeConfig(body.config);
       const orderId = safeId(body.orderId);
       if (!orderId) return send(res, 400, { ok: false, message: 'orderId tidak valid' });
-      if (!config) return send(res, 400, { ok: false, message: 'config.json bot tidak valid / belum lengkap' });
+      if (!config) return send(res, 400, { ok: false, message: 'config.json bot tidak valid: ' + cfgErr });
       if (sessions.has(orderId)) stopBot(orderId);
       const rec = startBot(orderId, {
         phone: normalizePhone(body.phone || config.ownerNumbers[0]),
@@ -389,8 +400,8 @@ async function main() {
     if (req.method === 'POST' && parts.length === 3 && parts[0] === 'session' && parts[2] === 'config') {
       const orderId = safeId(parts[1]);
       const body = await readBody(req);
-      const config = normalizeConfig(body.config);
-      if (!orderId || !config) return send(res, 400, { ok: false, message: 'orderId / config tidak valid' });
+      const [config, cfgErr] = normalizeConfig(body.config);
+      if (!orderId || !config) return send(res, 400, { ok: false, message: 'orderId / config tidak valid' + (cfgErr ? ': ' + cfgErr : '') });
       const rec = sessions.get(orderId) || readState(orderId);
       if (!rec || !rec.info) return send(res, 404, { ok: false, message: 'Sesi tidak ditemukan' });
       prepareSession(orderId, config);
@@ -428,6 +439,10 @@ async function main() {
     }
 
     return send(res, 404, { ok: false, message: 'Not found' });
+    } catch (e) {
+      console.error(`[${req.method} ${req.url}] error:`, e);
+      if (!res.headersSent) send(res, 500, { ok: false, message: 'Connector error: ' + (e?.message || String(e)) });
+    }
   });
 
   function restoreLinkedAgents() {
