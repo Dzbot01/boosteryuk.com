@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Bell, User } from 'lucide-react';
+import ReleaseNotesButton from './ReleaseNotesButton';
 import HamburgerToggle from './HamburgerToggle';
 import BottomNavbar from './BottomNavbar';
 import UserAvatar from './UserAvatar';
@@ -97,15 +98,7 @@ export default function PpobHeader({
             <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-[#2563EB]" />
           </button>
         )}
-        {!IS_CHILD_PANEL && (
-          <Link
-            to="/playground"
-            aria-label="Playground"
-            className="hidden shrink-0 rounded-lg px-1.5 py-1 text-[13px] font-extrabold tracking-tight text-white transition-transform active:scale-95 sm:inline-flex"
-          >
-            Playground
-          </Link>
-        )}
+        {!IS_CHILD_PANEL && <ReleaseNotesButton onDark />}
         <BottomNavbar placement="header" onDark />
         <HamburgerToggle open={menuOpen} onToggle={onToggleMenu} label={menuOpen ? 'Tutup menu' : 'Buka menu'} className="h-11 w-11 shrink-0 text-white" />
       </div>
