@@ -14,28 +14,12 @@
  * Tidak ada refund untuk status lain/404 (mis. agen lama yang belum tercatat di VPS baru).
  */
 
-/** GET status sesi agen dari VPS. @return array|null */
+if (!function_exists('agent_vps_request')) require_once __DIR__ . '/agent_vps.php';
+
+/** GET status sesi agen dari bot/server.js di VPS bot. @return array|null */
 function agent_vps_status($orderId) {
-    $token = getenv('AGENT_TOKEN') ?: '';
-    $origin = getenv('AGENT_ORIGIN') ?: '';
-    if ((!$token || !$origin) && is_file(__DIR__ . '/agent_config.php')) {
-        $cfg = include __DIR__ . '/agent_config.php';
-        if (is_array($cfg)) {
-            if (!$token && !empty($cfg['token'])) $token = $cfg['token'];
-            if (!$origin && !empty($cfg['origin'])) $origin = $cfg['origin'];
-        }
-    }
-    if (!$token) return null;
-    $origin = rtrim($origin ?: 'https://wa-origin.boosteryuk.com', '/');
-    $ch = curl_init($origin . '/session/' . rawurlencode($orderId));
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 10,
-        CURLOPT_SSL_VERIFYPEER => false,
-        CURLOPT_HTTPHEADER => ['x-agent-token: ' . $token, 'Accept: application/json'],
-    ]);
-    $body = curl_exec($ch);
-    curl_close($ch);
+    list($code, $body, $err) = agent_vps_request('GET', '/session/' . rawurlencode($orderId), null, 10);
+    if ($err || ($code != 200 && $code != 404)) return null;
     $j = $body ? json_decode($body, true) : null;
     return is_array($j) ? $j : null;
 }

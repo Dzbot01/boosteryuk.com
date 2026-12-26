@@ -4,14 +4,6 @@ import type { AgentBotConfig } from '../data/agentBotConfig';
 // lewat Cloudflare tunnel. Token disimpan server-side (tidak di browser).
 const API_BASE = MAIN_API;
 
-export interface AgentCreate {
-  orderId: string;
-  phone: string;
-  email: string;
-  nama?: string;
-  paket?: string;
-}
-
 /** expired = 10 menit tanpa tautan → bot dihentikan & saldo dikembalikan di database. */
 export type AgentStatus = 'starting' | 'pairing' | 'linked' | 'closed' | 'expired';
 
@@ -28,6 +20,7 @@ export interface AgentOrderResult {
   message?: string;
   orderId?: string;
   status?: AgentStatus;
+  code?: string | null;
   new_balance?: number;
   serviceName?: string;
   price?: number;
@@ -71,18 +64,13 @@ async function post(action: string, body: unknown): Promise<any> {
   }
 }
 
-/** Mulai sesi agen → VPS spawn bot + kirim kode pairing ke email. */
-export function createAgent(body: AgentCreate) {
-  return post('create', body);
-}
-
-/** Minta kode pairing baru (restart sesi). */
+/** Minta kode pairing baru (restart sesi bot di VPS). */
 export function resendAgentCode(orderId: string) {
   return post('resend', { orderId, token: authToken() });
 }
 
-/** Cek status sesi (starting | pairing | linked | closed). */
-export async function getAgentStatus(orderId: string): Promise<{ ok: boolean; status?: AgentStatus; hasCode?: boolean; phone?: string; log?: string[]; message?: string; remainingSec?: number; refunded?: boolean; refund_amount?: number; new_balance?: number }> {
+/** Cek status sesi (starting | pairing | linked | closed | expired) dari bot/server.js. */
+export async function getAgentStatus(orderId: string): Promise<{ ok: boolean; status?: AgentStatus; hasCode?: boolean; code?: string | null; botJid?: string | null; phone?: string; log?: string[]; message?: string; remainingSec?: number; refunded?: boolean; refund_amount?: number; new_balance?: number }> {
   try {
     const r = await fetch(`${API_BASE}/agent.php?action=status&id=${encodeURIComponent(orderId)}&token=${encodeURIComponent(authToken())}`);
     return await r.json();

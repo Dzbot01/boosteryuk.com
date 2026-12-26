@@ -2,8 +2,8 @@
 /**
  * agent_order.php — Order "Sewa Agen AI" dengan pemotongan saldo REAL di database.
  * Upload ke: https://boosteryuk.com/api/agent_order.php (satu folder dengan configdb.php,
- * agent_config.php). Format mengikuti order.php: token -> users, cek saldo, potong saldo,
- * simpan ke riwayat_pesanan. order.php TIDAK diubah.
+ * agent_config.php, agent_vps.php, agent_reminder.php). Format mengikuti order.php:
+ * token -> users, cek saldo, potong saldo, simpan ke riwayat_pesanan. order.php TIDAK diubah.
  *
  * POST JSON: { token, tier: 'starter'|'medium'|'bisnis', months: 1..12, config }
  *   config = konfigurasi bot berbentuk persis config.json (botName, ownerName, botVersion,
@@ -31,7 +31,8 @@ error_reporting(0);
 require 'configdb.php'; // menyediakan $conn (mysqli) + getUserIdByToken()
 require_once __DIR__ . '/riwayat_schema.php'; // kolom order_type, paket, durasi_bulan, jatuh_tempo, ...
 require_once __DIR__ . '/agent_reminder.php';
-require_once __DIR__ . '/child_panel_lib.php'; // markup harga child panel (subdomain) // jadwal email pengingat jatuh tempo (H-7/H-3/H-1/H)
+require_once __DIR__ . '/child_panel_lib.php'; // markup harga child panel (subdomain)
+require_once __DIR__ . '/agent_vps.php'; // klien HTTP bersama ke bot/server.js di VPS bot
 if (isset($conn) && $conn instanceof mysqli) $conn->set_charset('utf8mb4');
 
 function reply($data, $code = 200) {
@@ -227,45 +228,22 @@ function refund_and_fail($conn, $user_id, $price, $orderId, $msg) {
     reply(["ok" => false, "message" => "$msg Saldo sudah dikembalikan.", "orderId" => $orderId, "refunded" => true], 502);
 }
 
-/* ===== 5. Minta VPS membuat sesi agen (via tunnel) ===== */
-$AG_TOKEN  = getenv('AGENT_TOKEN') ?: '';
-$AG_ORIGIN = getenv('AGENT_ORIGIN') ?: '';
-if ((!$AG_TOKEN || !$AG_ORIGIN) && is_file(__DIR__ . '/agent_config.php')) {
-    $cfg = include __DIR__ . '/agent_config.php';
-    if (is_array($cfg)) {
-        if (!$AG_TOKEN && !empty($cfg['token']))  $AG_TOKEN  = $cfg['token'];
-        if (!$AG_ORIGIN && !empty($cfg['origin'])) $AG_ORIGIN = $cfg['origin'];
-    }
-}
-if (!$AG_ORIGIN) $AG_ORIGIN = 'https://wa-origin.boosteryuk.com';
-if (!$AG_TOKEN) refund_and_fail($conn, $user_id, $price, $orderId, "Server agen belum dikonfigurasi (agent_config.php).");
+/* ===== 5. Minta VPS bot membuat SESI BARU + config.json milik user ini ===== */
+$vpsCfg = agent_vps_credentials();
+if (!$vpsCfg['token']) refund_and_fail($conn, $user_id, $price, $orderId, "Server agen belum dikonfigurasi (agent_config.php / AGENT_TOKEN).");
 
-$payload = json_encode([
+list($code, $resp, $cerr) = agent_vps_request('POST', '/session', [
     'orderId' => $orderId,
     'phone'   => $phone,
     'email'   => $user['email'],
-    'config'  => $config,
+    'config'  => $config, // persis config.json bot, dipakai bot/server.js menulis config.json per sesi
     'paket'   => "WhatsApp {$tier['name']}",
-], JSON_UNESCAPED_UNICODE);
-$ch = curl_init(rtrim($AG_ORIGIN, '/') . '/session');
-curl_setopt_array($ch, [
-    CURLOPT_POST => 1,
-    CURLOPT_POSTFIELDS => $payload,
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_TIMEOUT => 25,
-    CURLOPT_SSL_VERIFYPEER => false,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'x-agent-token: ' . $AG_TOKEN],
-]);
-$resp = curl_exec($ch);
-$code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-$cerr = curl_error($ch);
-curl_close($ch);
-$vps = $resp ? json_decode($resp, true) : null;
+], 25);
+$vps = agent_vps_relay($code, $resp);
 
 if (!$vps || empty($vps['ok'])) {
     $why = $cerr ?: ($vps['message'] ?? "VPS HTTP $code");
-    if ($code == 530) $why = 'Tunnel VPS belum aktif (Cloudflare 530).';
-    refund_and_fail($conn, $user_id, $price, $orderId, "Gagal menyiapkan agen: $why.");
+    refund_and_fail($conn, $user_id, $price, $orderId, "Gagal menyiapkan agen di VPS bot: $why.");
 }
 
 /* ===== Berhasil -> status proses ===== */

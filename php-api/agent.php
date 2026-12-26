@@ -3,13 +3,15 @@
  * agent.php — Proxy website -> VPS (Agen Sewa AI) lewat Cloudflare tunnel.
  * Upload ke: https://boosteryuk.com/api/agent.php
  *
- * Token & origin disimpan DI SERVER (bukan browser). Set salah satu:
- *   - env: AGENT_TOKEN, AGENT_ORIGIN
+ * Token & origin disimpan DI SERVER (bukan browser), dibaca lewat agent_vps.php:
+ *   - env: AGENT_TOKEN, AGENT_ORIGIN (atau AGENT_BOT_ORIGIN)
  *   - atau file api/agent_config.php :  <?php return ['token'=>'...','origin'=>'https://wa-origin.boosteryuk.com'];
  *
  * Aksi (?action=):
- *   - resend  POST {token, orderId}      -> kirim kode pairing baru (hanya pemilik order)
- *   - status  GET  ?id=<orderId>&token=  -> { status, hasCode, phone, log, remainingSec, refunded? } (hanya pemilik order)
+ *   - resend  POST {token, orderId}      -> reset email pairing & minta kode baru ke VPS bot (hanya pemilik order)
+ *   - status  GET  ?id=<orderId>&token=  -> { status, hasCode, code, phone, botJid, log, remainingSec, refunded? }
+ *             Bila VPS mengeluarkan kode pairing, PHP mengirimkannya ke email user sekali
+ *             (agent_reminder.php → agent_pairing_mail).
  *             status 'expired' (10 menit tanpa tautan) → saldo dikembalikan di database (agent_lifecycle.php)
  *   (create dinonaktifkan — pemesanan + potong saldo lewat agent_order.php)
  */
@@ -35,45 +37,16 @@ register_shutdown_function(function () {
     }
 });
 
-$TOKEN = getenv('AGENT_TOKEN') ?: '';
-$ORIGIN = getenv('AGENT_ORIGIN') ?: '';
-if ((!$TOKEN || !$ORIGIN) && is_file(__DIR__ . '/agent_config.php')) {
-    $cfg = include __DIR__ . '/agent_config.php';
-    if (is_array($cfg)) {
-        if (!$TOKEN && !empty($cfg['token'])) $TOKEN = $cfg['token'];
-        if (!$ORIGIN && !empty($cfg['origin'])) $ORIGIN = $cfg['origin'];
-    }
-}
-if (!$ORIGIN) $ORIGIN = 'https://wa-origin.boosteryuk.com';
+require_once __DIR__ . '/agent_vps.php';
+$cfg = agent_vps_credentials();
+$TOKEN = $cfg['token'];
+$ORIGIN = $cfg['origin'];
 if (!$TOKEN) out(['ok' => false, 'message' => 'AGENT_TOKEN belum diset di server (agent_config.php / env).']);
 
-/** Ubah balasan VPS jadi JSON; beri petunjuk jelas untuk error Cloudflare/tunnel. */
-function relay($code, $body) {
-    $j = json_decode($body, true);
-    if (is_array($j)) return $j;
-    $hint = '';
-    if ($code == 530 || $code == 1033) $hint = ' — Cloudflare 530: tunnel "wa-origin" belum aktif. Jalankan cloudflared di VPS & buat route DNS.';
-    elseif ($code == 502 || $code == 504) $hint = ' — tunnel aktif tapi server.js (port 8080) tidak merespons. Cek pm2/status server agen.';
-    elseif ($code >= 500) $hint = ' — origin/VPS tidak terjangkau.';
-    return ['ok' => false, 'message' => "VPS HTTP $code$hint"];
-}
-
+function relay($code, $body) { return agent_vps_relay($code, $body); }
 function vps($method, $pathUrl, $token, $json = null) {
-    $url = rtrim($pathUrl, '/');
-    $headers = ['x-agent-token: ' . $token, 'Accept: application/json'];
-    if (function_exists('curl_init')) {
-        $ch = curl_init($url);
-        $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_SSL_VERIFYPEER => false, CURLOPT_HTTPHEADER => $headers];
-        if ($method === 'POST') { $o[CURLOPT_POST] = true; $o[CURLOPT_POSTFIELDS] = $json !== null ? json_encode($json) : ''; $headers[] = 'Content-Type: application/json'; $o[CURLOPT_HTTPHEADER] = $headers; }
-        curl_setopt_array($ch, $o);
-        $body = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
-        return [$body === false ? 0 : $code, $body === false ? '' : $body, $err];
-    }
-    $ctx = ['http' => ['method' => $method, 'header' => implode("\r\n", array_merge($headers, ['Content-Type: application/json'])), 'timeout' => 30, 'ignore_errors' => true], 'ssl' => ['verify_peer' => false, 'verify_peer_name' => false]];
-    if ($json !== null) $ctx['http']['content'] = json_encode($json);
-    $body = @file_get_contents($url, false, stream_context_create($ctx));
-    $code = 0; if (isset($http_response_header)) foreach ($http_response_header as $h) if (preg_match('#^HTTP/\S+\s+(\d+)#', $h, $m)) $code = (int)$m[1];
-    return [$body === false ? 0 : $code, $body === false ? '' : $body, $body === false ? 'request gagal' : ''];
+    $path = parse_url($pathUrl, PHP_URL_PATH) ?: '';
+    return agent_vps_request($method, $path, $json, 30);
 }
 
 $action = $_GET['action'] ?? '';
@@ -114,8 +87,13 @@ if ($action === 'resend') {
     $own = require_owner($in['token'] ?? '', $orderId);
     if ($own['status'] === 'batal') out(['ok' => false, 'status' => 'expired', 'message' => 'Waktu tautan sudah habis dan saldo sudah dikembalikan. Silakan pesan ulang.'], 410);
     list($code, $body, $err) = vps('POST', "$ORIGIN/session/$orderId/resend", $TOKEN, []);
-    if ($code === 0) out(['ok' => false, 'message' => 'Tidak bisa menghubungi VPS: ' . $err]);
-    out(relay($code, $body));
+    if ($code === 0) out(['ok' => false, 'message' => 'Tidak bisa menghubungi VPS bot: ' . $err]);
+    $res = relay($code, $body);
+    if (!empty($res['ok'])) {
+        require_once __DIR__ . '/agent_reminder.php';
+        agent_pairing_mail_reset($GLOBALS['conn'] ?? null, $orderId);
+    }
+    out($res);
 }
 
 if ($action === 'status') {
@@ -123,8 +101,18 @@ if ($action === 'status') {
     if (!$orderId) out(['ok' => false, 'message' => 'id wajib.'], 400);
     $own = require_owner($_GET['token'] ?? '', $orderId);
     list($code, $body, $err) = vps('GET', "$ORIGIN/session/$orderId", $TOKEN);
-    if ($code === 0) out(['ok' => false, 'message' => 'Tidak bisa menghubungi VPS: ' . $err]);
+    if ($code === 0) out(['ok' => false, 'message' => 'Tidak bisa menghubungi VPS bot: ' . $err]);
     $res = relay($code, $body);
+    // Kode pairing baru dari bot/server.js → kirim ke email user (idempoten per kode).
+    if (!empty($res['ok']) && !empty($res['code']) && !empty($GLOBALS['conn'])) {
+        require_once __DIR__ . '/agent_reminder.php';
+        $st = $GLOBALS['conn']->prepare("SELECT u.email FROM riwayat_pesanan r JOIN users u ON u.id = r.user_id WHERE r.order_id = ? LIMIT 1");
+        $st->bind_param('s', $orderId);
+        $st->execute();
+        $email = (string)($st->get_result()->fetch_assoc()['email'] ?? '');
+        $st->close();
+        if ($email !== '') agent_pairing_mail($GLOBALS['conn'], $orderId, $email, $res['code'], $res['phone'] ?? '');
+    }
     // linked → riwayat 'selesai'; expired (10 menit tanpa tautan) → refund saldo di DATABASE.
     if (!empty($GLOBALS['conn'])) {
         require_once __DIR__ . '/agent_lifecycle.php';
