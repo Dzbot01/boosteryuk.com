@@ -177,6 +177,8 @@ Semua endpoint kecuali `/health` wajib header `x-agent-token`.
 
 | Gejala | Penyebab & solusi |
 |---|---|
+| Order balas **HTTP 500** | **Bukan masalah tunnel** (tunnel mati hanya menghasilkan 502/530 + saldo kembali). Buka `https://boosteryuk.com/api/agent.php?action=ping`: bila `ok:true` berarti PHP↔tunnel↔`bot/server.js` sudah tersambung, jadi 500 berasal dari PHP/hosting. Penyebab paling sering: **`agent_vps.php` belum di-upload ke `/api`**, `agent_config.php` belum ada, atau `INSERT riwayat_pesanan` gagal (kolom `detail`/`order_type` belum ada). Setelah upload ulang `agent_order.php` terbaru, pesan error asli akan tampil di halaman order |
+| `agent.php?action=ping` → `ok:false`, `http:0` / `error` | Cek `bot_origin`/`origin` & `token` di `agent_config.php`, lalu verifikasi `curl https://<subdomain>/health` dari luar VPS |
 | `Cloudflare 530` / order gagal + saldo kembali | Tunnel belum aktif. Cek `cloudflared tunnel list`, `pm2 logs agent-connector`, dan DNS route |
 | `VPS HTTP 502 / 504` | Tunnel aktif tapi `server.js` mati. Cek `pm2 status`, `curl http://127.0.0.1:8787/health` |
 | `Token tidak valid` (401) | `AGENT_TOKEN`/`server-config.json` di VPS ≠ `token` di `agent_config.php` |
