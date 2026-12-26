@@ -100,13 +100,35 @@ function agent_mark_linked($conn, $orderId, $uid) {
 
 /**
  * Sinkron satu order dengan status VPS. $vps boleh diisi bila sudah diambil (hemat 1 request).
+ * Bila VPS melaporkan 'expired' ATAU sesi tidak ada/terputus namun batas 10 menit pairing
+ * sudah lewat (mis. VPS restart sebelum tertaut / bot crash / belum pernah dapat kode),
+ * order otomatis 'batal' + saldo dikembalikan. Status 'stopped' tidak di-refund.
  * @return array ['status'=>?string, 'refunded'=>bool, 'amount'=>float]
  */
 function agent_sync_order($conn, $orderId, $uid, $vps = null) {
     $vps = $vps ?: agent_vps_status($orderId);
     $status = is_array($vps) && !empty($vps['ok']) ? ($vps['status'] ?? null) : null;
-    if ($status === 'linked') agent_mark_linked($conn, $orderId, $uid);
-    if ($status === 'expired') return ['status' => $status] + agent_refund_expired($conn, $orderId, $uid);
+    if ($status === 'linked') {
+        agent_mark_linked($conn, $orderId, $uid);
+        return ['status' => $status, 'refunded' => false, 'amount' => 0];
+    }
+    if ($status === 'stopped') {
+        return ['status' => $status, 'refunded' => false, 'amount' => 0];
+    }
+    if ($status === 'expired') {
+        return ['status' => $status] + agent_refund_expired($conn, $orderId, $uid);
+    }
+    // Fallback bila VPS tidak punya sesi / bot berhenti sebelum sempat tertaut:
+    // cek usia order terhadap batas tunggu pairing (10 menit + toleransi 2 menit).
+    $st = $conn->prepare("SELECT UNIX_TIMESTAMP(created_at) AS ts FROM riwayat_pesanan
+                          WHERE order_id = ? AND user_id = ? AND status IN ('pending','proses') LIMIT 1");
+    $st->bind_param('si', $orderId, $uid);
+    $st->execute();
+    $ts = (int)($st->get_result()->fetch_assoc()['ts'] ?? 0);
+    $st->close();
+    if ($ts && (time() - $ts) > 12 * 60) {
+        return ['status' => 'expired'] + agent_refund_expired($conn, $orderId, $uid);
+    }
     return ['status' => $status, 'refunded' => false, 'amount' => 0];
 }
 
@@ -123,4 +145,15 @@ function agent_sync_user($conn, $uid) {
     $out = [];
     foreach ($rows as $r) $out[$r['order_id']] = agent_sync_order($conn, $r['order_id'], (int)$uid);
     return $out;
+}
+
+/** Ambil status bot VPS untuk daftar order aktif (untuk tombol Stop/Restart di Agen AI Saya). */
+function agent_bot_status_map($orderIds) {
+    $map = [];
+    foreach ((array)$orderIds as $id) {
+        $v = agent_vps_status($id);
+        if ($v === null) break; // VPS tidak terjangkau: jangan ulangi timeout berpuluh kali
+        if (is_array($v) && !empty($v['ok'])) $map[$id] = (string)($v['status'] ?? '');
+    }
+    return $map;
 }

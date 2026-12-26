@@ -11,7 +11,7 @@ import { buildAgentBotConfig, DEFAULT_AGENT_BOT_FORM, type AgentBotFormValues } 
 import aiAgent from '../assets/ai-agent.png';
 import { useAuth } from '../context/AuthContext';
 import { isValidEmail } from '../services/otp';
-import { orderAgent, resendAgentCode, getAgentStatus, getMyAgents, type MyAgent } from '../services/agentApi';
+import { orderAgent, resendAgentCode, getAgentStatus, getMyAgents, type AgentStatus, type MyAgent } from '../services/agentApi';
 
 const formatRupiah = (v: number) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(v);
@@ -95,7 +95,7 @@ export default function SewaAgenAiPage() {
   const [resending, setResending] = useState(false);
   const [pendingOrder, setPendingOrder] = useState<{ name: string; total: number; due: number } | null>(null);
   const orderIdRef = useRef<string>('');
-  const [waStatus, setWaStatus] = useState<'starting' | 'pairing' | 'linked' | 'closed' | 'expired'>('starting');
+  const [waStatus, setWaStatus] = useState<AgentStatus>('starting');
   // Sisa waktu tautan (detik) dari VPS; batas 10 menit.
   const [waRemaining, setWaRemaining] = useState<number | null>(null);
   const [refundInfo, setRefundInfo] = useState<string | null>(null);
@@ -196,40 +196,43 @@ export default function SewaAgenAiPage() {
     setPhase('pairing');
   };
 
-  // Polling status agen saat fase pairing -> kalau WA sudah tertaut, selesaikan pesanan.
+  // Polling status agen saat fase pairing -> linked = selesai; expired = refund & batal.
+  const checkPairing = useCallback(async () => {
+    if (!orderIdRef.current) return;
+    const r = await getAgentStatus(orderIdRef.current);
+    if (r.ok && r.status) {
+      setWaStatus(r.status);
+      if (Array.isArray(r.log)) setWaLog(r.log);
+      if (r.code) setWaCode(r.code);
+      if (r.qr) setWaQr(r.qr);
+      if (r.phone) setWaPhone(r.phone);
+      if (typeof r.remainingSec === 'number') setWaRemaining(r.remainingSec);
+      if (r.status === 'linked') finishOrder();
+      if (r.status === 'expired') {
+        // Saldo sudah dikembalikan & order jadi 'batal' di DATABASE (webhook VPS / agent_lifecycle.php).
+        setRefundInfo(
+          r.refunded
+            ? `Waktu tautan 10 menit habis tanpa kode/tautan WhatsApp. Bot dihentikan, order dibatalkan, dan saldo ${r.refund_amount ? formatRupiah(r.refund_amount) + ' ' : ''}sudah dikembalikan ke akunmu.`
+            : 'Waktu tautan 10 menit habis tanpa kode/tautan WhatsApp. Bot dihentikan dan order dibatalkan.',
+        );
+        void refresh();
+      }
+    }
+  }, [finishOrder, refresh]);
+
   useEffect(() => {
     if (phase !== 'pairing' || !orderIdRef.current) return;
-    const t = window.setInterval(async () => {
-      const r = await getAgentStatus(orderIdRef.current);
-      if (r.ok && r.status) {
-        setWaStatus(r.status);
-        if (Array.isArray(r.log)) setWaLog(r.log);
-        if (r.code) setWaCode(r.code);
-        if (r.qr) setWaQr(r.qr);
-        if (r.phone) setWaPhone(r.phone);
-        if (typeof r.remainingSec === 'number') setWaRemaining(r.remainingSec);
-        if (r.status === 'linked') { window.clearInterval(t); finishOrder(); }
-        if (r.status === 'expired') {
-          window.clearInterval(t);
-          // Saldo sudah dikembalikan di DATABASE oleh server → ambil ulang saldo terbaru.
-          setRefundInfo(
-            r.refunded
-              ? `Waktu tautan 10 menit habis. Bot dihentikan dan saldo ${r.refund_amount ? formatRupiah(r.refund_amount) + ' ' : ''}sudah dikembalikan ke akunmu.`
-              : 'Waktu tautan 10 menit habis. Bot dihentikan.',
-          );
-          void refresh();
-        }
-      }
-    }, 4000);
+    const t = window.setInterval(() => void checkPairing(), 4000);
     return () => window.clearInterval(t);
-  }, [phase, finishOrder]);
+  }, [phase, checkPairing]);
 
-  // Hitung mundur lokal di antara polling.
+  // Hitung mundur lokal; saat mencapai 0 langsung cek status agar refund tidak menunggu polling berikutnya.
   useEffect(() => {
-    if (phase !== 'pairing' || waRemaining === null || waRemaining <= 0) return;
+    if (phase !== 'pairing' || waRemaining === null) return;
+    if (waRemaining <= 0) { void checkPairing(); return; }
     const t = window.setTimeout(() => setWaRemaining((x) => (x === null ? x : Math.max(0, x - 1))), 1000);
     return () => window.clearTimeout(t);
-  }, [phase, waRemaining]);
+  }, [phase, waRemaining, checkPairing]);
 
   const resendCode = async () => {
     if (!orderIdRef.current) return;
@@ -581,7 +584,7 @@ function ProcessingCard({ steps, active }: { steps: string[]; active: number }) 
 
 function PairingCard(props: {
   email: string; phone: string;
-  status: 'starting' | 'pairing' | 'linked' | 'closed' | 'expired';
+  status: 'starting' | 'pairing' | 'linked' | 'closed' | 'expired' | 'stopped';
   remainingSec: number | null;
   refundInfo: string | null;
   onNewOrder: () => void;

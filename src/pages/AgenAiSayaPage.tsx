@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, RefreshCw, Copy, Check, CalendarClock, AlertTriangle, Loader2, Inbox } from 'lucide-react';
+import { Plus, RefreshCw, Copy, Check, CalendarClock, AlertTriangle, Loader2, Inbox, Settings2, Square, RotateCcw } from 'lucide-react';
 import aiAgent from '../assets/ai-agent.png';
 import Seo from '../components/Seo';
-import { getMyAgents, resendAgentCode, type MyAgent } from '../services/agentApi';
+import AgentConfigModal from '../components/AgentConfigModal';
+import { getMyAgents, resendAgentCode, stopAgentBot, restartAgentBot, type MyAgent } from '../services/agentApi';
 
 const rupiah = (n: number) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n || 0);
@@ -36,6 +37,8 @@ export default function AgenAiSayaPage() {
   const [tab, setTab] = useState<Tab>('aktif');
   const [copied, setCopied] = useState('');
   const [resending, setResending] = useState('');
+  const [busyId, setBusyId] = useState('');
+  const [editing, setEditing] = useState<MyAgent | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -80,6 +83,19 @@ export default function AgenAiSayaPage() {
     const r = await resendAgentCode(id);
     setResending('');
     setNotice(r?.ok ? { ok: true, msg: 'Kode pairing baru dikirim ke email kamu.' } : { ok: false, msg: r?.message || 'Gagal mengirim ulang kode.' });
+  };
+
+  const botAction = async (id: string, kind: 'stop' | 'restart') => {
+    setBusyId(id);
+    setNotice(null);
+    const r = kind === 'stop' ? await stopAgentBot(id) : await restartAgentBot(id);
+    setBusyId('');
+    setNotice(
+      r?.ok
+        ? { ok: true, msg: kind === 'stop' ? 'Bot berhasil dihentikan. Kredensial & config.json tetap tersimpan.' : 'Bot berhasil dijalankan ulang.' }
+        : { ok: false, msg: r?.message || (kind === 'stop' ? 'Gagal menghentikan bot.' : 'Gagal menjalankan ulang bot.') },
+    );
+    void load();
   };
 
   const card = 'rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)] dark:border-slate-800 dark:bg-slate-900';
@@ -222,6 +238,15 @@ export default function AgenAiSayaPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${st.cls}`}>{st.label}</span>
+                  {a.state === 'aktif' && (
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${
+                      a.bot_status === 'stopped'
+                        ? 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-900/25 dark:text-amber-400 dark:ring-amber-800/50'
+                        : 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-900/25 dark:text-emerald-400 dark:ring-emerald-800/50'
+                    }`}>
+                      {a.bot_status === 'stopped' ? 'Bot dihentikan' : 'Bot aktif'}
+                    </span>
+                  )}
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${
                       due.tone === 'bad'
@@ -246,6 +271,35 @@ export default function AgenAiSayaPage() {
               </dl>
 
               <div className="mt-3 flex flex-wrap gap-2">
+                {a.state === 'aktif' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setEditing(a)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <Settings2 className="h-3.5 w-3.5" /> Edit config.json
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === a.order_id || a.bot_status === 'stopped'}
+                      onClick={() => void botAction(a.order_id, 'stop')}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[12px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-900/40 dark:bg-rose-900/20 dark:text-rose-300"
+                    >
+                      {busyId === a.order_id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
+                      Stop Bot
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === a.order_id}
+                      onClick={() => void botAction(a.order_id, 'restart')}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-900/40 dark:bg-emerald-900/25 dark:text-emerald-300"
+                    >
+                      {busyId === a.order_id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
+                      Restart Bot
+                    </button>
+                  </>
+                )}
                 {a.state === 'menunggu' && (
                   <button
                     type="button"
@@ -271,6 +325,15 @@ export default function AgenAiSayaPage() {
           );
         })}
       </div>
+
+      {editing && (
+        <AgentConfigModal
+          orderId={editing.order_id}
+          botName={editing.botName || 'Agen AI'}
+          onClose={() => setEditing(null)}
+          onSaved={(msg) => { setEditing(null); setNotice({ ok: true, msg }); void load(); }}
+        />
+      )}
     </div>
   );
 }

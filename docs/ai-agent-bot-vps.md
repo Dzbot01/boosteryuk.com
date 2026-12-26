@@ -21,9 +21,16 @@ bot/hsin-master/hsin.js  → baca ./config.json & ./database/session/session.db
 
 Kode pairing dari stdout bot (`logger.pairingCode`) ditangkap `bot/server.js`, lalu
 `php-api/agent.php?action=status` mengirimkannya ke email user (sekali per kode, idempoten)
-dan halaman pairing juga menampilkan kode tersebut. Bila 10 menit tidak tertaut,
-`bot/server.js` menghentikan bot & menghapus kredensial, lalu `agent_lifecycle.php`
-mengembalikan saldo user otomatis.
+dan halaman pairing juga menampilkan kode tersebut.
+
+**Otomatisasi status & refund (tanpa perlu user membuka halaman):**
+set `AGENT_WEBHOOK_URL=https://boosteryuk.com/api/agent_webhook.php` di VPS bot.
+- Saat `STATUS : CONNECTED` → VPS POST `linked` ke `agent_webhook.php` → order langsung `selesai`.
+- Saat batas 10 menit pairing habis (termasuk belum pernah mendapat kode pairing) → VPS POST
+  `expired` ke `agent_webhook.php` → order `batal` + saldo di-refund otomatis.
+- Webhook memakai `x-agent-token` yang sama dengan token VPS↔PHP dan idempoten.
+- Sebagai cadangan bila webhook gagal / VPS restart, `agent_lifecycle.php` juga melakukan
+  sinkron & refund saat status dibuka (`agent.php?action=status`, `my_agents.php`).
 
 ## Isolasi sesi & `config.json` per user
 
@@ -73,6 +80,7 @@ export BOT_DIR=/opt/hsin/hsin-master
 export AGENT_SESSIONS_DIR=/opt/hsin/sessions
 export AGENT_PAIR_TIMEOUT_MIN=10
 export AGENT_PORT=8787
+export AGENT_WEBHOOK_URL=https://boosteryuk.com/api/agent_webhook.php
 ```
 
 ### 3. Jalankan connector dengan pm2
@@ -134,8 +142,9 @@ Upload file PHP terbaru ke `/api` (satu folder dengan `configdb.php`):
 |---|---|
 | `agent_vps.php` | **BARU** — kredensial + klien HTTP bersama ke VPS bot |
 | `agent_order.php` | Kirim `config` ke `POST /session`, potong saldo atomik, refund bila gagal |
-| `agent.php` | Proxy `status`/`resend` + kirim email kode pairing |
-| `agent_lifecycle.php` | Sinkron `linked` → `selesai`, `expired` → `batal` + refund |
+| `agent.php` | Proxy `status`/`resend`/`config`/`stop`/`restart` + kirim email kode pairing |
+| `agent_webhook.php` | **BARU** — callback VPS `linked` → `selesai`, `expired` → `batal` + refund otomatis |
+| `agent_lifecycle.php` | Sinkron `linked` → `selesai`, `expired` / timeout tanpa tautan → `batal` + refund |
 | `agent_reminder.php` | Email kode pairing (`agent_pairing_mail`) + pengingat jatuh tempo |
 | `my_agents.php` | Daftar agen dengan konfigurasi bot per user |
 
@@ -164,8 +173,15 @@ bisa dipanggil. Kode pairing juga tampil langsung di halaman pairing sebagai cad
 - `'code'` (bawaan): connector menjawab `[1]` + `ownerNumbers[0]` ke prompt `hsin.js`; kode pairing dikirim ke email & ditampilkan di website.
 - `'qr'`: connector menjawab `[2]`; matriks QR dari stdout bot ditangkap sebagai `qr` dan ditampilkan di halaman pairing untuk discan di WhatsApp.
 | `POST /session/:id/resend` | Hapus creds lama, spawn ulang, kode pairing baru |
-| `POST /session/:id/config` | `{config}` → perbarui `config.json` sesi (restart bot untuk efek penuh) |
+| `GET /session/:id/config` | `{config, hasApiKey, status}` — `kyyzz.apikey` disamarkan `__KEEP__` untuk prefill form edit |
+| `POST /session/:id/config` | `{config}` → perbarui `config.json` sesi (`__KEEP__` mempertahankan apikey lama; restart untuk efek penuh) |
+| `POST /session/:id/stop` | Hentikan bot, kredensial WhatsApp & `config.json` tetap tersimpan |
+| `POST /session/:id/restart` | Jalankan ulang bot dari `config.json` & kredensial tersimpan (tanpa pairing ulang bila sudah tertaut) |
 | `DELETE /session/:id` | Hentikan bot & hapus folder sesi |
+
+Di halaman **Agen AI Saya**, agen dengan status `selesai` memiliki tombol **Edit config.json**,
+**Stop Bot**, dan **Restart Bot**. Form edit diisi dari konfigurasi saat order; kunci API tidak
+pernah dikirim ke browser — jika dikosongkan, kunci lama di VPS tetap dipakai.
 
 Semua endpoint kecuali `/health` wajib header `x-agent-token`.
 
@@ -189,4 +205,6 @@ Semua endpoint kecuali `/health` wajib header `x-agent-token`.
 | `Bot tidak ditemukan di .../hsin.js` | `BOT_DIR` salah; set env `BOT_DIR` ke folder `hsin-master` |
 | Kode pairing tidak sampai email | Cek `resend_key` / worker email di hosting; kode tetap tampil di halaman pairing & log VPS |
 | Bot tidak menerima config baru | Pastikan bot dijalankan dengan `cwd` folder sesi (connector melakukan itu); untuk perubahan live pakai `POST /session/:id/config` lalu restart sesi |
-| Status `linked` tapi order belum `selesai` | `agent_lifecycle.php` belum di-upload atau gagal hubungi VPS; refresh halaman Agen AI Saya memicu sinkron ulang |
+| Status `linked` tapi order belum `selesai` | `agent_webhook.php` / `agent_lifecycle.php` belum di-upload; refresh halaman Agen AI Saya memicu sinkron ulang |
+| Waktu pairing habis tapi saldo belum kembali | Cek `AGENT_WEBHOOK_URL` di VPS & upload `agent_webhook.php` ke `/api`; sinkron cadangan tetap berjalan saat buka `agent.php?action=status` / Agen AI Saya |
+| Tombol Stop/Restart/Edit config.json tidak ada | `my_agents.php` & `agent.php` terbaru belum di-upload, atau `bot_status` VPS tidak terbaca (cek `agent.php?action=ping`) |

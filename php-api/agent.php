@@ -9,6 +9,10 @@
  *
  * Aksi (?action=):
  *   - resend  POST {token, orderId}      -> reset email pairing & minta kode baru ke VPS bot (hanya pemilik order)
+ *   - config  GET  ?id=<orderId>&token=  -> { config (apikey disamarkan __KEEP__), hasApiKey, status, botRunning }
+ *   - config  POST {token, orderId, config} -> perbarui config.json di VPS (apikey __KEEP__ = tidak diubah)
+ *   - stop    POST {token, orderId}      -> hentikan bot (kredensial & config tetap)
+ *   - restart POST {token, orderId}      -> jalankan ulang bot dari config.json & kredensial
  *   - status  GET  ?id=<orderId>&token=  -> { status, hasCode, code, phone, botJid, log, remainingSec, refunded? }
  *             Bila VPS mengeluarkan kode pairing, PHP mengirimkannya ke email user sekali
  *             (agent_reminder.php → agent_pairing_mail).
@@ -107,6 +111,85 @@ if ($action === 'resend') {
     if (!empty($res['ok'])) {
         require_once __DIR__ . '/agent_reminder.php';
         agent_pairing_mail_reset($GLOBALS['conn'] ?? null, $orderId);
+    }
+    out($res);
+}
+
+/** Simpan salinan config (tanpa apikey) ke detail riwayat agar my_agents.php menampilkan data terbaru. */
+function agent_save_detail_config($conn, $orderId, $uid, $publicConfig) {
+    $st = $conn->prepare("SELECT detail FROM riwayat_pesanan WHERE order_id = ? AND user_id = ? LIMIT 1");
+    $st->bind_param('si', $orderId, $uid);
+    $st->execute();
+    $detail = (string)($st->get_result()->fetch_assoc()['detail'] ?? '');
+    $st->close();
+    $d = $detail !== '' ? (json_decode($detail, true) ?: []) : [];
+    $d['config'] = $publicConfig;
+    $st = $conn->prepare("UPDATE riwayat_pesanan SET detail = ? WHERE order_id = ? AND user_id = ?");
+    $json = json_encode($d, JSON_UNESCAPED_UNICODE);
+    $st->bind_param('ssi', $json, $orderId, $uid);
+    $st->execute();
+    $st->close();
+}
+
+if ($action === 'config' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $orderId = preg_replace('/[^a-zA-Z0-9_-]/', '', $_GET['id'] ?? '');
+    if (!$orderId) out(['ok' => false, 'message' => 'id wajib.'], 400);
+    $own = require_owner($_GET['token'] ?? '', $orderId);
+    list($code, $body, $err) = vps('GET', "$ORIGIN/session/$orderId/config", $TOKEN);
+    $res = agent_vps_relay($code, $body);
+    if (empty($res['ok']) || empty($res['config'])) {
+        // Fallback: konfigurasi publik dari riwayat (order lama / sesi VPS belum ada).
+        $st = $GLOBALS['conn']->prepare("SELECT detail, status FROM riwayat_pesanan WHERE order_id = ? AND user_id = ? LIMIT 1");
+        $st->bind_param('si', $orderId, $own['uid']);
+        $st->execute();
+        $row = $st->get_result()->fetch_assoc() ?: [];
+        $st->close();
+        $d = json_decode((string)($row['detail'] ?? ''), true) ?: [];
+        $cfg = is_array($d['config'] ?? null) ? $d['config'] : [];
+        if (!$cfg) out(['ok' => false, 'message' => 'Konfigurasi agen tidak ditemukan.'], 404);
+        if (!isset($cfg['kyyzz']) || !is_array($cfg['kyyzz'])) $cfg['kyyzz'] = [];
+        $cfg['kyyzz']['apikey'] = '__KEEP__';
+        $res = [
+            'ok' => true, 'config' => $cfg, 'hasApiKey' => true,
+            'status' => $row['status'] === 'selesai' ? 'linked' : 'starting',
+            'botRunning' => $row['status'] === 'selesai',
+        ];
+    }
+    out($res);
+}
+
+if ($action === 'config' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $in = json_decode(file_get_contents('php://input'), true);
+    $orderId = preg_replace('/[^a-zA-Z0-9_-]/', '', $in['orderId'] ?? '');
+    if (!$orderId) out(['ok' => false, 'message' => 'orderId wajib.'], 400);
+    $own = require_owner($in['token'] ?? '', $orderId);
+    if ($own['status'] === 'batal') out(['ok' => false, 'message' => 'Order sudah dibatalkan.'], 410);
+    $config = is_array($in['config'] ?? null) ? $in['config'] : null;
+    if (!$config) out(['ok' => false, 'message' => 'config wajib berupa objek.'], 400);
+    // Pastikan kyyzz.apikey '__KEEP__' tetap dipertahankan bila user tidak mengisinya.
+    if (!isset($config['kyyzz']) || !is_array($config['kyyzz'])) $config['kyyzz'] = [];
+    if (trim((string)($config['kyyzz']['apikey'] ?? '')) === '') $config['kyyzz']['apikey'] = '__KEEP__';
+    list($code, $body, $err) = vps('POST', "$ORIGIN/session/$orderId/config", $TOKEN, ['config' => $config]);
+    $res = agent_vps_relay($code, $body);
+    if (!empty($res['ok'])) {
+        $public = $config;
+        if (isset($public['kyyzz']['apikey'])) $public['kyyzz']['apikey'] = '__KEEP__';
+        agent_save_detail_config($GLOBALS['conn'], $orderId, $own['uid'], $public);
+    }
+    out($res);
+}
+
+if ($action === 'stop' || $action === 'restart') {
+    $in = json_decode(file_get_contents('php://input'), true);
+    $orderId = preg_replace('/[^a-zA-Z0-9_-]/', '', $in['orderId'] ?? '');
+    if (!$orderId) out(['ok' => false, 'message' => 'orderId wajib.'], 400);
+    $own = require_owner($in['token'] ?? '', $orderId);
+    if ($own['status'] === 'batal') out(['ok' => false, 'message' => 'Order sudah dibatalkan.'], 410);
+    list($code, $body, $err) = vps('POST', "$ORIGIN/session/$orderId/$action", $TOKEN, []);
+    $res = agent_vps_relay($code, $body);
+    if (!empty($res['ok']) && $action === 'restart' && ($res['status'] ?? '') === 'linked') {
+        require_once __DIR__ . '/agent_lifecycle.php';
+        agent_mark_linked($GLOBALS['conn'], $orderId, $own['uid']);
     }
     out($res);
 }

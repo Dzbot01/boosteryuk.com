@@ -28,10 +28,18 @@
  *                                                          'code' (bawaan): ownerNumbers[0] menerima pairing code
  *                                                          'qr': bot pilih menu [2] & QR ditangkap untuk ditampilkan
  *   POST /session/:id/resend   → hapus creds lama, spawn ulang, kode pairing baru (10 menit baru)
+ *   GET  /session/:id/config   → config.json milik user (apikey disamarkan __KEEP__)
  *   POST /session/:id/config   { config } → perbarui config.json sesi yang sudah ada
+ *                                 (__KEEP__ pada kyyzz.apikey = pertahankan kunci lama)
+ *   POST /session/:id/stop     → hentikan proses bot, kredensial & config tetap tersimpan
+ *   POST /session/:id/restart  → jalankan ulang bot dari config.json & kredensial tersimpan
  *   GET  /session/:id          → { status, hasCode, code, phone, botJid, remainingSec, log }
  *   DELETE /session/:id        → hentikan bot & hapus folder sesi
  *   GET  /health               → { ok:true } (tanpa token)
+ *
+ * Webhook opsional (AGENT_WEBHOOK_URL, mis. https://boosteryuk.com/api/agent_webhook.php):
+ *   saat 'linked' → hosting tandai order 'selesai' tanpa perlu user membuka halaman;
+ *   saat 'expired' → hosting refund saldo & tandai order 'batal' otomatis.
  *
  * File ini sengaja ditulis agar bisa dijalankan baik sebagai CommonJS maupun ESM
  * (tergantung package.json induk di VPS), tanpa perlu mengubah source bot.
@@ -40,6 +48,7 @@ const IS_CJS = typeof require === 'function';
 
 async function main() {
   const http = IS_CJS ? require('node:http') : (await import('node:http')).default;
+  const https = IS_CJS ? require('node:https') : (await import('node:https')).default;
   const fs = IS_CJS ? require('node:fs') : (await import('node:fs')).default;
   const path = IS_CJS ? require('node:path') : (await import('node:path')).default;
   const { spawn } = IS_CJS ? require('node:child_process') : await import('node:child_process');
@@ -48,6 +57,7 @@ async function main() {
   const BOT_DIR = path.resolve(process.env.BOT_DIR || path.join(__dirname, 'hsin-master'));
   const SESSIONS_DIR = path.resolve(process.env.AGENT_SESSIONS_DIR || path.join(__dirname, 'sessions'));
   const PAIR_TIMEOUT_MS = Math.max(0.05, Number(process.env.AGENT_PAIR_TIMEOUT_MIN || 10)) * 60 * 1000;
+  const WEBHOOK_URL = String(process.env.AGENT_WEBHOOK_URL || '').trim();
   const MAX_LOG = 60;
 
   let TOKEN = process.env.AGENT_TOKEN || '';
@@ -103,6 +113,36 @@ async function main() {
 
   function readState(orderId) {
     try { return JSON.parse(fs.readFileSync(path.join(sessionDir(orderId), 'state.json'), 'utf8')); } catch { return null; }
+  }
+
+  /** Beri tahu hosting (agent_webhook.php) saat linked / expired agar status & refund langsung diproses. */
+  function notifyHosting(orderId, event) {
+    if (!WEBHOOK_URL || !TOKEN || !safeId(orderId)) return;
+    let u;
+    try { u = new URL(WEBHOOK_URL); } catch { return; }
+    const transport = u.protocol === 'https:' ? https : http;
+    const payload = JSON.stringify({ event, orderId });
+    try {
+      const req = transport.request(u, {
+        method: 'POST',
+        timeout: 8000,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload),
+          'x-agent-token': TOKEN,
+        },
+      }, (res) => {
+        let body = '';
+        res.on('data', (c) => { body += c; if (body.length > 1000) res.destroy(); });
+        res.on('end', () => {
+          if (res.statusCode !== 200) console.warn(`[${orderId}] webhook ${event} HTTP ${res.statusCode}: ${body}`);
+          else console.log(`[${orderId}] webhook ${event} terkirim ke hosting`);
+        });
+      });
+      req.on('timeout', () => req.destroy(new Error('timeout')));
+      req.on('error', (e) => console.warn(`[${orderId}] webhook ${event} gagal: ${e.message}`));
+      req.end(payload);
+    } catch (e) { console.warn(`[${orderId}] webhook ${event} gagal: ${e.message}`); }
   }
 
   /** Validasi & normalisasi config.json hasil form order → [config|null, alasan] */
@@ -197,6 +237,7 @@ async function main() {
     stopProc(rec);
     purgeCredentials(orderId);
     sessions.delete(orderId);
+    notifyHosting(orderId, 'expired'); // hosting refund saldo & status order → 'batal'
     console.log(`[${orderId}] waktu tautan habis → expired`);
   }
 
@@ -300,6 +341,7 @@ async function main() {
           clearTimeout(rec.timer);
           setStatus(orderId, rec, 'linked');
           pushLog(rec, 'WhatsApp berhasil tertaut! Agen aktif.');
+          notifyHosting(orderId, 'linked'); // hosting tandai order → 'selesai' tanpa polling
           continue;
         }
         const jidMatch = line.match(/^│\s*ID\s*:\s*(\S+@\S+)/);
@@ -324,7 +366,7 @@ async function main() {
 
     proc.on('exit', (codeExit) => {
       clearTimeout(rec.timer);
-      if (rec.status !== 'linked' && rec.status !== 'expired') setStatus(orderId, rec, 'closed');
+      if (rec.status !== 'linked' && rec.status !== 'expired' && rec.status !== 'stopped') setStatus(orderId, rec, 'closed');
       pushLog(rec, `Proses bot berhenti (exit ${codeExit}).`);
       console.log(`[${orderId}] proses bot keluar (code ${codeExit}), status=${rec.status}`);
     });
@@ -337,6 +379,7 @@ async function main() {
     // Jangan pernah mengembalikan info/config (berisi kyyzz.apikey) ke response.
     return {
       ok: true, orderId, status: rec.status,
+      botRunning: ['starting', 'pairing', 'linked'].includes(rec.status),
       hasCode: !!rec.code, code: rec.code || null, qr: rec.qr || null,
       pairingMethod: rec.info?.pairingMethod || 'code',
       phone: rec.phone, botJid: rec.botJid || null,
@@ -394,24 +437,80 @@ async function main() {
       if (!prev || !prev.info) return send(res, 404, { ok: false, message: 'Sesi tidak ditemukan' });
       if (prev.status === 'linked') return send(res, 409, { ok: false, message: 'WhatsApp sudah tertaut.' });
       if (prev.status === 'expired') return send(res, 410, { ok: false, status: 'expired', message: 'Waktu tautan sudah habis. Silakan pesan ulang.' });
+      if (prev.status === 'stopped') return send(res, 409, { ok: false, message: 'Bot dihentikan. Klik Restart Bot untuk menyalakan kembali.' });
       stopBot(orderId);
       purgeCredentials(orderId); // pairing benar-benar baru
       const rec = startBot(orderId, prev.info);
       return send(res, 200, view(orderId, rec));
     }
 
+    // GET /session/:id/config — kembalikan config.json milik user (apikey disamarkan)
+    if (req.method === 'GET' && parts.length === 3 && parts[0] === 'session' && parts[2] === 'config') {
+      const orderId = safeId(parts[1]);
+      const rec = sessions.get(orderId) || readState(orderId);
+      if (!rec || !rec.info?.config) return send(res, 404, { ok: false, message: 'Sesi tidak ditemukan' });
+      const publicConfig = JSON.parse(JSON.stringify(rec.info.config));
+      const hasApiKey = !!(publicConfig.kyyzz && publicConfig.kyyzz.apikey);
+      if (publicConfig.kyyzz) publicConfig.kyyzz.apikey = '__KEEP__';
+      return send(res, 200, { ok: true, orderId, config: publicConfig, hasApiKey, status: rec.status || 'stopped' });
+    }
+
     // POST /session/:id/config — perbarui config.json milik user tanpa mengganti sesi WA
     if (req.method === 'POST' && parts.length === 3 && parts[0] === 'session' && parts[2] === 'config') {
       const orderId = safeId(parts[1]);
       const body = await readBody(req);
-      const [config, cfgErr] = normalizeConfig(body.config);
-      if (!orderId || !config) return send(res, 400, { ok: false, message: 'orderId / config tidak valid' + (cfgErr ? ': ' + cfgErr : '') });
-      const rec = sessions.get(orderId) || readState(orderId);
-      if (!rec || !rec.info) return send(res, 404, { ok: false, message: 'Sesi tidak ditemukan' });
+      const prev = sessions.get(orderId) || readState(orderId);
+      if (!orderId || !prev || !prev.info) return send(res, 404, { ok: false, message: 'Sesi tidak ditemukan' });
+      const incoming = body.config && typeof body.config === 'object' ? body.config : {};
+      // __KEEP__ = user tidak mengubah kunci API; ambil dari config sesi yang tersimpan di VPS.
+      if (incoming.kyyzz && incoming.kyyzz.apikey === '__KEEP__') {
+        incoming.kyyzz = { ...incoming.kyyzz, apikey: String(prev.info.config?.kyyzz?.apikey || '') };
+      }
+      const [config, cfgErr] = normalizeConfig(incoming);
+      if (!config) return send(res, 400, { ok: false, message: 'config.json bot tidak valid: ' + cfgErr });
       prepareSession(orderId, config);
-      if (rec.info) rec.info.config = config;
-      saveState(orderId, sessions.get(orderId) || { ...rec, status: rec.status, phone: rec.phone, code: rec.code, botJid: rec.botJid, expiresAt: rec.expiresAt });
+      const rec = sessions.get(orderId);
+      if (rec) {
+        rec.info.config = config;
+        saveState(orderId, rec);
+      } else {
+        const st = readState(orderId) || {};
+        saveState(orderId, { ...st, status: st.status || 'stopped', phone: st.phone, code: st.code, botJid: st.botJid, expiresAt: st.expiresAt, info: { ...prev.info, config } });
+      }
       return send(res, 200, { ok: true, message: 'config.json diperbarui. Restart bot untuk menerapkan perubahan.' });
+    }
+
+    // POST /session/:id/stop — hentikan bot tapi simpan kredensial & config.json
+    if (req.method === 'POST' && parts.length === 3 && parts[0] === 'session' && parts[2] === 'stop') {
+      const orderId = safeId(parts[1]);
+      const prev = sessions.get(orderId) || readState(orderId);
+      if (!orderId || !prev || !prev.info) return send(res, 404, { ok: false, message: 'Sesi tidak ditemukan' });
+      if (prev.status === 'expired') return send(res, 410, { ok: false, status: 'expired', message: 'Waktu tautan sudah habis. Silakan pesan ulang.' });
+      const rec = sessions.get(orderId);
+      if (rec) {
+        clearTimeout(rec.timer);
+        stopProc(rec);
+        setStatus(orderId, rec, 'stopped');
+        pushLog(rec, 'Bot dihentikan oleh pemilik. Kredensial WhatsApp & config.json tetap tersimpan.');
+        sessions.delete(orderId);
+      } else {
+        saveState(orderId, { ...prev, status: 'stopped', expiresAt: 0, updatedAt: Date.now() });
+      }
+      return send(res, 200, { ok: true, orderId, status: 'stopped', botRunning: false, message: 'Bot berhasil dihentikan.' });
+    }
+
+    // POST /session/:id/restart — jalankan ulang dari config.json & creds tersimpan
+    if (req.method === 'POST' && parts.length === 3 && parts[0] === 'session' && parts[2] === 'restart') {
+      const orderId = safeId(parts[1]);
+      const prev = sessions.get(orderId) || readState(orderId);
+      if (!orderId || !prev || !prev.info?.config) return send(res, 404, { ok: false, message: 'Sesi tidak ditemukan' });
+      if (prev.status === 'expired') return send(res, 410, { ok: false, status: 'expired', message: 'Waktu tautan sudah habis. Silakan pesan ulang.' });
+      stopBot(orderId);
+      // Baca ulang config.json terbaru dariDisk bila ada, agar edit terakhir selalu dipakai.
+      let cfg = prev.info.config;
+      try { cfg = JSON.parse(fs.readFileSync(path.join(sessionDir(orderId), 'config.json'), 'utf8')); } catch {}
+      const rec = startBot(orderId, { ...prev.info, config: cfg });
+      return send(res, 200, view(orderId, rec));
     }
 
     // GET /session/:id
@@ -423,9 +522,11 @@ async function main() {
       if (st) {
         let status = st.status;
         if (status === 'linked' && !isLinkedOnDisk(orderId)) status = 'closed';
-        else if (status !== 'linked' && status !== 'expired' && Date.now() > (st.expiresAt || 0)) status = 'expired';
+        else if (status !== 'linked' && status !== 'expired' && status !== 'stopped' && Date.now() > (st.expiresAt || 0)) status = 'expired';
         return send(res, 200, {
-          ok: true, orderId, status, hasCode: !!st.code, code: st.code || null,
+          ok: true, orderId, status,
+          botRunning: ['starting', 'pairing', 'linked'].includes(status),
+          hasCode: !!st.code, code: st.code || null,
           qr: null, pairingMethod: st.info?.pairingMethod || 'code',
           phone: st.phone, botJid: st.botJid || null, expiresAt: st.expiresAt,
           remainingSec: 0, log: [], fromDisk: true,
