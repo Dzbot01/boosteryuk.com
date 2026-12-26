@@ -16,14 +16,21 @@ fs.writeFileSync(path.join(botDir, 'hsin.js'), `
 import readline from 'node:readline/promises';
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const method = (await rl.question('❯ Select method [1/2]: ')).trim();
-const phone = (await rl.question('❯ Enter phone number: ')).trim();
+const phone = method === '1' ? (await rl.question('❯ Enter phone number: ')).trim() : '';
 rl.close();
-if (method !== '1') { console.log('bad method'); process.exit(1); }
-console.log('\\x1b[90m┌─────────────────────────────────┐\\x1b[0m');
-console.log('│  ❖ WHATSAPP PAIRING CODE         │');
-console.log('│  Target : +' + phone + '            │');
-console.log('│  Code   : 1234 - 5678            │');
-console.log('└─────────────────────────────────┘');
+if (method === '2') {
+  console.log('Scan visual QR matrix below:');
+  console.log('');
+  console.log('████▀▀▀▀ ██▀▀██ ████');
+  console.log('▀▀▀▀████ ▀▀██▀▀ ▀▀▀▀');
+  console.log('Open WhatsApp ❯ Linked Devices ❯ Link a Device');
+} else if (method === '1') {
+  console.log('\\x1b[90m┌─────────────────────────────────┐\\x1b[0m');
+  console.log('│  ❖ WHATSAPP PAIRING CODE         │');
+  console.log('│  Target : +' + phone + '            │');
+  console.log('│  Code   : 1234 - 5678            │');
+  console.log('└─────────────────────────────────┘');
+} else { console.log('bad method'); process.exit(1); }
 console.log('\\x1b[32m│  [+]  STATUS : CONNECTED        \\x1b[0m');
 console.log('│  ID     : 6288976577719@s.whatsapp.net │');
 setInterval(() => {}, 60000);
@@ -104,7 +111,18 @@ try {
   assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'sessions', 'ORD1', 'config.json'), 'utf8')).kyyzz.apikey, 'KEY_ONE_V2');
   assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'sessions', 'ORD2', 'config.json'), 'utf8')).kyyzz.apikey, 'KEY_TWO');
 
-  console.log('PASS bot/server.js: sesi & config.json terisolasi per user, symlink source bot, prompt pairing dijawab otomatis, kode pairing & status linked terbaca, apikey aman, update config per sesi.');
+  // Metode QR: connector menjawab '2', tidak meminta nomor, dan menangkap matriks QR.
+  const [s3, r3] = await api('POST', '/session', { orderId: 'ORD3', email: 'e@f.com', pairingMethod: 'qr', config: makeConfig('Bot QR', 'KEY_QR') });
+  assert.equal(s3, 200);
+  assert.equal(r3.pairingMethod, 'qr');
+  await new Promise((r) => setTimeout(r, 900));
+  const [, st3] = await api('GET', '/session/ORD3');
+  assert.equal(st3.status, 'linked');
+  assert.equal(st3.code, null, 'QR tidak menghasilkan kode pairing');
+  assert.ok(st3.qr && st3.qr.includes('████▀▀▀▀'), 'matriks QR terbaca untuk ditampilkan ke website');
+  assert.ok(!JSON.stringify(st3).includes('KEY_QR'));
+
+  console.log('PASS bot/server.js: sesi & config.json terisolasi per user, symlink source bot, prompt pairing code & QR dijawab otomatis, kode pairing/QR & status linked terbaca, apikey aman, update config per sesi.');
 } finally {
   srv.kill('SIGKILL');
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}

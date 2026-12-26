@@ -31,6 +31,8 @@ export interface AgentBotFormValues {
   ownerName: string;
   botVersion: string;
   ownerNumbers: string;
+  /** Metode autentikasi WhatsApp: 'code' (pairing code ke ownerNumbers[0]) atau 'qr'. */
+  pairingMethod: 'code' | 'qr';
   stickerPackname: string;
   stickerAuthor: string;
   channelID: string;
@@ -53,6 +55,7 @@ export const DEFAULT_AGENT_BOT_FORM: AgentBotFormValues = {
   ownerName: 'Boosteryuk',
   botVersion: '1.0.0',
   ownerNumbers: '6288976577719',
+  pairingMethod: 'code',
   stickerPackname: 'Ai Asistent',
   stickerAuthor: 'Boosteryuk',
   channelID: '120363429995207955@newsletter',
