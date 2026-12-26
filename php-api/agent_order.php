@@ -74,7 +74,7 @@ function clean_agent_config($raw) {
     if (!is_array($raw)) return [null, 'Konfigurasi agen (config) wajib berupa objek.'];
     $cut = function ($s, $max) { return function_exists('mb_substr') ? mb_substr($s, 0, $max, 'UTF-8') : substr($s, 0, $max * 2); };
     $str = function ($v, $max = 500) use ($cut) { return $cut(trim(strip_tags((string)$v)), $max); };
-    $arr = function ($v, $max = 40) {
+    $arr = function ($v, $max = 40) use ($str) {
         if (!is_array($v)) return [];
         return array_values(array_map(function ($x) use ($max, $str) { return $str($x, $max); }, array_slice($v, 0, $max)));
     };
