@@ -5,8 +5,10 @@ header('Access-Control-Allow-Origin: *');header('Access-Control-Allow-Methods: P
 function di_out($data,$code=200){while(ob_get_level())ob_end_clean();http_response_code($code);echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;}
 if($_SERVER['REQUEST_METHOD']==='OPTIONS')exit;
 if($_SERVER['REQUEST_METHOD']!=='POST')di_out(['ok'=>false,'message'=>'Gunakan POST.'],405);
+date_default_timezone_set('Asia/Jakarta');
 set_exception_handler(function($e){error_log('deposit: '.$e->getMessage());di_out(['ok'=>false,'message'=>'Layanan deposit belum siap. Hubungi admin.'],500);});
 require __DIR__.'/configdb.php';require_once __DIR__.'/deposit_invoice_lib.php';
+if (isset($conn) && $conn instanceof mysqli) $conn->query("SET time_zone = '+07:00'");
 $raw=file_get_contents('php://input');$in=json_decode($raw,true);
 if(!is_array($in)||strlen($raw)>10000)di_out(['ok'=>false,'message'=>'Data tidak valid.'],400);
 $uid=(int)cp_user_id($conn,$in['token']??'');if(!$uid)di_out(['ok'=>false,'message'=>'Silakan login ulang.'],401);

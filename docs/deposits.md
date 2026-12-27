@@ -76,3 +76,54 @@ Callback dan Cek status menggunakan fungsi kredit yang sama. Nominal/bonus diamb
 - PAID terverifikasi yang datang terlambat tetap dikreditkan tepat sekali melalui ledger lama. Expiry lokal tidak membatalkan pembayaran di gateway.
 - Riwayat memakai container `max-w-3xl px-4 sm:px-6`, sesuai riwayat pesanan; tabel lebar di-scroll di dalam container, bukan melebar ke tepi layar.
 - Upload `deposit.php` dan `deposit_invoice_lib.php` bersama frontend terbaru. Worker, kanal pembayaran dan konfigurasi Tripay tidak diubah.
+
+## Insiden deposit palsu `BY-<uid>-<unix>` (+Rp1.000 QRIS)
+
+**Gejala:** puluhan entri `+Rp 1.000` metode QRIS dengan `merchant_ref` berpola
+`BY-20-1798291000`, `BY-18-1798291000`, … (suffix angka Unix yang sama untuk semua user)
+dalam satu rentang detik, bukan `BY-<uid>-<24 hex>` acak seperti invoice asli.
+
+**Penyebab:**
+1. `callback.php` memiliki cabang *legacy*: bila `merchant_ref` tidak ada di `deposit_invoices`,
+   kreditan `users.balance += amount_received` langsung dari body callback setelah hanya
+   memeriksa `X-Callback-Secret`. Karena secret callback pernah tertulis di file/chat dan
+   belum dirotasi, siapa pun yang mengetahui secret bisa mengirim callback palsu untuk
+   **uid berapa pun** dengan nominal berapa pun.
+2. `callback.php` juga menulis `tripay_raw.txt` / `tripay_log.txt` di folder publik `/api`
+   (berpotensi terbaca), dan `dep_import_log()` mengimpor baris log itu sebagai deposit.
+3. Statistik "Deposit hari ini" memakai `CURDATE()`/`NOW()` timezone server yang berbeda
+   dari WIB, sehingga entri 26 Des tercatat sebagai "hari ini" saat user di WIB sudah 27 Des.
+
+**Perbaikan di repo:**
+- `callback.php` sekarang **fail-closed**: `merchant_ref` wajib `BY-<uid>-<24 hex>`;
+  invoice lama tanpa reservasi **tidak pernah dikredit dari body**, wajib diverifikasi dulu
+  ke Worker `/status?reference=...` (merchant_ref, reference, PAID, nominal cocok).
+  Tidak lagi menulis `tripay_raw.txt`; `tripay_log.txt` hanya berisi pembayaran terverifikasi.
+- `php-api/.htaccess` melarang akses langsung ke `.txt/.log/.sql/.imported` dan file konfigurasi rahasia.
+- `admin_data.php`, `deposit.php`, `callback.php` dan tampilan admin memakai **Asia/Jakarta (WIB)**.
+- `makeDepositRef()` di `src/services/tripay.ts` memakai 24 hex acak (`crypto.getRandomValues`).
+
+**Langkah pemulihan di produksi (wajib):**
+1. **Rotasi `X-Callback-Secret`**: buat secret acak ≥32 karakter, ubah di Worker
+   `api.boosteryuk.com` **dan** `/api/callback_config.php`, lalu restart Worker.
+2. Upload `callback.php`, `admin_data.php`, `deposit.php`, `.htaccess` ke `/api`.
+3. Hapus entri palsu & kembalikan saldo (cek dulu daftar yang akan dihapus):
+   ```sql
+   SELECT d.id, d.merchant_ref, d.user_id, u.username, u.email, d.amount, d.method, d.paid_at
+   FROM deposits d LEFT JOIN users u ON u.id = d.user_id
+   WHERE d.merchant_ref REGEXP '^BY-[0-9]+-[0-9]{10}$' AND d.amount = 1000;
+   ```
+   Setelah yakin semua baris tersebut palsu (tidak ada di dashboard Tripay):
+   ```sql
+   START TRANSACTION;
+   UPDATE users u JOIN deposits d ON d.user_id = u.id
+     SET u.balance = u.balance - d.amount
+   WHERE d.merchant_ref REGEXP '^BY-[0-9]+-[0-9]{10}$' AND d.amount = 1000;
+   DELETE FROM deposits
+   WHERE merchant_ref REGEXP '^BY-[0-9]+-[0-9]{10}$' AND amount = 1000;
+   COMMIT;
+   ```
+4. Bersihkan baris `BY-<uid>-<10 digit>` dari `/api/tripay_log.txt` dan hapus
+   `/api/tripay_log.imported` agar baris palsu tidak terimpor ulang.
+5. Pastikan `/api/tripay_raw.txt`, `/api/tripay_log.txt`, `/api/callback_config.php`
+   tidak bisa diakses langsung via browser (`.htaccess` untuk Apache; Nginx perlu rule `deny`).
