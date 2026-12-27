@@ -25,11 +25,16 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
 error_reporting(0);
+// Statistik "hari ini / bulan ini" mengikuti waktu Indonesia (WIB), bukan timezone hosting.
+date_default_timezone_set('Asia/Jakarta');
 
 require 'configdb.php';
 require_once __DIR__ . '/child_panel_lib.php'; // cp_q, cp_require_admin, cp_str
 require_once __DIR__ . '/data_retention_lib.php'; // dr_maybe_run: pembersihan rutin riwayat (tanpa cron)
-if (isset($conn) && $conn instanceof mysqli) $conn->set_charset('utf8mb4');
+if (isset($conn) && $conn instanceof mysqli) {
+    $conn->set_charset('utf8mb4');
+    $conn->query("SET time_zone = '+07:00'");
+}
 
 function ad_out($d, $c = 200) { http_response_code($c); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; }
 set_exception_handler(function ($e) { ad_out(['ok' => false, 'message' => 'Kesalahan server: ' . $e->getMessage()], 500); });

@@ -1,0 +1,16 @@
+# Lindungi file privat di folder /api hosting (log callback, konfigurasi rahasia, SQL).
+# Upload file ini ke /api bersama callback.php. Untuk Nginx, tambahkan deny rule di level server.
+<IfModule mod_authz_core.c>
+  <FilesMatch "\.(txt|log|sql|imported)$">
+    Require all denied
+  </FilesMatch>
+  <FilesMatch "^(callback_config|configdb|agent_config|server-config|child_panel_config|nexspace_config)\.php$">
+    Require all denied
+  </FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+  <FilesMatch "\.(txt|log|sql|imported)$">
+    Order allow,deny
+    Deny from all
+  </FilesMatch>
+</IfModule>

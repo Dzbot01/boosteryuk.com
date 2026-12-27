@@ -5,8 +5,10 @@ import { adminDataApi, rupiah, type AdminDeposit, type ProfitData } from '../../
 
 const waktu = (s: string | null) => {
   if (!s) return '—';
-  const d = new Date(s.replace(' ', 'T'));
-  return isNaN(d.getTime()) ? s : new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(d);
+  // Waktu database disimpan dalam WIB (Asia/Jakarta); parse eksplisit agar tidak bergeser
+  // mengikuti timezone browser/user saat menampilkan tanggal "hari ini".
+  const d = new Date(`${s.replace(' ', 'T')}+07:00`);
+  return isNaN(d.getTime()) ? s : new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Jakarta' }).format(d);
 };
 const REFRESH_MS = 15000;
 

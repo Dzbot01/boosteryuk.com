@@ -28,6 +28,17 @@ assert.match(lib, /\$stored==='PAID' \|\| \$live==='PAID'/);
 assert.match(lib, /'CANCELLED','FAILED','EXPIRED','REFUND'/);
 assert.match(callback, /hash_equals\(\$SECRET/);
 assert.match(callback, /di_sync\(\$conn, \$invoice/);
+// Kebocoran deposit palsu BY-<uid>-<unix>: ref ketat 24 hex & legacy wajib verifikasi gateway.
+assert.match(callback, /\^BY-\(\[1-9\]\[0-9\]\{0,9\}\)-\(\[0-9a-f\]\{24\}\)\$/, 'merchant_ref ketat 24 hex');
+assert.match(callback, /di_gateway\('\/status\?reference='/);
+assert.match(callback, /Pembayaran tidak terverifikasi oleh gateway/);
+assert.doesNotMatch(callback, /file_put_contents\(__DIR__ \. "\/tripay_raw\.txt"/, 'tidak menulis raw callback ke folder publik');
+assert.match(callback, /date_default_timezone_set\('Asia\/Jakarta'\)/);
+assert.match(read('php-api/admin_data.php'), /date_default_timezone_set\('Asia\/Jakarta'\)/);
+assert.match(read('php-api/admin_data.php'), /SET time_zone = '\+07:00'/);
+assert.match(read('php-api/.htaccess'), /Require all denied/);
+assert.match(read('src/services/tripay.ts'), /crypto\.getRandomValues/, 'ref baru memakai hex acak');
+assert.doesNotMatch(read('src/pages/admin/AdminDepositPage.tsx'), /new Date\(s\.replace\(' ', 'T'\)\)/, 'waktu admin eksplisit WIB');
 assert.match(api, /d\.user_id=\? AND i\.id IS NULL/);
 assert.doesNotMatch(read('src/pages/DepositMethodPage.tsx'), /alert\(|hmacSha256Hex|loadConfig|createTransactionViaWorker/);
 assert.ok(!read('src/components/FAQModal.tsx').includes('Apakah ID pesanan aman dimasukkan di sini?'));

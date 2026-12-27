@@ -303,10 +303,14 @@ export interface WorkerCreateInput {
   customerEmail: string;
 }
 
-/** Nomor invoice deposit: 'BY-' + timestamp. */
+/** Nomor invoice deposit: 'BY-' + uid + 24 hex acak (tidak bisa ditebak dari waktu). */
 export function makeDepositRef(userId?: number | string): string {
   const uid = userId ? String(userId) : '0';
-  return `BY-${uid}-${Date.now()}`;
+  const bytes = new Uint8Array(12);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `BY-${uid}-${hex}`;
 }
 
 /**
