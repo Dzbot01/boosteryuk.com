@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, CircleAlert, Copy, Pencil, Loader2, RefreshCcw, Search, SearchCheck, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, CircleAlert, Copy, Pencil, Loader2, RefreshCcw, Search, SearchCheck, Settings2, X } from 'lucide-react';
 import AdminShell, { adminCard, adminInput } from './AdminShell';
 import { adminDataApi, rupiah, TYPE_LABEL, type AdminOrder, type OrderStatus } from '../../services/adminDataApi';
 import { requestRefill } from '../../services/refillApi';
@@ -15,6 +15,8 @@ const ST: Record<OrderStatus, string> = {
 const ST_LABEL: Record<OrderStatus, string> = { selesai: 'Selesai', proses: 'Diproses', pending: 'Pending', batal: 'Batal' };
 /** Refill & cek status ke provider hanya untuk pesanan SMM dengan ID provider (angka). */
 const providerId = (o: AdminOrder) => (o.type === 'smm' && /^(?:\d+|V1-[1-9]\d*)$/.test(o.order_id) ? o.order_id : null);
+/** ID slug PENDING (pengiriman tidak pasti) → memakai fungsi status + refund baru. */
+const pendingSlug = (o: AdminOrder) => o.order_id.includes('PENDING-');
 
 /** Admin utama: tabel pesanan SEMUA user + aksi refill & cek status provider. */
 export default function AdminOrdersPage() {
@@ -31,6 +33,8 @@ export default function AdminOrdersPage() {
   const [busy, setBusy] = useState('');
   const [info, setInfo] = useState<{ o: AdminOrder; title: string; lines: [string, string][]; ok: boolean } | null>(null);
   const [copied, setCopied] = useState(0);
+  const [pendingTarget, setPendingTarget] = useState<AdminOrder | null>(null);
+  const [pendingNotice, setPendingNotice] = useState('');
 
   const load = useCallback(async () => {
     setRows(null);
@@ -71,6 +75,24 @@ export default function AdminOrdersPage() {
     if (!r.ok) return setErr(r.message || 'Gagal.');
     setRows((list) => list?.map((x) => (x.id === o.id ? { ...x, status: s } : x)) || null);
     setInfo(null);
+  };
+
+  // Fungsi BARU khusus pesanan PENDING: proses atau batal + refund nominal harga saat order.
+  const actPending = async (o: AdminOrder, s: 'proses' | 'batal') => {
+    const ok = window.confirm(s === 'batal'
+      ? `Batalkan pesanan PENDING #${o.order_id} dan refund ${rupiah(o.price)} ke saldo user?`
+      : `Ubah status pesanan PENDING #${o.order_id} menjadi Diproses?`);
+    if (!ok) return;
+    setBusy(`p${o.id}`);
+    setErr('');
+    const r = await adminDataApi.pendingOrderStatus(o.id, s);
+    setBusy('');
+    if (!r.ok) return setErr(r.message || 'Gagal mengubah status pesanan PENDING.');
+    const next = (r.status || s) as OrderStatus;
+    setRows((list) => list?.map((x) => (x.id === o.id ? { ...x, status: next } : x)) || null);
+    setPendingTarget(null);
+    setPendingNotice(r.message || (s === 'batal' ? `Saldo di-refund ${rupiah(r.refunded || o.price)}.` : 'Status diubah menjadi Diproses.'));
+    window.setTimeout(() => setPendingNotice(''), 6000);
   };
 
   const editId = async (o: AdminOrder) => {
@@ -115,6 +137,7 @@ export default function AdminOrdersPage() {
       </form>
 
       {err && <p role="alert" className="mt-4 flex items-center gap-2 rounded-xl bg-rose-50 px-4 py-3 text-[13px] font-semibold text-rose-700 dark:bg-rose-950/40"><CircleAlert className="h-4 w-4" /> {err}</p>}
+      {pendingNotice && <p role="status" className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-[13px] font-semibold text-emerald-700 dark:bg-emerald-950/40"><Check className="h-4 w-4" /> {pendingNotice}</p>}
 
       <div className={`${adminCard} mt-4 overflow-x-auto p-0`}>
         <table className="w-full min-w-[1200px] text-left text-[12.5px]">
@@ -179,6 +202,11 @@ export default function AdminOrdersPage() {
                       <button type="button" className={iconBtn} disabled={!pid || !!busy} onClick={() => void status_(o)} aria-label={`Cek status pesanan ${o.order_id}`} title={pid ? 'Cek status di provider' : 'Cek status hanya untuk pesanan SMM'}>
                         {busy === `s${o.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <SearchCheck className="h-4 w-4" />}
                       </button>
+                      {pendingSlug(o) && (
+                        <button type="button" className={iconBtn} disabled={!!busy} onClick={() => setPendingTarget(o)} aria-label={`Ubah status PENDING ${o.order_id}`} title="Ubah status pesanan PENDING (Proses / Batal + Refund)">
+                          {busy === `p${o.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Settings2 className="h-4 w-4" />}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -195,6 +223,35 @@ export default function AdminOrdersPage() {
           <button className={iconBtn} disabled={page >= pages} onClick={() => setPage((p) => p + 1)} aria-label="Halaman berikutnya"><ChevronRight className="h-4 w-4" /></button>
         </div>
       </div>
+
+      {pendingTarget && (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-900/50 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setPendingTarget(null)}>
+          <div role="dialog" aria-modal="true" aria-label="Ubah status pesanan PENDING" onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-t-2xl bg-white p-5 shadow-2xl dark:bg-slate-900 sm:rounded-2xl">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">Status pesanan PENDING</p>
+                <p className="font-mono text-[15px] font-bold text-slate-900 dark:text-white">#{pendingTarget.order_id}</p>
+              </div>
+              <button type="button" onClick={() => setPendingTarget(null)} aria-label="Tutup" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><X className="h-5 w-5" /></button>
+            </div>
+            <p className="mt-3 text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
+              {pendingTarget.service_name}
+            </p>
+            <p className="mt-2 text-[12.5px] text-slate-600 dark:text-slate-300">
+              Nominal saat memesan: <b className="text-slate-900 dark:text-white">{rupiah(pendingTarget.price)}</b> · Status saat ini: <b>{ST_LABEL[pendingTarget.status] || pendingTarget.status}</b>
+            </p>
+            <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button type="button" disabled={!!busy || pendingTarget.status === 'proses'} onClick={() => void actPending(pendingTarget, 'proses')} className="h-10 rounded-xl bg-cyan-600 px-3 text-[12.5px] font-bold text-white hover:bg-cyan-700 disabled:opacity-40">
+                Tandai Diproses
+              </button>
+              <button type="button" disabled={!!busy || pendingTarget.status === 'batal'} onClick={() => void actPending(pendingTarget, 'batal')} className="h-10 rounded-xl bg-rose-600 px-3 text-[12.5px] font-bold text-white hover:bg-rose-700 disabled:opacity-40">
+                Batalkan &amp; Refund {rupiah(pendingTarget.price)}
+              </button>
+            </div>
+            <p className="mt-3 text-[11px] text-slate-400">Membatalkan otomatis mengembalikan saldo tepat sebesar harga pesanan ini (sekali saja).</p>
+          </div>
+        </div>
+      )}
 
       {info && (
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-900/50 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setInfo(null)}>
