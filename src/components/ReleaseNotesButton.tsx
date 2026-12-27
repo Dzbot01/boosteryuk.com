@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Sparkles, Wrench, Tag, CheckCircle2 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 interface ReleaseNote {
   id: string;
@@ -138,8 +139,11 @@ async function loadNotes(): Promise<ReleaseNotes> {
  * "Update Patch #222" / "Versi #..." / "Fix Bug #219 · <fitur>" dengan tanggal rilis
  * (bulan, tanggal, tahun), tanpa detail repo/branch/commit mentah.
  * Animasi SVG HANYA berjalan bila ada pesan baru yang belum dilihat user.
+ * Ikon & modal hanya tampil untuk user yang sudah login.
  */
 export default function ReleaseNotesButton({ onDark = false }: { onDark?: boolean }) {
+  const { user, loading } = useAuth();
+  const signedIn = !loading && Boolean(user);
   const [notes, setNotes] = useState<ReleaseNotes | null>(null);
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
@@ -154,10 +158,11 @@ export default function ReleaseNotesButton({ onDark = false }: { onDark?: boolea
   const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!signedIn) { setOpen(false); return; }
     let alive = true;
     loadNotes().then((j) => { if (alive) setNotes(j); });
     return () => { alive = false; };
-  }, []);
+  }, [signedIn]);
 
   const items = notes?.items ?? [];
   const latestId = items[0]?.id || '';
@@ -207,6 +212,10 @@ export default function ReleaseNotesButton({ onDark = false }: { onDark?: boolea
     }
     setOpen((v) => !v);
   };
+
+  // Ikon & modal info update HANYA tampil untuk user yang sudah login.
+  // Saat sesi masih dimuat (loading) atau logout, tombol disembunyikan tanpa kedip.
+  if (!signedIn) return null;
 
   return (
     <>
