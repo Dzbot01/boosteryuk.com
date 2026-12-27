@@ -1,6 +1,13 @@
 {
-  "generatedAt": "2026-12-27T01:25:53.494Z",
+  "generatedAt": "2026-12-27T13:39:46.160Z",
   "items": [
+    {
+      "id": "pr-228",
+      "pr": 228,
+      "kind": "Update Patch",
+      "message": "Update Patch #228",
+      "date": "2026-12-27"
+    },
     {
       "id": "pr-227",
       "pr": 227,
@@ -62,13 +69,6 @@
       "pr": 219,
       "kind": "Fix Bug",
       "message": "Fix Bug #219 · Order AI Agent",
-      "date": "2026-12-26"
-    },
-    {
-      "id": "pr-218",
-      "pr": 218,
-      "kind": "Update Patch",
-      "message": "Update Patch #218",
       "date": "2026-12-26"
     }
   ]
