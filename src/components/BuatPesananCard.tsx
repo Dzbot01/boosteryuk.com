@@ -20,6 +20,7 @@ import LinkPreview from './LinkPreview';
 import { applyMarkup, formatRate, fetchServices, isCustomCommentService, type ServiceItem } from '../services/servicesApi';
 import { placeOrder } from '../services/checkoutApi';
 import { useSiteSettings } from '../context/SiteSettingsContext';
+import SnowDark from './SnowDark';
 
 
 /** Pilihan Nama Squad yang dicatat bersama pesanan. */
@@ -29,33 +30,35 @@ function OrderGuideCard() {
   const [open, setOpen] = useState(false);
   return (
     <div className="mb-4 xl:hidden" data-panduan-mobile="true">
-      <section
-        className="w-full rounded-[18px] border border-cyan-100 bg-white px-4 py-4 shadow-[0_14px_36px_-18px_rgba(23,32,51,.22)] dark:border-slate-700 dark:bg-slate-900 sm:px-5"
-        aria-label="Panduan Pemesanan"
-      >
-        <div className="flex items-center gap-2">
-          <h2 className="text-[15px] font-semibold tracking-tight" style={{ color: COLOR.dark }}>
-            Panduan Pemesanan
-          </h2>
-          {/* Tombol buka/tutup di pojok kanan; panduan default tertutup. */}
-          <button
-            type="button"
-            onClick={() => setOpen((o) => !o)}
-            aria-expanded={open}
-            aria-controls="panduan-pemesanan-isi"
-            aria-label={open ? 'Tutup panduan pemesanan' : 'Buka panduan pemesanan'}
-            className="ml-auto flex h-8 shrink-0 items-center justify-center rounded-full border px-3 text-[11px] font-semibold transition-colors duration-150 hover:bg-slate-100 dark:hover:bg-slate-800"
-            style={{ borderColor: COLOR.border, color: COLOR.primary }}
-          >
-            {open ? 'Tutup' : 'Buka'}
-          </button>
-        </div>
-        {open && (
-          <div id="panduan-pemesanan-isi" className="mt-3">
-            <OrderGuideContent />
+      <SnowDark block depth={8} className="w-full">
+        <section
+          className="w-full rounded-[18px] border border-cyan-100 bg-white px-4 py-4 shadow-[0_14px_36px_-18px_rgba(23,32,51,.22)] dark:border-slate-700 dark:bg-slate-900 sm:px-5"
+          aria-label="Panduan Pemesanan"
+        >
+          <div className="flex items-center gap-2">
+            <h2 className="text-[15px] font-semibold tracking-tight" style={{ color: COLOR.dark }}>
+              Panduan Pemesanan
+            </h2>
+            {/* Tombol buka/tutup di pojok kanan; panduan default tertutup. */}
+            <button
+              type="button"
+              onClick={() => setOpen((o) => !o)}
+              aria-expanded={open}
+              aria-controls="panduan-pemesanan-isi"
+              aria-label={open ? 'Tutup panduan pemesanan' : 'Buka panduan pemesanan'}
+              className="ml-auto flex h-8 shrink-0 items-center justify-center rounded-full border px-3 text-[11px] font-semibold transition-colors duration-150 hover:bg-slate-100 dark:hover:bg-slate-800"
+              style={{ borderColor: COLOR.border, color: COLOR.primary }}
+            >
+              {open ? 'Tutup' : 'Buka'}
+            </button>
           </div>
-        )}
-      </section>
+          {open && (
+            <div id="panduan-pemesanan-isi" className="mt-3">
+              <OrderGuideContent />
+            </div>
+          )}
+        </section>
+      </SnowDark>
       {!open && (
         <img
           src="/guides/ayo-membaca-transparan.webp"
@@ -81,20 +84,22 @@ function OrderGuideCard() {
  */
 export function OrderGuidePanel() {
   return (
-    <section
-      aria-label="Panduan Pemesanan"
-      data-panduan-vertikal="true"
-      className="hidden overflow-hidden rounded-[18px] border border-cyan-100 bg-white shadow-[0_14px_36px_-18px_rgba(23,32,51,.22)] dark:border-slate-700 dark:bg-slate-900 xl:absolute xl:inset-0 xl:flex xl:flex-col"
-    >
-      <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 px-4 py-3.5 dark:border-slate-700/60">
-        <h2 className="text-[15px] font-semibold tracking-tight" style={{ color: COLOR.dark }}>
-          Panduan Pemesanan
-        </h2>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        <OrderGuideContent />
-      </div>
-    </section>
+    <SnowDark block depth={9} className="w-full">
+      <section
+        aria-label="Panduan Pemesanan"
+        data-panduan-vertikal="true"
+        className="hidden overflow-hidden rounded-[18px] border border-cyan-100 bg-white shadow-[0_14px_36px_-18px_rgba(23,32,51,.22)] dark:border-slate-700 dark:bg-slate-900 xl:absolute xl:inset-0 xl:flex xl:flex-col"
+      >
+        <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 px-4 py-3.5 dark:border-slate-700/60">
+          <h2 className="text-[15px] font-semibold tracking-tight" style={{ color: COLOR.dark }}>
+            Panduan Pemesanan
+          </h2>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+          <OrderGuideContent />
+        </div>
+      </section>
+    </SnowDark>
   );
 }
 
@@ -510,6 +515,7 @@ const handleOrder = async () => {
           hasTarget={target.trim().length > 0} qty={qty} priceText={formatRupiah(price)} ordering={ordering} orderNotice={orderNotice}
         />
       </div>
+      <SnowDark block depth={11} className="w-full">
       <div
         data-kartu-form="buat-pesanan"
         className="w-full min-w-0 rounded-[18px] px-4 py-5 sm:px-6 lg:px-7"
@@ -815,6 +821,7 @@ const handleOrder = async () => {
         </div>
       </div>
     </div>
+      </SnowDark>
 
     </ElectricBorder>
 

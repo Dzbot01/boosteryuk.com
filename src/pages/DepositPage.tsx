@@ -33,6 +33,7 @@ import { DepositError, depositCall, depositLabel, depositPending, type DepositIn
 import { paypalCall, paypalPing } from '../services/paypalApi';
 import { heleketCall, heleketPing } from '../services/heleketApi';
 import { HELEKET_KURS_FALLBACK, PAYPAL_KURS_FALLBACK } from '../data/depositKategori';
+import SnowDark from '../components/SnowDark';
 
 /* ============================================================
    HALAMAN DEPOSIT — pilih kategori, pilih channel, isi nominal
@@ -403,8 +404,9 @@ export default function DepositPage() {
           MODAL CARD — menu kategori · daftar channel · konfirmasi
          ========================================================== */}
       <Reveal delay={110}>
+        <SnowDark block depth={12} className="mt-5 w-full">
         <section
-          className="mt-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_28px_70px_-46px_rgba(15,23,42,0.6)] dark:border-slate-700 dark:bg-slate-900"
+          className="w-full overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_28px_70px_-46px_rgba(15,23,42,0.6)] dark:border-slate-700 dark:bg-slate-900"
           data-modal-deposit="true"
         >
           <header className="border-b border-slate-100 px-4 py-4 sm:px-5 dark:border-slate-800">
@@ -473,21 +475,22 @@ export default function DepositPage() {
                 {isiKategori.map((kanal) => {
                   const dipilih = kanal.code === kodeTerpilih;
                   return (
-                    <button
-                      key={kanal.code}
-                      type="button"
-                      aria-pressed={dipilih}
-                      data-kanal-deposit={kanal.code}
-                      onClick={() => pilih(kanal)}
-                      className={`flex flex-col items-center gap-2 rounded-2xl border p-3 text-center transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md lg:gap-2.5 lg:p-4 ${
-                        dipilih
-                          ? 'border-cyan-400 bg-cyan-50/70 ring-2 ring-cyan-500/20 dark:bg-cyan-950/30'
-                          : 'border-slate-200 bg-white hover:border-cyan-300 dark:border-slate-700 dark:bg-slate-900'
-                      }`}
-                    >
-                      <KanalIkon kanal={kanal} ukuran="h-11 w-11 lg:h-16 lg:w-16" />
-                      <span className="line-clamp-2 text-[11px] font-bold leading-tight text-slate-800 dark:text-slate-100">{kanal.name}</span>
-                    </button>
+                    <SnowDark key={kanal.code} block depth={6} className="w-full">
+                      <button
+                        type="button"
+                        aria-pressed={dipilih}
+                        data-kanal-deposit={kanal.code}
+                        onClick={() => pilih(kanal)}
+                        className={`flex w-full flex-col items-center gap-2 rounded-2xl border p-3 text-center transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md lg:gap-2.5 lg:p-4 ${
+                          dipilih
+                            ? 'border-cyan-400 bg-cyan-50/70 ring-2 ring-cyan-500/20 dark:bg-cyan-950/30'
+                            : 'border-slate-200 bg-white hover:border-cyan-300 dark:border-slate-700 dark:bg-slate-900'
+                        }`}
+                      >
+                        <KanalIkon kanal={kanal} ukuran="h-11 w-11 lg:h-16 lg:w-16" />
+                        <span className="line-clamp-2 text-[11px] font-bold leading-tight text-slate-800 dark:text-slate-100">{kanal.name}</span>
+                      </button>
+                    </SnowDark>
                   );
                 })}
               </div>
@@ -706,6 +709,7 @@ export default function DepositPage() {
             </div>
           ) : null}
         </section>
+        </SnowDark>
       </Reveal>
 
       {/* Skeleton saat memuat daftar channel */}

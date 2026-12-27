@@ -1,5 +1,6 @@
 import UserAvatar from './UserAvatar';
 import AdminDataDot from './AdminDataDot';
+import SnowDark from './SnowDark';
 import { useAdminNotifications } from '../context/AdminNotificationsContext';
 import {
   Award,
@@ -761,19 +762,21 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
         {user ? (
           expanded ? (
             <div className="space-y-1.5">
-              <div className="flex items-center gap-2.5 rounded-2xl border border-slate-100 bg-slate-50/70 p-2.5 dark:border-slate-700/60 dark:bg-slate-800/50">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center font-display text-[13px] font-extrabold text-white">
-                  <UserAvatar user={user} fallbackClassName={`rounded-full ${avatarGrad}`}>{initials}</UserAvatar>
+              <SnowDark block depth={8} className="w-full">
+                <div className="flex w-full items-center gap-2.5 rounded-2xl border border-slate-100 bg-slate-50/70 p-2.5 dark:border-slate-700/60 dark:bg-slate-800/50">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center font-display text-[13px] font-extrabold text-white">
+                    <UserAvatar user={user} fallbackClassName={`rounded-full ${avatarGrad}`}>{initials}</UserAvatar>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-1.5 truncate text-[12.5px] font-bold text-slate-800 dark:text-slate-100">
+                      <span className="truncate">{user.name ?? 'User'}</span>
+                      {user.plusActive && <Crown className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />}
+                    </p>
+                    <p className="truncate text-[10.5px] font-semibold text-slate-400 dark:text-slate-500">{user.username ? `@${user.username}` : user.email}</p>
+                    <p className="truncate font-display text-[12px] font-extrabold text-cyan-700 dark:text-cyan-400">{rupiah(user.balance)}</p>
+                  </div>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1.5 truncate text-[12.5px] font-bold text-slate-800 dark:text-slate-100">
-                    <span className="truncate">{user.name ?? 'User'}</span>
-                    {user.plusActive && <Crown className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />}
-                  </p>
-                  <p className="truncate text-[10.5px] font-semibold text-slate-400 dark:text-slate-500">{user.username ? `@${user.username}` : user.email}</p>
-                  <p className="truncate font-display text-[12px] font-extrabold text-cyan-700 dark:text-cyan-400">{rupiah(user.balance)}</p>
-                </div>
-              </div>
+              </SnowDark>
               {showBrandAmbassadorMenu && (!qMenu || baCocok) && (
                 <button
                   onClick={() => { navigate('/brand-ambassador'); onClose(); }}

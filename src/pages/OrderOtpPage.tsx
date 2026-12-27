@@ -1,5 +1,6 @@
 import TransactionButton from '../components/TransactionButton';
 import OtpNotificationCard from '../components/OtpNotificationCard';
+import SnowDark from '../components/SnowDark';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -232,20 +233,22 @@ export default function OrderOtpPage() {
         >
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-[13.5px] font-bold" style={{ color: COLOR.dark }}>Apa itu Shadow Ban?</h3>
-            <button
-              type="button"
-              onClick={() => setShadowOpen((v) => !v)}
-              aria-expanded={shadowOpen}
-              aria-controls="otp-shadowban-body"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-bold transition hover:opacity-80"
-              style={{ borderColor: COLOR.primary, color: COLOR.primary }}
-            >
-              {shadowOpen ? (
-                <><ChevronUp className="h-3.5 w-3.5" strokeWidth={2.4} /> Tutup penjelasan</>
-              ) : (
-                <><ChevronDown className="h-3.5 w-3.5" strokeWidth={2.4} /> Buka penjelasan</>
-              )}
-            </button>
+            <SnowDark depth={6} radius={999} trigger="none">
+              <button
+                type="button"
+                onClick={() => setShadowOpen((v) => !v)}
+                aria-expanded={shadowOpen}
+                aria-controls="otp-shadowban-body"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-bold transition hover:opacity-80"
+                style={{ borderColor: COLOR.primary, color: COLOR.primary }}
+              >
+                {shadowOpen ? (
+                  <><ChevronUp className="h-3.5 w-3.5" strokeWidth={2.4} /> Tutup penjelasan</>
+                ) : (
+                  <><ChevronDown className="h-3.5 w-3.5" strokeWidth={2.4} /> Buka penjelasan</>
+                )}
+              </button>
+            </SnowDark>
           </div>
           <div id="otp-shadowban-body" className={shadowOpen ? 'mt-2' : 'hidden'}>
             <p className="mt-1.5 text-[12.5px] font-bold" style={{ color: COLOR.dark }}>Penjelasan Shadow Ban</p>
@@ -310,6 +313,7 @@ export default function OrderOtpPage() {
         </section>
       </Reveal>
 
+      <SnowDark block depth={11} className="w-full">
       <div className="w-full rounded-[18px] px-4 py-5 sm:px-6 lg:px-7" style={{ background: COLOR.surface, boxShadow: '0 22px 48px -22px rgba(23,32,51,.32), 0 6px 16px -10px rgba(23,32,51,.14)' }}>
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -507,6 +511,7 @@ export default function OrderOtpPage() {
           </div>
         </div>
       </div>
+      </SnowDark>
 
 
       {/* Riwayat nomor: hasil pembelian yang sudah berakhir — sukses (selesai) maupun batal.
