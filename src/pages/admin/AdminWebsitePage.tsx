@@ -255,7 +255,7 @@ export default function AdminWebsitePage() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0 flex-1">
               <p className="text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
-                Pilih menu yang ingin disembunyikan dari Side Menu. Akses Admin Panel Toko untuk pemilik Child Panel tetap tersedia dan tidak ikut disembunyikan oleh pengaturan global ini.
+                Pilih menu yang ingin ditutup. Menu yang ditutup otomatis hilang dari Side Menu dan halamannya diblokir di seluruh Child Panel. Akses inti Admin Panel Toko untuk pemilik panel tetap tersedia.
               </p>
               <p className="mt-2 text-[12px] font-bold text-slate-700 dark:text-slate-200">
                 {hiddenMenuCount} menu ditutup · {SIDE_MENU_SETTINGS_ITEMS.length - hiddenMenuCount} menu tampil
@@ -751,7 +751,7 @@ function SideMenuVisibilityModal({
     ? 'Menyimpan perubahan…'
     : sync.status === 'error'
       ? (sync.message || 'Gagal menyimpan pengaturan menu.')
-      : 'Perubahan menu tersimpan otomatis untuk semua pengunjung.';
+      : 'Perubahan tersimpan otomatis untuk semua pengunjung & seluruh Child Panel.';
 
   return (
     <div
@@ -775,7 +775,7 @@ function SideMenuVisibilityModal({
               Tutup menu &amp; halaman
             </h2>
             <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">
-              Geser sakelar ke OFF untuk menyembunyikan menu dari Side Menu. Rute halaman tetap dapat dibuka lewat tautan langsung.
+              Geser sakelar ke OFF untuk menutup menu &amp; halamannya. Di Child Panel, menu yang sama otomatis disembunyikan dan halamannya tidak dapat dibuka lewat tautan langsung.
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white">

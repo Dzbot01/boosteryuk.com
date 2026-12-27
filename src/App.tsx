@@ -4,6 +4,7 @@ import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
+import HiddenMenuGuard from './components/HiddenMenuGuard';
 import { MusicProvider } from './context/MusicContext';
 const ProfilPage = lazy(() => import('./pages/ProfilPage'));
 const EventGamePage = lazy(() => import('./pages/EventGamePage'));
@@ -75,6 +76,7 @@ export default function App() {
   return (
     <MusicProvider>
       <Suspense fallback={null}>
+      <HiddenMenuGuard>
       <Routes>
         <Route path="auth/google" element={<GoogleAuthPage />} />
         <Route path="auth/finish" element={<GoogleAuthPage finish />} />
@@ -160,6 +162,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
+      </HiddenMenuGuard>
       </Suspense>
     </MusicProvider>
   );
