@@ -6,6 +6,7 @@ import { Check, X, Sparkles, Crown, Loader2, CircleAlert, ExternalLink, ShieldCh
 import Seo from '../components/Seo';
 import Reveal from '../components/Reveal';
 import AuthModal from '../components/AuthModal';
+import UpgradeCelebration from '../components/UpgradeCelebration';
 import SpotlightCard from '../components/SpotlightCard';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -62,6 +63,7 @@ export default function PlusPage() {
   const [prices, setPrices] = useState({ plus: 5000, extra: 20000, extraFirst: 10000 });
   const [checkout, setCheckout] = useState<PlanChoice | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
 
   useEffect(() => {
     planApi.status().then((r) => {
@@ -215,19 +217,21 @@ export default function PlusPage() {
           onDone={async () => {
             await refresh();
           }}
+          onCelebrate={() => setCelebrate(true)}
           onDeposit={() => navigate('/deposit')}
         />
       )}
+      {celebrate && <UpgradeCelebration onDone={() => setCelebrate(false)} />}
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} initialMode="login" />
     </div>
   );
 }
 
 function CheckoutDialog({
-  choice, balance, price, needSubdomain, onClose, onDone, onDeposit,
+  choice, balance, price, needSubdomain, onClose, onDone, onCelebrate, onDeposit,
 }: {
   choice: PlanChoice; balance: number; price: number; needSubdomain: boolean;
-  onClose: () => void; onDone: () => Promise<void>; onDeposit: () => void;
+  onClose: () => void; onDone: () => Promise<void>; onCelebrate: () => void; onDeposit: () => void;
 }) {
   const [sub, setSub] = useState('');
   const [name, setName] = useState('');
@@ -254,6 +258,7 @@ function CheckoutDialog({
     setLoading(false);
     if (!r.ok) return setErr(r.message || 'Upgrade gagal.');
     await onDone();
+    onCelebrate(); // animasi kertas saat upgrade ke PLUS / EXTRA berhasil
     setDone(
       choice === 'plus'
         ? { msg: 'Boosteryuk Plus aktif selamanya. Harga reseller sudah berlaku.' }

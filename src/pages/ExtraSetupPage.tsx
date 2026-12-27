@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { PanelEditor, emptyDraft, toDraft, type Draft, type PanelEditorApi } from '../components/childpanel/PanelEditor';
 import { ownerPanelApi, type MyPanel } from '../services/childPanelApi';
 import WithdrawPanel from '../components/childpanel/WithdrawPanel';
+import UpgradeCelebration from '../components/UpgradeCelebration';
 import { planApi } from '../services/planApi';
 import { useAuth } from '../context/AuthContext';
 
@@ -30,6 +31,7 @@ export default function ExtraSetupPage() {
   const [renewing, setRenewing] = useState(false);
   const [editorKey, setEditorKey] = useState(0);
   const [showWd, setShowWd] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
   // Id panel yang baru dibuat oleh pembayaran — mencegah pembayaran ganda bila langkah unggah gambar diulang.
   const createdId = useRef<number | null>(null);
 
@@ -91,6 +93,7 @@ export default function ExtraSetupPage() {
     if (!r.ok) return setNotice({ ok: false, msg: r.message || 'Perpanjangan gagal.' });
     await refresh();
     await load();
+    setCelebrate(true);
     setNotice({ ok: true, msg: `EXTRA diperpanjang sampai ${tanggal(r.extra_until)}.` });
   };
 
@@ -198,6 +201,7 @@ export default function ExtraSetupPage() {
           await load();
           setEditorKey((k) => k + 1);
           window.scrollTo({ top: 0, behavior: 'smooth' });
+          if (wasNew) setCelebrate(true);
           setNotice({
             ok: true,
             msg: wasNew ? 'Pembayaran berhasil — child panel kamu sudah aktif!' : 'Pengaturan tersimpan dan langsung tampil di panel.',
@@ -205,6 +209,7 @@ export default function ExtraSetupPage() {
           });
         }}
       />
+      {celebrate && <UpgradeCelebration onDone={() => setCelebrate(false)} />}
     </div>
   );
 }
