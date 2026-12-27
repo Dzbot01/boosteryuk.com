@@ -1,7 +1,9 @@
 // Data admin utama (php-api/admin_data.php): pesanan semua user, user, profit (SMM + Agen AI + Upgrade), deposit.
+// Fungsi baru khusus pesanan slug PENDING memakai endpoint terpisah (php-api/pending_order.php).
 import { MAIN_API } from '../lib/apiBase';
 
 const API = `${MAIN_API}/admin_data.php`;
+const PENDING_API = `${MAIN_API}/pending_order.php`;
 const token = () => {
   try {
     return localStorage.getItem('token') || '';
@@ -16,6 +18,15 @@ async function call<T>(action: string, body: Record<string, unknown> = {}): Prom
     return ((await r.json().catch(() => null)) || { ok: false, message: `Server membalas HTTP ${r.status}.` }) as Res<T>;
   } catch {
     return { ok: false, message: 'Gagal menghubungi server.' } as Res<T>;
+  }
+}
+
+async function callPending(body: Record<string, unknown>): Promise<Res<{ status?: string; changed?: boolean; refunded?: number }>> {
+  try {
+    const r = await fetch(PENDING_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token(), ...body }) });
+    return ((await r.json().catch(() => null)) || { ok: false, message: `Server membalas HTTP ${r.status}.` }) as Res<{ status?: string; changed?: boolean; refunded?: number }>;
+  } catch {
+    return { ok: false, message: 'Gagal menghubungi server.' } as Res<{ status?: string; changed?: boolean; refunded?: number }>;
   }
 }
 
@@ -95,6 +106,8 @@ export const adminDataApi = {
   orders: (p: { q?: string; type?: string; status?: string; page?: number }) =>
     call<{ orders?: AdminOrder[]; total?: number; omzet?: number; page?: number; per_page?: number }>('orders', p),
   setOrderStatus: (id: number, status: OrderStatus) => call<object>('order_status', { id, status }),
+  /** Fungsi baru khusus ID slug PENDING: 'proses' atau 'batal' (batal → refund nominal harga order). */
+  pendingOrderStatus: (id: number, status: 'proses' | 'batal') => callPending({ id, status }),
   users: (p: { q?: string; page?: number }) => call<{ users?: AdminUser[]; total?: number; total_balance?: number; page?: number; per_page?: number }>('users', p),
   updateUser: (d: Partial<Pick<AdminUser, 'name' | 'username' | 'email' | 'phone' | 'role' | 'brand_ambassador' | 'plus'>> & { id: number }) => call<{ user?: AdminUser }>('user_update', d),
   balance: (id: number, amount: number, note: string) => call<{ balance?: number }>('user_balance', { id, amount, note }),
