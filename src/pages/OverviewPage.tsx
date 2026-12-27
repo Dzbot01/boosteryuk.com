@@ -8,6 +8,7 @@ import { useSiteSettings, type InfoItem } from '../context/SiteSettingsContext';
 import { fetchServices, type ServiceItem } from '../services/servicesApi';
 import { MAIN_API } from '../lib/apiBase';
 import BrandAmbassadorBanner from '../components/BrandAmbassadorBanner';
+import SnowDark from '../components/SnowDark';
 
 const rupiah = (n: number) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n || 0);
@@ -271,24 +272,25 @@ export default function OverviewPage() {
             const Icon = s.icon;
             const Tag = s.to ? 'button' : 'div';
             return (
-              <Tag
-                key={s.label}
-                {...(s.to ? { type: 'button' as const, onClick: () => navigate(s.to!), 'aria-label': `${s.label} — lihat daftar` } : {})}
-                className={`${card} flex items-center gap-3 p-4 text-left ${s.to ? 'group transition-colors hover:border-cyan-300 hover:bg-cyan-50/40 active:scale-[0.99] dark:hover:border-cyan-800 dark:hover:bg-slate-800/60' : ''}`}
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-cyan-500 text-white">
-                  <Icon className="h-5 w-5" strokeWidth={2.2} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[11.5px] leading-tight text-slate-400 dark:text-slate-500">{s.label}</p>
-                  {s.value === null ? (
-                    <span className="mt-1 block h-[18px] w-20 animate-pulse rounded bg-slate-200 dark:bg-slate-700" aria-label="Memuat" />
-                  ) : (
-                    <p className="truncate text-[15px] font-bold text-slate-800 dark:text-slate-100">{s.value}</p>
-                  )}
-                </div>
-                {s.to && <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-cyan-500 dark:text-slate-600" />}
-              </Tag>
+              <SnowDark key={s.label} block depth={9} className="w-full">
+                <Tag
+                  {...(s.to ? { type: 'button' as const, onClick: () => navigate(s.to!), 'aria-label': `${s.label} — lihat daftar` } : {})}
+                  className={`${card} flex w-full items-center gap-3 p-4 text-left ${s.to ? 'group transition-colors hover:border-cyan-300 hover:bg-cyan-50/40 active:scale-[0.99] dark:hover:border-cyan-800 dark:hover:bg-slate-800/60' : ''}`}
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-cyan-500 text-white">
+                    <Icon className="h-5 w-5" strokeWidth={2.2} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11.5px] leading-tight text-slate-400 dark:text-slate-500">{s.label}</p>
+                    {s.value === null ? (
+                      <span className="mt-1 block h-[18px] w-20 animate-pulse rounded bg-slate-200 dark:bg-slate-700" aria-label="Memuat" />
+                    ) : (
+                      <p className="truncate text-[15px] font-bold text-slate-800 dark:text-slate-100">{s.value}</p>
+                    )}
+                  </div>
+                  {s.to && <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-cyan-500 dark:text-slate-600" />}
+                </Tag>
+              </SnowDark>
             );
           })}
         </div>
@@ -306,7 +308,8 @@ export default function OverviewPage() {
         </div>
 
         {/* ===== Layanan Rekomendasi ===== */}
-        <section className={`${card} overflow-hidden lg:col-start-1 lg:row-start-2`}>
+        <SnowDark block depth={10} className="w-full lg:col-start-1 lg:row-start-2">
+          <section className={`${card} w-full overflow-hidden`}>
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
@@ -352,7 +355,8 @@ export default function OverviewPage() {
                 ))}
             </ol>
           )}
-        </section>
+          </section>
+        </SnowDark>
 
         {/* ===== Berita ===== */}
         <section className={`${card} p-4 lg:col-start-2 lg:row-start-2`}>

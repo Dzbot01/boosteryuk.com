@@ -1,4 +1,5 @@
 import UserAvatar from './UserAvatar';
+import SnowDark from './SnowDark';
 import { createPortal } from 'react-dom';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -57,6 +58,7 @@ export default function BottomNavbar({ placement = 'bottom', onDark = false }: {
   return (
     <>
       <div data-navigation-controls={placement} className={inHeader ? 'hidden lg:block' : 'fixed bottom-5 left-1/2 z-30 -translate-x-1/2 lg:hidden'}>
+        <SnowDark enabled={!inHeader} block depth={9} radius={999} className="w-auto">
         <div className={inHeader ? 'relative flex flex-row-reverse items-center gap-1' : 'relative flex items-center gap-1 rounded-full border border-slate-200 bg-white/95 p-1.5 shadow-[0_12px_30px_-8px_rgba(15,23,42,0.28)] backdrop-blur-xl dark:border-slate-700/60 dark:bg-black/95 dark:shadow-black/40'}>
           {items.map(({ key, icon: Icon, label, open, on }) => (
             <div
@@ -157,6 +159,7 @@ export default function BottomNavbar({ placement = 'bottom', onDark = false }: {
             </>
           )}
         </div>
+        </SnowDark>
       </div>
 
       {typeof document !== 'undefined' && createPortal(<>
