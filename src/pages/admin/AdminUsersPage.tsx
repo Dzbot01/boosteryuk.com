@@ -220,7 +220,7 @@ function UserModal({ u, initialTab, onClose, onDone }: { u: AdminUser; initialTa
               </select>
               {d.role === 'brand_ambassador' && (
                 <span className="mt-1 block text-[11px] text-emerald-700 dark:text-emerald-400">
-                  Akun tetap berstatus <b>User</b> dengan fitur tambahan Brand Ambassador (menu side menu, komisi 1%, withdraw &amp; peta gambar BA).
+                  Akun tetap berstatus <b>User</b> dengan fitur tambahan Brand Ambassador (menu side menu, komisi 30%, withdraw &amp; peta gambar BA).
                 </span>
               )}
             </label>

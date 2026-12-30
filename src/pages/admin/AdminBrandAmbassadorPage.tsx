@@ -181,7 +181,7 @@ export default function AdminBrandAmbassadorPage() {
     <AdminShell
       wide
       title="Brand Ambassador"
-      desc="Data user dengan role Brand Ambassador, tanggal bergabung, pendapatan komisi 1% (khusus transaksi sukses root domain), request withdraw, serta peta posisi gambar BA."
+      desc="Data user dengan role Brand Ambassador, tanggal bergabung, pendapatan komisi 30% (khusus transaksi sukses root domain), request withdraw, serta peta posisi gambar BA."
       loading={members === null || withdrawals === null}
       onRefresh={() => void load(filter)}
     >

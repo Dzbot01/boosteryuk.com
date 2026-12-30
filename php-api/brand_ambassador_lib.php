@@ -6,11 +6,12 @@ if (!function_exists('cp_send_email') || !function_exists('cp_after_response')) 
 }
 
 /**
- * brand_ambassador_lib.php — skema, komisi 1% transaksi sukses root domain, dan withdraw Brand Ambassador.
+ * brand_ambassador_lib.php — skema, komisi 30% dari markup transaksi sukses root domain, dan withdraw Brand Ambassador.
  *
  * Aturan bisnis:
  *  - Role user: 'brand_ambassador' (diubah oleh admin lewat halaman Data User).
- *  - Komisi: 1% dari harga setiap transaksi sukses ('selesai') user di ROOT DOMAIN.
+ *  - Komisi: 30% dari markup setiap transaksi sukses ('selesai') user di ROOT DOMAIN
+ *    (markup SMM = base_price − cost dari smm_order_profit; non-SMM = penghasilan root).
  *  - Transaksi child panel (tercatat di child_panel_orders atau detail JSON memiliki child_panel_id) TIDAK dihitung.
  *  - Komisi disimpan secara idempoten di brand_ambassador_commissions (UNIQUE ambassador_user_id, riwayat_id)
  *    untuk transaksi sejak tanggal bergabung (joined_at) sebagai Brand Ambassador (atau saat transisi status ke 'selesai').
@@ -19,7 +20,7 @@ if (!function_exists('cp_send_email') || !function_exists('cp_after_response')) 
  *  - Status withdraw yang bisa diubah admin: 'proses' dan 'sukses'.
  */
 
-if (!defined('BA_COMMISSION_RATE')) define('BA_COMMISSION_RATE', 0.01);
+if (!defined('BA_COMMISSION_RATE')) define('BA_COMMISSION_RATE', 0.30);
 if (!defined('BA_WD_MIN')) define('BA_WD_MIN', 5000);
 if (!defined('BA_ROLE')) define('BA_ROLE', 'brand_ambassador');
 if (!defined('BA_RESIGN_MIN_MONTHS')) define('BA_RESIGN_MIN_MONTHS', 3);
@@ -392,17 +393,48 @@ if (!function_exists('ba_is_child_panel_order')) {
     }
 }
 
-/** Hitung nilai komisi 1% dari harga transaksi. */
+/** Hitung nilai komisi 30% dari markup transaksi. */
 if (!function_exists('ba_calc_commission')) {
-    function ba_calc_commission($price) {
-        $p = (float)$price;
+    function ba_calc_commission($markup) {
+        $p = (float)$markup;
         if (!is_finite($p) || $p <= 0) return 0.0;
         return round($p * BA_COMMISSION_RATE, 2);
     }
 }
 
 /**
- * Kreditkan komisi 1% ke semua Brand Ambassador aktif saat satu transaksi sukses ('selesai').
+ * Ambil markup (penghasilan root) dari satu baris riwayat sukses sebagai dasar komisi BA.
+ * SMM memakai smm_order_profit.markup (base_price − cost); bila belum tercatat memakai
+ * estimasi yang sama dengan My Profit (Rp4.425 / 1.000, maksimal harga bayar).
+ * Non-SMM memakai detail.harga_dasar bila ada, selain itu harga penuh (tidak ada biaya provider).
+ */
+if (!function_exists('ba_order_markup')) {
+    function ba_order_markup($conn, $row) {
+        $price = (float)($row['price'] ?? 0);
+        if (!is_finite($price) || $price <= 0) return 0.0;
+        $orderId = (string)($row['order_id'] ?? '');
+        $userId = (int)($row['user_id'] ?? 0);
+        if ($orderId !== '' && $userId > 0 && ba_has_table($conn, 'smm_order_profit')) {
+            $st = ba_q($conn, "SELECT markup FROM smm_order_profit WHERE order_id = ? AND user_id = ? LIMIT 1", 'si', $orderId, $userId);
+            $p = $st->get_result()->fetch_assoc();
+            $st->close();
+            if ($p && isset($p['markup'])) return max(0.0, min($price, round((float)$p['markup'], 2)));
+        }
+        $qty = (int)($row['quantity'] ?? 0);
+        if ($qty > 0) return max(0.0, min($price, round(($qty / 1000) * 4425, 2)));
+        $detail = $row['detail'] ?? null;
+        if (is_string($detail) && $detail !== '') {
+            $dj = json_decode($detail, true);
+            if (is_array($dj) && isset($dj['harga_dasar']) && is_numeric($dj['harga_dasar']) && (float)$dj['harga_dasar'] > 0) {
+                return max(0.0, min($price, round((float)$dj['harga_dasar'], 2)));
+            }
+        }
+        return round($price, 2);
+    }
+}
+
+/**
+ * Kreditkan komisi 30% dari markup ke semua Brand Ambassador aktif saat satu transaksi sukses ('selesai').
  * Aman dipanggil dari order_status_lib, tokovoucher, agent_lifecycle, nexspace, otp, plan_upgrade,
  * event_game, dan admin_data.php: dibungkus try/catch agar tidak pernah mengganggu transaksi utama.
  */
@@ -415,7 +447,7 @@ if (!function_exists('ba_credit_order_commission')) {
             if (!ba_has_table($conn, 'riwayat_pesanan')) return 0;
             $rc = ba_table_cols($conn, 'riwayat_pesanan');
             $detailSel = isset($rc['detail']) ? 'r.detail' : 'NULL';
-            $sql = "SELECT r.id, r.order_id, r.user_id, r.service_name, r.price, r.status, r.created_at, $detailSel AS detail
+            $sql = "SELECT r.id, r.order_id, r.user_id, r.service_name, r.price, r.quantity, r.status, r.created_at, $detailSel AS detail
                     FROM riwayat_pesanan r
                     WHERE r.order_id = ? AND LOWER(r.status) = 'selesai'" . ($buyerUserId !== null ? ' AND r.user_id = ?' : '') . "
                     ORDER BY r.id DESC LIMIT 5";
@@ -429,7 +461,9 @@ if (!function_exists('ba_credit_order_commission')) {
                 $price = (float)($row['price'] ?? 0);
                 if ($price <= 0) continue;
                 if (ba_is_child_panel_order($conn, $row['order_id'], (int)$row['user_id'], $row['detail'] ?? null)) continue;
-                $commission = ba_calc_commission($price);
+                $markup = ba_order_markup($conn, $row);
+                if ($markup <= 0) continue;
+                $commission = ba_calc_commission($markup);
                 if ($commission <= 0) continue;
                 $svc = mb_substr((string)($row['service_name'] ?? ''), 0, 255);
                 $trxTime = !empty($row['created_at']) ? (string)$row['created_at'] : date('Y-m-d H:i:s');
@@ -481,7 +515,7 @@ if (!function_exists('ba_sync_commissions')) {
             $rc = ba_table_cols($conn, 'riwayat_pesanan');
             $detailSel = isset($rc['detail']) ? 'r.detail' : 'NULL';
             $notChild = ba_not_child_panel_sql($conn);
-            $st = ba_q($conn, "SELECT r.id, r.order_id, r.user_id, r.service_name, r.price, r.created_at, $detailSel AS detail
+            $st = ba_q($conn, "SELECT r.id, r.order_id, r.user_id, r.service_name, r.price, r.quantity, r.created_at, $detailSel AS detail
                                FROM riwayat_pesanan r
                                WHERE LOWER(r.status) = 'selesai' AND r.price > 0 AND r.created_at >= ? AND $notChild
                                ORDER BY r.id ASC LIMIT 5000", 's', $earliestSql);
@@ -491,7 +525,9 @@ if (!function_exists('ba_sync_commissions')) {
             foreach ($rows as $row) {
                 if (ba_is_child_panel_detail($row['detail'] ?? null)) continue;
                 $price = (float)$row['price'];
-                $commission = ba_calc_commission($price);
+                $markup = ba_order_markup($conn, $row);
+                if ($markup <= 0) continue;
+                $commission = ba_calc_commission($markup);
                 if ($commission <= 0) continue;
                 $trxTime = (string)$row['created_at'];
                 $trxTs = strtotime($trxTime);
@@ -563,7 +599,7 @@ if (!function_exists('ba_balance')) {
             'proses_count'       => (int)($wRow['proses_count'] ?? 0),
             'available'          => $available,
             'total_transactions' => (int)($cRow['n'] ?? 0),
-            'commission_rate'    => 1,
+            'commission_rate'    => (int)round(BA_COMMISSION_RATE * 100),
             'min_withdraw'       => BA_WD_MIN,
         ];
     }
