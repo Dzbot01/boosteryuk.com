@@ -67,7 +67,7 @@ const CARDS = [
     path: '/admin/brand-ambassador',
     icon: Award,
     title: 'Brand Ambassador',
-    desc: 'Data user role Brand Ambassador, tanggal bergabung, pendapatan komisi 1%, dan request withdraw.',
+    desc: 'Data user role Brand Ambassador, tanggal bergabung, pendapatan komisi 30%, dan request withdraw.',
     color: 'from-emerald-500 to-teal-600',
   },
   {

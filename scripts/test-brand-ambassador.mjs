@@ -40,7 +40,14 @@ assert.match(sql, /CREATE TABLE IF NOT EXISTS brand_ambassador_banners/);
 assert.match(sql, /UNIQUE KEY uniq_amb_riwayat \(ambassador_user_id, riwayat_id\)/);
 
 const lib = read('php-api/brand_ambassador_lib.php');
-assert.match(lib, /define\('BA_COMMISSION_RATE', 0\.01\)/, 'komisi 1%');
+assert.match(lib, /define\('BA_COMMISSION_RATE', 0\.30\)/, 'komisi 30%');
+assert.match(lib, /function ba_order_markup\(/, 'komisi dihitung dari markup, bukan total harga layanan');
+assert.match(lib, /SELECT markup FROM smm_order_profit/, 'markup SMM diambil dari smm_order_profit');
+assert.equal((lib.match(/ba_calc_commission\(\$markup\)/g) || []).length, 3, 'definisi + komisi otomatis & sinkron memakai markup');
+assert.match(lib, /'commission_rate'\s*=> \(int\)round\(BA_COMMISSION_RATE \* 100\)/);
+assert.doesNotMatch(read('src/pages/admin/AdminUsersPage.tsx'), /komisi 1%/);
+assert.doesNotMatch(read('src/pages/admin/AdminHomePage.tsx'), /komisi 1%/);
+assert.doesNotMatch(read('src/pages/admin/AdminBrandAmbassadorPage.tsx'), /komisi 1%/);
 assert.match(lib, /define\('BA_WD_MIN', 5000\)/, 'minimal withdraw 5k');
 assert.match(lib, /define\('BA_RESIGN_MIN_MONTHS', 3\)/, 'minimal 3 bulan resign BA');
 assert.match(lib, /ALTER TABLE brand_ambassadors ADD COLUMN active/, 'migrasi otomatis kolom active');
