@@ -1,5 +1,5 @@
 import path from "path";
-import { readFileSync, writeFileSync, mkdirSync } from "fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
 // @ts-expect-error modul .mjs tanpa deklarasi tipe
 import { seoPages, renderPage } from "./scripts/seo-pages.mjs";
 import { fileURLToPath } from "url";
@@ -37,14 +37,19 @@ function siteUrlPlugin(): Plugin {
 
 /**
  * Musik: emit file audio dengan NAMA UNIK setiap build (anti-cache & agar tidak tertimpa
- * rewrite SPA). URL-nya di-inject sebagai konstanta global __MUSIC_URL__.
- * Sumber: src/assets/music.mp3 (tidak disajikan mentah dari /public).
+ * rewrite SPA). URL-nya di-inject sebagai konstanta global __MUSIC_URL__ (dipakai pemutar
+ * di MusicContext dan tampil sebagai sumber lagu pada modal musik Admin Website).
+ * Sumber lagu aktif: public/Semangat Tahun Baru.mp3 (unggahan user).
+ * File musik default awal src/assets/music.mp3 TIDAK dihapus — dipakai sebagai cadangan
+ * bila file tahun baru belum ada.
  */
 function musicAssetPlugin(): Plugin {
   const unique = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const fileName = `music.${unique}.mp3`;
   const url = "/" + fileName;
-  const srcPath = path.resolve(__dirname, "src/assets/music.mp3");
+  const newYearSrc = path.resolve(__dirname, "public/Semangat Tahun Baru.mp3");
+  const originalSrc = path.resolve(__dirname, "src/assets/music.mp3");
+  const srcPath = existsSync(newYearSrc) ? newYearSrc : originalSrc;
   let buf: Buffer | null = null;
   const read = () => (buf ??= readFileSync(srcPath));
   return {
