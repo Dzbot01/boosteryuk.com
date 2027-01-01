@@ -618,7 +618,7 @@ export default function TopupGameDetailPage() {
                   ) : null}
                   {typeof result.harga === 'number' && result.harga > 0 ? (
                     <span className="mt-1 block text-[11.5px] leading-relaxed">
-                      Dibayar: <span className="font-mono font-extrabold">{rupiah(result.harga)}</span>
+                      {!result.ok && !pending ? 'Nominal (tidak dibayar)' : 'Dibayar'}: <span className="font-mono font-extrabold">{rupiah(result.harga)}</span>
                       {typeof result.saldo === 'number' ? (
                         <>
                           {' '}· Sisa saldo: <span className="font-mono font-extrabold">{rupiah(result.saldo)}</span>
