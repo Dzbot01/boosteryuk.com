@@ -26,6 +26,7 @@ import SnowDark from './SnowDark';
 
 /** Pilihan Nama Squad yang dicatat bersama pesanan. */
 const SQUAD_OPTIONS = ['RRQ (RRQ Academy)', '#1 (Nevermind)', 'ig (Imperial Glory)', 'ONIC (Onic Esports)', 'TLID (EAM LIQUID)'];
+const PLATFORM_IDS: SmmPlatform[] = ['all', 'mobile-legends', 'roblox', 'tiktok', 'instagram', 'whatsapp', 'facebook', 'youtube', 'googlemaps', 'telegram', 'linkedin', 'shopee', 'snackvideo', 'spotify', 'threads', 'x', 'tokopedia', 'twitch'];
 
 function OrderGuideCard() {
   const [open, setOpen] = useState(false);
@@ -329,6 +330,8 @@ export default function BuatPesananCard() {
   const { addOrder } = useOrderHistory();
   const [searchParams] = useSearchParams();
   const preselectId = searchParams.get('service') || '';
+  const preselectCategory = searchParams.get('kategori') || '';
+  const preselectPlatform = searchParams.get('platform') || '';
   const server = 1;
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -365,9 +368,18 @@ export default function BuatPesananCard() {
         // Pilih otomatis layanan dari ?service=ID (mis. dari tombol keranjang di Overview)
         const pre = preselectId ? result.services.find((x) => (x.id === preselectId || x.name === preselectId) && !closedServers.has(String(x.source))) : undefined;
         if (pre) {
-          setPlatform('all');
+          const platformParam = preselectPlatform as SmmPlatform;
+          const matchingPlatform = PLATFORM_IDS.includes(platformParam) && matchesSmmPlatform(pre.category, platformParam);
+          setPlatform(matchingPlatform ? platformParam : 'all');
           setCategory(normCategory(pre.category));
           setServiceId(pre.id);
+        } else if (preselectCategory) {
+          const cat = result.services.find((x) => normCategory(x.category) === normCategory(preselectCategory));
+          if (cat) {
+            const platformParam = preselectPlatform as SmmPlatform;
+            setPlatform(PLATFORM_IDS.includes(platformParam) && matchesSmmPlatform(cat.category, platformParam) ? platformParam : 'all');
+            setCategory(normCategory(cat.category));
+          }
         }
       }
       if (!result.ok) setOrderNotice({ ok: false, message: result.message });
