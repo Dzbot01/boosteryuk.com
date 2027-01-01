@@ -38,7 +38,10 @@ assert.doesNotMatch(otp, /smscode_balance\s*\(/, 'saldo provider TIDAK dipanggil
 assert.doesNotMatch(otp, /\$action === 'balance'/, 'tidak ada aksi saldo provider di otp.php');
 
 // --- otp.php: routing Server 1 / Server 2 ---
-assert.match(otp, /require_once __DIR__ \. '\/otp_smscode_lib\.php'/, 'memuat klien v2');
+assert.match(otp, /define\('OTP_S2_LIB', is_file\(__DIR__ \. '\/otp_smscode_lib\.php'\)\)/, 'klien v2 dimuat opsional agar Server 1 tetap jalan saat deploy bertahap');
+assert.match(otp, /function otp_s2_check\(\)/, 'pengecekan library Server 2 sebelum memanggil API');
+assert.match(otp, /\$action === 'health'/, 'endpoint health untuk verifikasi deploy');
+assert.match(otp, /set_exception_handler\(/, 'error tak tertangani dibalas JSON, bukan HTTP 500 mentah');
 assert.match(otp, /function otp_server_input\(\$v\) \{ return \(string\)\$v === '2' \|\| \$v === 2 \? 2 : 1; \}/, 'default Server 1');
 assert.match(otp, /function otp_server_of\(\$o\)/, 'server dibaca per order saat sync/cancel/finish');
 assert.match(otp, /server\s+TINYINT\(1\) NOT NULL DEFAULT 1/, 'kolom server di skema otp_orders');

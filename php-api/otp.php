@@ -27,7 +27,10 @@ error_reporting(0);
 require 'configdb.php';
 require_once __DIR__ . '/child_panel_lib.php';
 require_once __DIR__ . '/otp_notification_lib.php';
-require_once __DIR__ . '/otp_smscode_lib.php'; // Server 2 — SMSCODE API v2 (USD)
+// Server 2 — SMSCODE API v2 (USD). Load opsional agar Server 1 tetap jalan bila
+// file library belum di-upload ke /api saat deploy bertahap.
+define('OTP_S2_LIB', is_file(__DIR__ . '/otp_smscode_lib.php'));
+if (OTP_S2_LIB) require_once __DIR__ . '/otp_smscode_lib.php';
 if (isset($conn) && $conn instanceof mysqli) $conn->set_charset('utf8mb4');
 
 if (!function_exists('array_is_list')) {
@@ -35,6 +38,10 @@ if (!function_exists('array_is_list')) {
 }
 
 function otp_out($d, $code = 200) { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; }
+set_exception_handler(function ($e) {
+    @file_put_contents(__DIR__ . '/otp_log.txt', date('Y-m-d H:i:s') . ' FATAL: ' . $e->getMessage() . "\n", FILE_APPEND);
+    otp_out(['ok' => false, 'message' => 'Server OTP mengalami gangguan. Coba lagi sebentar.'], 500);
+});
 
 function otp_cfg() {
     static $c = null;
@@ -120,6 +127,9 @@ function otp_harga_jual($usd) {
 /** Server dipilih user di form: 1 (default, provider lama) atau 2 (SMSCODE v2). */
 function otp_server_input($v) { return (string)$v === '2' || $v === 2 ? 2 : 1; }
 function otp_server_of($o) { return otp_server_input($o['server'] ?? 1); }
+function otp_s2_check() {
+    if (!OTP_S2_LIB) otp_out(['ok' => false, 'message' => 'Server 2 belum terpasang. Upload otp_smscode_lib.php ke folder /api.'], 503);
+}
 
 /**
  * Tier Server 2 dari /catalog/products (country_id & platform_id diambil dari katalog,
@@ -330,8 +340,14 @@ $action = (string)($_GET['action'] ?? '');
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $server = otp_server_input($_GET['server'] ?? 1);
     try {
+        if ($action === 'health') {
+            otp_out(['ok' => true, 'php' => PHP_VERSION, 'lib_server2' => OTP_S2_LIB,
+                'server1' => (string)otp_cfg()['api_key'] !== '',
+                'server2' => OTP_S2_LIB && (string)smscode_cfg()['token'] !== '']);
+        }
         if ($action === 'services') {
             if ($server === 2) {
+                otp_s2_check();
                 $list = array_map(fn($s) => ['code' => $s['code'], 'name' => $s['name']], smscode_services());
                 otp_out(['ok' => true, 'server' => 2, 'services' => $list]);
             }
@@ -347,6 +363,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         }
         if ($action === 'countries') {
             if ($server === 2) {
+                otp_s2_check();
                 otp_out(['ok' => true, 'server' => 2, 'countries' => smscode_countries()]);
             }
             $list = otp_cache('countries', 3600, function () {
@@ -367,6 +384,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             $svc = preg_replace('/[^a-z0-9_]/i', '', (string)($_GET['service'] ?? ''));
             $cty = preg_replace('/[^0-9]/', '', (string)($_GET['country'] ?? ''));
             if ($svc === '' || $cty === '') otp_out(['ok' => false, 'message' => 'Pilih layanan dan negara.'], 400);
+            if ($server === 2) otp_s2_check();
             $tenant = cp_resolve($conn);
             $tiers = array_map(fn($t) => ['harga' => otp_harga_panel($t['harga'], $tenant), 'stok' => $t['stok']], otp_tiers($svc, $cty, $server));
             otp_out(['ok' => true, 'server' => $server, 'tiers' => $tiers]);
@@ -431,6 +449,7 @@ if ($action === 'cancel') {
     $o = otp_sync($conn, $o); // kode mungkin sudah masuk
     if ($o['status'] !== 'menunggu') otp_out(['ok' => true, 'order' => otp_pub($o), 'message' => 'Order sudah tidak aktif.']);
     if (otp_server_of($o) === 2) {
+        otp_s2_check();
         // Refund HANYA bila Server 2 mengonfirmasi CANCELED (CANCEL_TOO_EARLY → 409 tanpa refund).
         try {
             $j = smscode_call('POST', '/orders/cancel', ['id' => (int)$o['activation_id']]);
@@ -465,6 +484,7 @@ if ($action === 'cancel') {
 
 if ($action === 'buy') {
     $server = otp_server_input($in['server'] ?? 1);
+    if ($server === 2) otp_s2_check();
     $svc = preg_replace('/[^a-z0-9_]/i', '', (string)($in['service'] ?? ''));
     $cty = preg_replace('/[^0-9]/', '', (string)($in['country'] ?? ''));
     $want = (float)($in['harga'] ?? 0);
