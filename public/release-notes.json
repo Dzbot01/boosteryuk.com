@@ -1,6 +1,13 @@
 {
-  "generatedAt": "2027-01-01T03:07:22.668Z",
+  "generatedAt": "2027-01-01T03:35:16.613Z",
   "items": [
+    {
+      "id": "pr-240",
+      "pr": 240,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #240 · Layanan PPOB",
+      "date": "2027-01-01"
+    },
     {
       "id": "pr-239",
       "pr": 239,
@@ -62,13 +69,6 @@
       "pr": 231,
       "kind": "Update Patch",
       "message": "Update Patch #231",
-      "date": "2026-12-27"
-    },
-    {
-      "id": "pr-230",
-      "pr": 230,
-      "kind": "Update Patch",
-      "message": "Update Patch #230",
       "date": "2026-12-27"
     }
   ]

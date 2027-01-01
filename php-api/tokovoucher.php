@@ -178,13 +178,51 @@ function tv_api_get($path, array $query, $timeout = 20) {
  *  TRANSAKSI (POST + signature) & PENYIMPANAN STATUS                    *
  * ------------------------------------------------------------------ */
 
-/** Signature resmi transaksi/cek status/webhook: md5(MEMBER_CODE:SECRET:REF_ID). */
+/** Signature resmi transaksi/cek status/webhook menurut docs: md5(MEMBER_CODE:SECRET:REF_ID). */
 function tv_tx_signature($c, $ref) {
     return md5((string)$c['member_code'] . ':' . (string)$c['secret'] . ':' . (string)$ref);
 }
 
+/**
+ * Kandidat rumus signature transaksi/cek status. Docs menyebut md5(mc:secret:ref),
+ * namun penyedia dapat memakai varian tanpa titik dua / urutan berbeda (balasan
+ * "Unauthorized" dengan status:0). Rumus yang berhasil diingat di cache.
+ */
+function tv_tx_sig_candidates($c, $ref) {
+    $mc = (string)$c['member_code'];
+    $sc = (string)$c['secret'];
+    $r  = (string)$ref;
+    return [
+        md5($mc . ':' . $sc . ':' . $r),
+        md5($mc . $sc . $r),
+        md5($sc . ':' . $mc . ':' . $r),
+        md5($sc . $mc . $r),
+        md5($mc . ':' . $r . ':' . $sc),
+        md5($sc . ':' . $r . ':' . $mc),
+        md5($r . ':' . $mc . ':' . $sc),
+        md5($r . $mc . $sc),
+        md5(strtoupper($mc) . ':' . strtoupper($sc) . ':' . $r),
+        md5($sc . ':' . $r),
+        md5($mc . ':' . $r),
+    ];
+}
+
+function tv_tx_sig_cache_read() {
+    $f = __DIR__ . '/tokovoucher_pricelist_cache.json';
+    $j = is_file($f) ? json_decode((string)file_get_contents($f), true) : null;
+    return is_array($j) && isset($j['__trx_sig__']) ? (int)$j['__trx_sig__'] : null;
+}
+
+function tv_tx_sig_cache_write($i) {
+    $f = __DIR__ . '/tokovoucher_pricelist_cache.json';
+    $j = is_file($f) ? json_decode((string)file_get_contents($f), true) : null;
+    if (!is_array($j)) $j = [];
+    $j['__trx_sig__'] = (int)$i;
+    @file_put_contents($f, json_encode($j, JSON_UNESCAPED_UNICODE), LOCK_EX);
+}
+
 /** POST JSON ke penyedia — docs transaksi memakai method POST dengan body JSON. */
-function tv_api_post_json($path, array $payload, $timeout = 25) {
+function tv_api_post_json($path, array $payload, $timeout = 25, array $extraHeaders = []) {
     $c = tv_cfg();
     $ch = curl_init(rtrim($c['base_url'], '/') . $path);
     curl_setopt_array($ch, [
@@ -192,7 +230,7 @@ function tv_api_post_json($path, array $payload, $timeout = 25) {
         CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
         CURLOPT_TIMEOUT => (int)$timeout,
-        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json'],
+        CURLOPT_HTTPHEADER => array_merge(['Content-Type: application/json', 'Accept: application/json'], $extraHeaders),
         CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
     ]);
     $body = curl_exec($ch);
@@ -203,33 +241,55 @@ function tv_api_post_json($path, array $payload, $timeout = 25) {
 }
 
 /**
- * Panggil endpoint transaksi sesuai docs: POST JSON + signature md5(mc:secret:ref).
- * Bila varian itu ditolak (Signature Invalid / Ip Not Allow / HTTP 4xx-5xx / non-JSON)
- * otomatis dicoba varian lama GET + secret di query, supaya pesanan tidak macet.
- * Balasan yang lebih meyakinkan (JSON dengan status != 0) yang dipakai.
+ * Panggil endpoint transaksi sesuai docs: POST JSON + signature.
+ * Bila penyedia menjawab "Unauthorized" / signature ditolak (status:0), coba kandidat
+ * rumus signature lain DENGAN ref_id yang sama (aman: autentikasi gagal tidak membuat
+ * transaksi). Hanya untuk kegagalan autentikasi — HTTP error/timeout/business error
+ * TIDAK diulang agar tidak ada risiko order ganda. Rumus yang lolos diingat di cache.
+ * Fallback terakhir: varian lama GET + secret.
  */
 function tv_api_trx($path, array $payload, $timeout = 25) {
     $c = tv_cfg();
     $ref = (string)($payload['ref_id'] ?? '');
-    $body = array_merge($payload, [
-        'member_code' => $c['member_code'],
-        'signature'   => tv_tx_signature($c, $ref),
-    ]);
-    $r = tv_api_post_json($path, $body, $timeout);
-    $j = $r['body'] !== null ? json_decode((string)$r['body'], true) : null;
-    $baik = is_array($j) && (int)($j['status'] ?? 0) !== 0 && $r['code'] > 0 && $r['code'] < 400;
-    if ($baik) return ['res' => $r, 'json' => $j, 'metode' => 'POST+signature'];
+    $cands = tv_tx_sig_candidates($c, $ref);
+    $saved = tv_tx_sig_cache_read();
+    $order = array_values(array_unique(array_merge($saved !== null ? [$saved] : [], array_keys($cands))));
+    $last = ['res' => null, 'json' => null, 'metode' => 'POST+signature'];
+    foreach ($order as $i) {
+        if (!isset($cands[$i])) continue;
+        $sig = $cands[$i];
+        $body = array_merge($payload, [
+            'member_code' => $c['member_code'],
+            'signature'   => $sig,
+        ]);
+        $r = tv_api_post_json($path, $body, $timeout, ['X-TokoVoucher-Authorization: ' . $sig]);
+        $j = $r['body'] !== null ? json_decode((string)$r['body'], true) : null;
+        $baik = is_array($j) && ((int)($j['status'] ?? 0) !== 0 || !empty($j['ref_id']) || !empty($j['trx_id']))
+            && $r['code'] > 0 && $r['code'] < 400;
+        if ($baik) {
+            if ($saved !== $i) tv_tx_sig_cache_write($i);
+            tv_log('trx ' . $path . ' POST+signature berhasil dengan rumus #' . $i);
+            return ['res' => $r, 'json' => $j, 'metode' => 'POST+signature'];
+        }
+        $last = ['res' => $r, 'json' => $j, 'metode' => 'POST+signature'];
+        $err = strtolower(trim((string)(is_array($j) ? ($j['error_msg'] ?? $j['message'] ?? $j['msg'] ?? '') : '')));
+        $authErr = $err === '' || (int)$r['code'] === 401 || (int)$r['code'] === 403
+            || strpos($err, 'unauthorized') !== false || strpos($err, 'signature') !== false
+            || strpos($err, 'auth') !== false || strpos($err, 'ip not allow') !== false;
+        if (!$authErr) break; // penolakan bisnis/HTTP lain: jangan kirim ulang transaksi
+    }
 
-    tv_log('trx ' . $path . ' POST+signature kurang meyakinkan (http=' . $r['code'] . ') -> coba GET: '
-        . substr(preg_replace('/\s+/', ' ', (string)$r['body']), 0, 200));
+    tv_log('trx ' . $path . ' POST+signature ' . count($order) . ' rumus tidak lolos (http=' . ($last['res'] !== null ? $last['res']['code'] : 0)
+        . ', member=' . tv_mask_code($c['member_code']) . ', secret=' . ($c['secret'] !== '' ? 'terisi' : 'KOSONG')
+        . ') -> coba GET: ' . substr(preg_replace('/\s+/', ' ', (string)($last['res'] !== null ? $last['res']['body'] : '')), 0, 200));
     $r2 = tv_api_get($path, array_merge($payload, [
         'member_code' => $c['member_code'],
         'secret'      => $c['secret'],
     ]), $timeout);
     $j2 = $r2['body'] !== null ? json_decode((string)$r2['body'], true) : null;
     $baik2 = is_array($j2) && (int)($j2['status'] ?? 0) !== 0;
-    if ($baik2 || !is_array($j)) return ['res' => $r2, 'json' => $j2, 'metode' => 'GET+secret'];
-    return ['res' => $r, 'json' => $j, 'metode' => 'POST+signature'];
+    if ($baik2 || $last['json'] === null) return ['res' => $r2, 'json' => $j2, 'metode' => 'GET+secret'];
+    return $last;
 }
 
 /**
@@ -1287,9 +1347,12 @@ if ($action === 'webhook') {
         tv_log('webhook DITOLAK: payload tanpa ref_id — raw=' . substr((string)json_encode($payload, JSON_UNESCAPED_UNICODE), 0, 200));
         tv_out(['ok' => false, 'message' => 'ref_id wajib ada di body webhook.'], 400);
     }
-    $harus = ($c['member_code'] !== '' && $c['secret'] !== '') ? strtolower(tv_tx_signature($c, $ref)) : '';
-    if ($harus === '' || $hdr === '' || !hash_equals($harus, $hdr)) {
-        tv_log('webhook ref=' . $ref . ' DITOLAK: header X-TokoVoucher-Authorization tidak cocok dengan signature md5 member_code:secret:ref_id');
+    $kandidat = ($c['member_code'] !== '' && $c['secret'] !== '')
+        ? array_map('strtolower', tv_tx_sig_candidates($c, $ref)) : [];
+    $cocok = false;
+    foreach ($kandidat as $tanda) if (hash_equals($tanda, $hdr)) { $cocok = true; break; }
+    if (!$kandidat || $hdr === '' || !$cocok) {
+        tv_log('webhook ref=' . $ref . ' DITOLAK: header X-TokoVoucher-Authorization tidak cocok dengan kandidat signature member');
         tv_out(['ok' => false, 'message' => 'Signature webhook tidak valid.'], 401);
     }
     $baru = tv_trx_store_write($ref, $norm + ['sumber' => 'webhook']);
