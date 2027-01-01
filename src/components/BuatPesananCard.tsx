@@ -18,7 +18,8 @@ import AiAssistantCard from './AiAssistantCard';
 import ElectricBorder from './ElectricBorder/ElectricBorder';
 import LinkPreview from './LinkPreview';
 import { applyMarkup, formatRate, fetchServices, isCustomCommentService, type ServiceItem } from '../services/servicesApi';
-import { EMOJI_KEYBOARD_GROUPS, isWaReactionPromoService } from '../data/waReactionPromo';
+import { EMOJI_KEYBOARD_GROUPS, WA_REACTION_PROMO_MAX_QTY, isWaReactionPromoService } from '../data/waReactionPromo';
+import { targetPlaceholderFor } from '../lib/targetPlaceholder';
 import { placeOrder } from '../services/checkoutApi';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import SnowDark from './SnowDark';
@@ -430,7 +431,9 @@ export default function BuatPesananCard() {
     [comments],
   );
   const manualQty = Number(quantity) || 0;
-  const qty = isCustomComment ? commentLines.length : manualQty;
+  // Layanan promo tidak memakai input jumlah (tetap Max 1,5RB = 1500), sehingga
+  // tombol Pesan tidak boleh menunggu field quantity yang memang tidak ada.
+  const qty = isWaReactionPromo ? WA_REACTION_PROMO_MAX_QTY : isCustomComment ? commentLines.length : manualQty;
 
   const rate = selected ? applyMarkup(selected.rate, user?.plusActive, selected.id) || 0 : 0;
   // Promo reaction: harga paket Rp5.000 tetap (bukan per 1.000), non-SMM normal per 1.000.
@@ -731,7 +734,11 @@ const handleOrder = async () => {
           <input
             value={target}
             onChange={(event) => setTarget(event.target.value)}
-            placeholder="https://instagram.com/username"
+            placeholder={targetPlaceholderFor(
+              selected?.category || categoryOptions.find((o) => o.value === category)?.label,
+              platform,
+              selected?.id,
+            )}
             className="h-11 w-full rounded-xl border bg-white px-3.5 text-[13.5px] outline-none transition-colors focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
             style={{ borderColor: COLOR.border }}
           />
