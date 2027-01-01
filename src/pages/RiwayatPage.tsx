@@ -491,6 +491,11 @@ if(loading) return <div className="text-center py-20">Loading...</div>;
                               {o.catatan}
                             </p>
                           ) : null}
+                          {o.status === 'selesai' && (o.type === 'topup' || o.type === 'ppob') && /^SN:/i.test(o.catatan || '') ? (
+                            <p data-sn-riwayat className="mt-1 max-w-[280px] text-[10.5px] font-bold leading-relaxed text-emerald-700 dark:text-emerald-400">
+                              {o.catatan}
+                            </p>
+                          ) : null}
                         </td>
                         <td className="px-5 py-4">
                           <button

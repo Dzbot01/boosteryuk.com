@@ -34,6 +34,12 @@ import { contohTujuan, fieldTujuan, galatTujuan, modeLayanan, slugKategori, type
 
 /** Jumlah produk ditampilkan awal (grup besar punya ratusan varian; sisanya lewat pencarian). */
 const BATAS_TAMPIL = 40;
+/** SN (Server Name) = bagian sebelum '/' pada SN penyedia; kode unik setelahnya dibuang. */
+const snServerName = (sn?: string) => {
+  const s = (sn || '').trim().replace(/^(?:SN|SERVER\s*NAME)\s*:\s*/i, '');
+  const i = s.indexOf('/');
+  return (i >= 0 ? s.slice(0, i) : s).trim();
+};
 
 type Hasil = {
   nada: 'sukses' | 'proses' | 'gagal';
@@ -209,12 +215,12 @@ export default function PpobLayananOrderPage() {
           : pending
             ? 'Pesanan PENDING — menunggu konfirmasi penyedia'
             : 'Pesanan diteruskan ke penyedia',
-        pesan: pesanTeks,
+        pesan: sukses ? 'Pesanan berhasil.' : pesanTeks,
         ref: r.ref_id,
-        trx: r.trx_id,
-        sn: r.sn,
+        trx: sukses ? undefined : r.trx_id,
+        sn: sukses ? snServerName(r.sn) : r.sn,
         harga: typeof r.harga === 'number' ? r.harga : hargaJual,
-        saldo: saldoBaru,
+        saldo: sukses ? undefined : saldoBaru,
         pending,
         alasan: r.alasan_pending,
       });
@@ -261,9 +267,10 @@ export default function PpobLayananOrderPage() {
                 ...h,
                 nada: st === 'gagal' || st === 'failed' ? 'gagal' : 'sukses',
                 judul: st === 'gagal' || st === 'failed' ? 'Pesanan gagal — saldo dikembalikan' : 'Pesanan berhasil',
-                pesan: r.message || h.pesan,
-                trx: r.trx_id || h.trx,
-                sn: r.sn || h.sn,
+                pesan: st === 'gagal' || st === 'failed' ? r.message || h.pesan : 'Pesanan berhasil.',
+                trx: st === 'gagal' || st === 'failed' ? r.trx_id || h.trx : undefined,
+                sn: st === 'gagal' || st === 'failed' ? r.sn || h.sn : snServerName(r.sn || h.sn),
+                saldo: st === 'gagal' || st === 'failed' ? h.saldo : undefined,
               }
             : h,
         );
@@ -288,9 +295,10 @@ export default function PpobLayananOrderPage() {
             ...h,
             nada: st === 'sukses' ? 'sukses' : st === 'gagal' ? 'gagal' : 'proses',
             judul: st === 'sukses' ? 'Pesanan berhasil' : st === 'gagal' ? 'Pesanan gagal — saldo dikembalikan' : 'Masih diproses penyedia',
-            pesan: r.message || h.pesan,
-            trx: r.trx_id || h.trx,
-            sn: r.sn || h.sn,
+            pesan: st === 'sukses' ? 'Pesanan berhasil.' : r.message || h.pesan,
+            trx: st === 'sukses' ? undefined : r.trx_id || h.trx,
+            sn: st === 'sukses' ? snServerName(r.sn || h.sn) : r.sn || h.sn,
+            saldo: st === 'sukses' ? undefined : h.saldo,
           }
         : h,
     );
@@ -655,7 +663,7 @@ export default function PpobLayananOrderPage() {
                       </dd>
                     </div>
                   )}
-                  {hasil.trx && (
+                  {hasil.nada !== 'sukses' && hasil.trx && (
                     <div className="flex items-center justify-between gap-3">
                       <dt className="font-bold text-slate-500 dark:text-slate-400">ID transaksi</dt>
                       <dd className="truncate font-mono font-bold text-slate-800 dark:text-slate-100">{hasil.trx}</dd>
@@ -663,7 +671,9 @@ export default function PpobLayananOrderPage() {
                   )}
                   {hasil.sn && (
                     <div className="flex items-start justify-between gap-3">
-                      <dt className="shrink-0 font-bold text-slate-500 dark:text-slate-400">Serial / token</dt>
+                      <dt className="shrink-0 font-bold text-slate-500 dark:text-slate-400">
+                        {hasil.nada === 'sukses' ? 'SN (Server Name)' : 'Serial / token'}
+                      </dt>
                       <dd className="min-w-0 break-words text-right font-mono font-bold text-slate-800 dark:text-slate-100">{hasil.sn}</dd>
                     </div>
                   )}
@@ -675,7 +685,7 @@ export default function PpobLayananOrderPage() {
                       <dd className="font-mono font-extrabold text-slate-800 dark:text-slate-100">{rupiahTitik(hasil.harga)}</dd>
                     </div>
                   )}
-                  {typeof hasil.saldo === 'number' && (
+                  {hasil.nada !== 'sukses' && typeof hasil.saldo === 'number' && (
                     <div className="flex items-center justify-between gap-3">
                       <dt className="font-bold text-slate-500 dark:text-slate-400">Sisa saldo</dt>
                       <dd className="font-mono font-extrabold text-slate-800 dark:text-slate-100">{rupiahTitik(hasil.saldo)}</dd>
@@ -684,14 +694,16 @@ export default function PpobLayananOrderPage() {
                 </dl>
 
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void cekStatus()}
-                    disabled={cek || !hasil.ref}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-[11.5px] font-extrabold text-slate-700 transition active:scale-95 disabled:opacity-60 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
-                  >
-                    {cek ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Cek status
-                  </button>
+                  {hasil.nada !== 'sukses' && (
+                    <button
+                      type="button"
+                      onClick={() => void cekStatus()}
+                      disabled={cek || !hasil.ref}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-[11.5px] font-extrabold text-slate-700 transition active:scale-95 disabled:opacity-60 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      {cek ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Cek status
+                    </button>
+                  )}
                   <Link
                     to="/riwayat-pesanan"
                     className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-[11.5px] font-extrabold text-slate-700 transition active:scale-95 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"

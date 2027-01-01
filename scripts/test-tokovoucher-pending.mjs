@@ -232,7 +232,7 @@ assert.ok(!badanTrx.includes("tv_batalkan_pesanan($conn, $ref, 'penyedia tidak d
 assert.ok(!badanTrx.includes("tv_batalkan_pesanan($conn, $ref, 'balasan penyedia non-JSON')"), 'balasan non-JSON tidak lagi membatalkan pesanan');
 assert.equal(badanTrx.match(/tv_pesanan_pending\(/g).length, 4, 'empat jalur PENDING: DB gagal, timeout/CURL, non-JSON/HTTP error, status belum pasti');
 assert.match(badanTrx, /tv_out\(tv_pesanan_pending\(\$conn, \$ref, \$ctxPesanan \+ \['metode' => \$a\['metode'\], 'http' => \(int\)\$r\['code'\]\], \$alasanPending, \$norm\), 200\);/, 'status belum pasti dibalas HTTP 200 sebagai PENDING');
-assert.match(badanTrx, /if \(tv_sync_pesanan\(\$conn, \$ref, \$st\) && \$st === 'gagal' && \$saldoSetelah !== null\) \$saldoSetelah \+= \$hargaJual;/, 'refund hanya untuk status gagal yang PASTI (setelah jalur PENDING dilewati)');
+assert.match(badanTrx, /if \(tv_sync_pesanan\(\$conn, \$ref, \$st, \$norm\['sn'\]\) && \$st === 'gagal' && \$saldoSetelah !== null\) \$saldoSetelah \+= \$hargaJual;/, 'refund hanya untuk status gagal yang PASTI (setelah jalur PENDING dilewati)');
 assert.match(php, /function tv_pesanan_pending\(\$conn, \$ref, array \$ctx, \$alasan, \$norm = null\) \{[\s\S]{0,2600}?'status'\s+=> 'pending',\s*\n\s*'pending'\s+=> true,/, 'tv_pesanan_pending membalas status pending + pending:true');
 assert.match(php, /function tv_tandai_pending_pesanan[\s\S]{0,500}UPDATE riwayat_pesanan SET status='pending', catatan=\? WHERE order_id=\? AND user_id=\? AND status IN \('proses','pending'\)/, 'riwayat pesanan ditandai pending + catatan alasan (idempoten)');
 assert.match(php, /if \(!empty\(\$ctx\['saldo_dipotong'\]\)[\s\S]{0,120}tv_tandai_pending_pesanan/, 'hanya pesanan yang saldonya terpotong yang ditandai di riwayat');
@@ -247,9 +247,9 @@ assert.match(php, /if \(!\$paksa && \(\$now - \$last\) < TV_PENDING_SYNC_INTERVA
 assert.match(php, /tv_api_trx\('\/v1\/transaksi\/status', \['ref_id' => \$ref\], 8\)/, 'cek berkala menanyakan status per ref_id ke penyedia');
 assert.match(php, /return preg_match\('\/\^\(TVG-\|PPOB-\)\/i', trim\(\(string\)\$r\)\) === 1;/, 'hanya pesanan penyedia (TVG-/PPOB-) yang dicek berkala');
 assert.match(php, /\$alasan = tv_alasan_pending\(\$stt, \$pesanCek, \(int\)\(\$a\['res'\]\['code'\] \?\? 0\), \(string\)\(\$a\['res'\]\['error'\] \?\? ''\)\);\s*\n\s*if \(\$alasan !== ''\) \{\s*\n[\s\S]{0,200}?tv_tandai_pending_pesanan/, 'cek berkala yang gagal/timeout TIDAK mengubah pesanan jadi gagal');
-assert.match(php, /if \(tv_sync_pesanan\(\$conn, \$ref, \$stt\)\) \{/, 'status final dari cek berkala disinkronkan ke riwayat (selesai/batal+refund)');
+assert.match(php, /if \(tv_sync_pesanan\(\$conn, \$ref, \$stt, \(string\)\(\$norm\['sn'\] \?\? ''\)\)\) \{/, 'status final dari cek berkala disinkronkan ke riwayat (selesai/batal+refund)');
 // Callback penyedia tetap jalur utama status final.
-assert.match(php, /if \(\$action === 'webhook'\) \{[\s\S]{0,2500}?tv_sync_pesanan\(\$conn, \$ref, \$norm\['status'\]\);/, 'webhook penyedia menyinkron status final pesanan PENDING');
+assert.match(php, /if \(\$action === 'webhook'\) \{[\s\S]{0,2500}?tv_sync_pesanan\(\$conn, \$ref, \$norm\['status'\], \$norm\['sn'\]\);/, 'webhook penyedia menyinkron status final pesanan PENDING');
 
 // 2d. riwayat_pesanan.php memicu cek berkala SETELAH balasan dikirim (user tidak menunggu).
 const riwayatPhp = read('php-api/riwayat_pesanan.php');

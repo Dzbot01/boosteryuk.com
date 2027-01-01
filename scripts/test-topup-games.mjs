@@ -265,7 +265,7 @@ assert.match(php, /getenv\('TV_SECRET'\)/, 'secret bisa dari env TV_SECRET');
 assert.match(php, /is_file\(__DIR__ \. '\/tokovoucher_config\.php'\)/, 'secret dibaca dari file config server (tidak di-commit)');
 assert.match(php, /cp_user_id\(\$conn, \(string\)\(\$in\['token'\] \?\? ''\)\)/, 'transaksi wajib token login valid');
 assert.match(php, /tv_api_trx\('\/v1\/transaksi', \[/, 'transaksi memanggil /v1/transaksi lewat helper POST+signature');
-assert.match(php, /function tv_api_post_json\(\$path, array \$payload, \$timeout = 25\)/, 'ada helper POST JSON ke penyedia (docs: transaksi metode POST)');
+assert.match(php, /function tv_api_post_json\(\$path, array \$payload, \$timeout = 25(?:, array \$extraHeaders = \[\])?\)/, 'ada helper POST JSON ke penyedia (docs: transaksi metode POST)');
 assert.match(php, /function tv_tx_signature\(\$c, \$ref\)/, 'signature transaksi = md5(MEMBER_CODE:SECRET:REF_ID) sesuai docs');
 assert.match(php, /md5\(\(string\)\$c\['member_code'\] \. ':' \. \(string\)\$c\['secret'\] \. ':' \. \(string\)\$ref\)/, 'rumus signature persis md5(member_code:secret:ref_id)');
 for (const param of ['ref_id', 'produk', 'tujuan', 'server_id', 'member_code', 'secret']) {
@@ -300,7 +300,9 @@ const candBody = php.split('function tv_sig_candidates')[1].split('\n}')[0];
 const candMd5 = (candBody.match(/md5\(/g) || []).length;
 const agMd5 = (php.match(/md5\(\$c\['ag_merchant'\] \. \$c\['ag_secret'\]\)/g) || []).length;
 const txMd5 = (php.match(/md5\(\(string\)\$c\['member_code'\]/g) || []).length;
-assert.ok(totalMd5 > 0 && totalMd5 === candMd5 + agMd5 + txMd5, 'md5 hanya untuk: kandidat signature, signature apigames, signature transaksi/webhook — tidak ada di browser');
+const txCandBody = php.split('function tv_tx_sig_candidates')[1].split('\n}')[0];
+const txCandMd5 = (txCandBody.match(/md5\(/g) || []).length;
+assert.ok(totalMd5 > 0 && totalMd5 === candMd5 + agMd5 + txMd5 + txCandMd5, 'md5 hanya untuk: kandidat signature, signature apigames, signature transaksi/webhook — tidak ada di browser');
 assert.match(php, /function tv_sanitize\(\$j\)/, 'field rahasia dibuang dari balasan penyedia sebelum ke browser');
 assert.match(php, /\$ref = \(\$jenisOrder === 'ppob' \? 'PPOB-' : 'TVG-'\) \. date\('ymdHis'\) \. random_int\(10, 99\);/, 'ref_id unik dibuat server (TVG- top up game, PPOB- layanan)');
 // Pesanan sekarang diproses server: harga+markup dari katalog, saldo dipotong, tercatat di riwayat.
@@ -309,7 +311,7 @@ assert.match(php, /'saldo'      => \$saldoSetelah,/, 'balasan transaksi membawa 
 const WEBHOOK_HEADER_LIT = 'X-TokoVoucher-Authorization';
 assert.match(svc, /export const tvCekStatus = \(ref_id: string\)/, 'frontend punya tvCekStatus (POST /v1/transaksi/status via proxy)');
 assert.match(php, /if \(\$action === 'webhook'\) \{/, 'PHP punya action=webhook untuk callback penyedia');
-assert.ok(php.includes('HTTP_X_TOKOVOUCHER_AUTHORIZATION') && php.includes('hash_equals($harus, $hdr)'), 'webhook divalidasi dengan header X-TokoVoucher-Authorization = md5(member:secret:ref) (hash_equals)');
+assert.ok(php.includes('HTTP_X_TOKOVOUCHER_AUTHORIZATION') && php.includes('hash_equals('), 'webhook divalidasi dengan header X-TokoVoucher-Authorization (hash_equals atas kandidat signature)');
 assert.match(php, /function tv_trx_store_write\(\$ref, array \$data\)/, 'status webhook disimpan per ref_id');
 assert.ok(php.includes("($lama['trx_id'] ?? '') === ($data['trx_id'] ?? '')"), 'penyimpanan IDEMPOTEN: trx_id + status sama tidak ditulis ulang');
 assert.match(php, /tokovoucher_trx_cache\.json/, 'status transaksi disimpan di file cache sendiri (terpisah dari cache katalog)');
@@ -322,7 +324,7 @@ assert.ok(worker.includes('status: 200') || /return jsonOut\(\{\n    ok: true,\n
 assert.ok(worker.includes('503') && worker.includes('Retry-After'), 'bila origin kena 429, webhook dibalas 503 + Retry-After agar penyedia mengulang');
 assert.ok(worker.includes('probe=1'), 'ada mode ?probe=1 untuk menguji URL webhook tanpa payload');
 assert.match(detail, /Cek status pesanan/, 'halaman detail punya tombol cek status pesanan per ref_id');
-assert.ok(detail.includes('result.status') && detail.includes('result.trxId') && detail.includes('result.sn'), 'hasil pesanan menampilkan status, TRX ID, dan SN dari penyedia');
+assert.ok(detail.includes('result.status') && detail.includes('result.refId') && detail.includes('snServerName'), 'hasil pesanan menampilkan status, Ref, dan SN (Server Name) tanpa TRX/log provider');
 assert.ok(detail.includes('Respons asli penyedia:'), 'bila transaksi gagal, respons ASLI penyedia ditampilkan ke user');
 assert.ok(detail.includes("['pending', 'processing', 'diproses'].includes"), 'status pending diberi nada amber + ikon berputar (bukan gagal)');
 assert.ok(svc.includes('raw?: string') && svc.includes('error_msg?: string'), 'tipe API memuat raw & error_msg untuk diagnostik');
