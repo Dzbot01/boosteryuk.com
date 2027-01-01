@@ -1,6 +1,13 @@
 {
-  "generatedAt": "2027-01-01T01:41:42.519Z",
+  "generatedAt": "2027-01-01T01:48:49.832Z",
   "items": [
+    {
+      "id": "pr-238",
+      "pr": 238,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #238 · Tombol Pesan promo reaction & placeholder target",
+      "date": "2027-01-01"
+    },
     {
       "id": "pr-237",
       "pr": 237,
@@ -62,13 +69,6 @@
       "pr": 229,
       "kind": "Update Patch",
       "message": "Update Patch #229",
-      "date": "2026-12-27"
-    },
-    {
-      "id": "pr-228",
-      "pr": 228,
-      "kind": "Update Patch",
-      "message": "Update Patch #228",
       "date": "2026-12-27"
     }
   ]

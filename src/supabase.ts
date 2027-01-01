@@ -10,6 +10,8 @@ export interface EdgePayload {
   price?: number;
   comments?: string;
   squadName?: string;
+  /** Emoji utama khusus Whatsapp Channel Post Reaction Promo. */
+  emoji?: string;
   token?: string; 
 }
 export interface EdgeResponse<T = unknown> {
@@ -70,6 +72,7 @@ if (payload.action === 'order') {
   body.price = payload.price;
   if (payload.comments) body.comments = payload.comments;
   if (payload.squadName) body.squadName = payload.squadName;
+  if (payload.emoji) body.emoji = payload.emoji;
 } else {
       body.id = payload.id;
     }
