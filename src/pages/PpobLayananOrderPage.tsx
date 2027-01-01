@@ -669,7 +669,9 @@ export default function PpobLayananOrderPage() {
                   )}
                   {typeof hasil.harga === 'number' && hasil.harga > 0 && (
                     <div className="flex items-center justify-between gap-3">
-                      <dt className="font-bold text-slate-500 dark:text-slate-400">Dibayar</dt>
+                      <dt className="font-bold text-slate-500 dark:text-slate-400">
+                        {hasil.nada === 'gagal' ? 'Nominal (tidak dibayar)' : 'Dibayar'}
+                      </dt>
                       <dd className="font-mono font-extrabold text-slate-800 dark:text-slate-100">{rupiahTitik(hasil.harga)}</dd>
                     </div>
                   )}

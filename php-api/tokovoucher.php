@@ -327,18 +327,33 @@ function tv_markup_pct($tenant, $jenis) {
 /** Format Rupiah untuk pesan ke user. */
 function tv_rupiah($n) { return 'Rp' . number_format((float)$n, 0, ',', '.'); }
 
-/**
- * Cari produk berdasar kode di katalog penyedia (game lalu layanan PPOB).
- * @return array{0: array|null, 1: string, 2: bool} [item, 'topup'|'ppob'|'', katalogTersedia]
- */
-function tv_find_produk($kode) {
-    $k = strtoupper(trim((string)$kode));
-    if ($k === '') return [null, '', false];
+/** Kunci normalisasi kode produk: huruf besar + tanpa spasi/tanda baca. */
+function tv_kode_key($kode) {
+    return strtoupper(preg_replace('/[^A-Z0-9]/', '', (string)$kode));
+}
+
+/** Hapus potongan katalog cache (6 jam) supaya pencarian berikutnya mengambil data terbaru penyedia. */
+function tv_invalidate_catalog_cache() {
+    $f = __DIR__ . '/tokovoucher_pricelist_cache.json';
+    if (!is_file($f)) return;
+    $j = json_decode((string)file_get_contents($f), true);
+    if (!is_array($j)) { @unlink($f); return; }
+    // Simpan katalog lama di memori request sebagai cadangan bila refresh ke penyedia gagal.
+    if (isset($j['__full_v2__']['data']) && is_array($j['__full_v2__']['data'])) {
+        $GLOBALS['tv_full_fallback'] = $j['__full_v2__']['data'];
+    }
+    unset($j['__full_v2__'], $j['__all_v4__'], $j['__layanan_v2__']);
+    @file_put_contents($f, json_encode($j, JSON_UNESCAPED_UNICODE), LOCK_EX);
+}
+
+/** Satu kali cari di override + katalog game + katalog layanan (cache). */
+function tv_cari_produk_katalog($k) {
     // Override manual server (file tidak di-commit) ikut diakui.
     foreach (tv_pricelist_override() as $name => $rows) {
         foreach ((is_array($rows) ? $rows : []) as $r) {
-            if (strtoupper((string)($r['kode'] ?? '')) !== $k) continue;
-            return [['kode' => $k, 'nama' => (string)($r['nama'] ?? $k), 'harga' => (int)($r['harga'] ?? 0),
+            if (tv_kode_key($r['kode'] ?? '') !== $k) continue;
+            $kodeAsli = (string)($r['kode'] ?? $k);
+            return [['kode' => $kodeAsli, 'nama' => (string)($r['nama'] ?? $kodeAsli), 'harga' => (int)($r['harga'] ?? 0),
                      'game' => (string)$name, 'jenis' => (string)($r['jenis'] ?? ''), 'kategori' => 'Topup Game'], 'topup', true];
         }
     }
@@ -347,17 +362,41 @@ function tv_find_produk($kode) {
     if (is_array($game)) {
         $adaKatalog = true;
         foreach ($game as $it) {
-            if (strtoupper((string)($it['kode'] ?? '')) === $k) return [$it, 'topup', true];
+            if (tv_kode_key($it['kode'] ?? '') === $k) return [$it, 'topup', true];
         }
     }
     $layanan = tv_provider_layanan();
     if (is_array($layanan)) {
         $adaKatalog = true;
         foreach ($layanan as $it) {
-            if (strtoupper((string)($it['kode'] ?? '')) === $k) return [$it, 'ppob', true];
+            if (tv_kode_key($it['kode'] ?? '') === $k) return [$it, 'ppob', true];
         }
     }
     return [null, '', $adaKatalog];
+}
+
+/**
+ * Cari produk berdasar kode di katalog penyedia (game lalu layanan PPOB).
+ * Bila kode tidak ada di cache 6 jam (mis. penyedia baru mengaktifkan produk setelah
+ * isi saldo / mengubah kode), paksa SATU kali refresh katalog dari penyedia sebelum
+ * menyimpulkan produk tidak ditemukan — user tidak perlu "muat ulang halaman" manual.
+ * @return array{0: array|null, 1: string, 2: bool} [item, 'topup'|'ppob'|'', katalogTersedia]
+ */
+function tv_find_produk($kode) {
+    $k = tv_kode_key($kode);
+    if ($k === '') return [null, '', false];
+    $hasil = tv_cari_produk_katalog($k);
+    if ($hasil[0]) return $hasil;
+    static $sudahRefresh = false;
+    if (!$sudahRefresh) {
+        $sudahRefresh = true;
+        tv_invalidate_catalog_cache();
+        $baru = tv_cari_produk_katalog($k);
+        tv_log('order: kode ' . (string)$kode . ' tidak ada di cache -> refresh katalog penyedia '
+            . ($baru[0] ? 'BERHASIL ditemukan' : 'tetap tidak ditemukan (katalog=' . ($baru[2] ? 'ada' : 'gagal') . ')'));
+        return $baru;
+    }
+    return $hasil;
 }
 
 /** Judul pesanan untuk riwayat (dipakai juga halaman Riwayat Pesanan mengenali jenisnya). */
@@ -754,10 +793,15 @@ function tv_provider_full() {
     if (!is_array($d) || !is_array($d['produk'] ?? null) || !$d['produk']) {
         $GLOBALS['tv_full_error'] = 'http=' . ($a['res'] !== null ? $a['res']['code'] : 0) . ' ' . substr((string)($a['res'] !== null ? ($a['res']['body'] ?? '') : ''), 0, 120);
         tv_log('katalog /member/produk/full ' . $GLOBALS['tv_full_error'] . ' -> fallback /produk/code');
+        // Refresh gagal: pakai katalog lama yang disimpan sebelum invalidate agar
+        // katalog PPOB tidak hilang saat penyedia sementara tidak membalas.
+        if (isset($GLOBALS['tv_full_fallback']) && is_array($GLOBALS['tv_full_fallback'])) {
+            return $GLOBALS['tv_full_fallback'];
+        }
         return null;
     }
     $cache['__full_v2__'] = ['ts' => $now, 'data' => $d];
-    @file_put_contents($cacheFile, json_encode($cache, JSON_UNESCAPED_UNICODE));
+    @file_put_contents($cacheFile, json_encode($cache, JSON_UNESCAPED_UNICODE), LOCK_EX);
     return $d;
 }
 
@@ -948,8 +992,11 @@ function tv_provider_layanan() {
     ];
     $GLOBALS['tv_layanan_diag'] = $diag;
     $GLOBALS['tv_sumber_layanan'] = 'full';
-    $cache['__layanan_v2__'] = ['ts' => $now, 'items' => $items, 'sumber' => 'full', 'diag' => $diag];
-    @file_put_contents($cacheFile, json_encode($cache, JSON_UNESCAPED_UNICODE));
+    // Katalog kosong TIDAK di-cache 6 jam (mis. respons penyedia belum lengkap setelah isi saldo).
+    if ($items) {
+        $cache['__layanan_v2__'] = ['ts' => $now, 'items' => $items, 'sumber' => 'full', 'diag' => $diag];
+        @file_put_contents($cacheFile, json_encode($cache, JSON_UNESCAPED_UNICODE), LOCK_EX);
+    }
     return $items;
 }
 
@@ -971,7 +1018,7 @@ function tv_provider_products() {
         if ($itemsFull) {
             $GLOBALS['tv_sumber_katalog'] = 'full';
             $cache['__all_v4__'] = ['ts' => $now, 'items' => $itemsFull, 'sumber' => 'full'];
-            @file_put_contents($cacheFile, json_encode($cache, JSON_UNESCAPED_UNICODE));
+            @file_put_contents($cacheFile, json_encode($cache, JSON_UNESCAPED_UNICODE), LOCK_EX);
             return $itemsFull;
         }
     }
@@ -991,7 +1038,7 @@ function tv_provider_products() {
     }
     $GLOBALS['tv_sumber_katalog'] = 'produk/code';
     $cache['__all_v4__'] = ['ts' => $now, 'items' => $items, 'sumber' => 'produk/code'];
-    @file_put_contents($cacheFile, json_encode($cache, JSON_UNESCAPED_UNICODE));
+    @file_put_contents($cacheFile, json_encode($cache, JSON_UNESCAPED_UNICODE), LOCK_EX);
     return $items;
 }
 
@@ -1209,7 +1256,7 @@ function tv_fetch_pricelist_scrape($game) {
             if ($catNorm !== $slug && strpos($catNorm, $slug) === false && strpos($slug, $catNorm) === false) continue;
         }
         $cache[$key] = ['ts' => $now, 'items' => $items];
-        @file_put_contents($cacheFile, json_encode($cache, JSON_UNESCAPED_UNICODE));
+        @file_put_contents($cacheFile, json_encode($cache, JSON_UNESCAPED_UNICODE), LOCK_EX);
         return $items;
     }
     return null;
@@ -1636,10 +1683,12 @@ if (!$uid) tv_out(['ok' => false, 'message' => 'Silakan login terlebih dahulu un
 // jadi karakter @ dan + ikut diizinkan (voucher digital & nomor internasional).
 $tujuan = preg_replace('/[^A-Za-z0-9._@+-]/', '', (string)($in['player_id'] ?? ''));
 $server = preg_replace('/[^A-Za-z0-9._-]/', '', (string)($in['server_id'] ?? ''));
-$produk = preg_replace('/[^A-Za-z0-9._-]/', '', (string)($in['kode_produk'] ?? ''));
+// Jangan membuang karakter kode asli penyedia (spasi/tanda bila ada) — hanya buang
+// kontrol berbahaya. Kode yang dikirim ke penyedia nanti diambil persis dari katalog.
+$produk = trim(preg_replace('/[\x00-\x1F\x7F]/', '', (string)($in['kode_produk'] ?? '')));
 if (mb_strlen($tujuan) < 3 || mb_strlen($tujuan) > 64) tv_out(['ok' => false, 'message' => 'Player ID / nomor tujuan tidak valid.'], 400);
 if (mb_strlen($server) > 20) tv_out(['ok' => false, 'message' => 'Server ID terlalu panjang.'], 400);
-if ($produk === '' || mb_strlen($produk) > 40) tv_out(['ok' => false, 'message' => 'Kode produk tidak valid.'], 400);
+if ($produk === '' || mb_strlen($produk) > 60) tv_out(['ok' => false, 'message' => 'Kode produk tidak valid.'], 400);
 
 /* Harga & nama produk diambil dari KATALOG PENYEDIA di server (bukan dari browser),
  * jadi user tidak bisa memesan kode asal atau mengubah harga. */
@@ -1669,7 +1718,7 @@ if (empty($buat['ok'])) {
     // dicatat PENDING (bukan error) supaya terlihat di Riwayat dan bisa diselesaikan.
     if ($kodeBuat === 500) {
         tv_out(tv_pesanan_pending($conn, $ref, [
-            'user_id' => $uid, 'jenis' => $jenisOrder, 'judul' => $judulPesanan, 'produk' => $produk,
+            'user_id' => $uid, 'jenis' => $jenisOrder, 'judul' => $judulPesanan, 'produk' => (string)$itemProduk['kode'],
             'tujuan' => $tujuan, 'server' => $server, 'harga_jual' => $hargaJual, 'harga_modal' => $hargaModal,
             'markup_pct' => $markupPct, 'saldo' => $buat['saldo'] ?? null, 'saldo_dipotong' => 0, 'http' => 0,
             'layanan' => (string)($itemProduk['layanan'] ?? $itemProduk['game'] ?? ''),
@@ -1684,7 +1733,7 @@ $saldoSetelah = $buat['saldo'] ?? null;
 // Konteks pesanan dipakai setiap jalur PENDING di bawah (aturan API penyedia:
 // HTTP error & network timeout = transaksi PENDING, bukan gagal).
 $ctxPesanan = [
-    'user_id' => $uid, 'jenis' => $jenisOrder, 'judul' => $judulPesanan, 'produk' => $produk,
+    'user_id' => $uid, 'jenis' => $jenisOrder, 'judul' => $judulPesanan, 'produk' => (string)$itemProduk['kode'],
     'tujuan' => $tujuan, 'server' => $server, 'harga_jual' => $hargaJual, 'harga_modal' => $hargaModal,
     'markup_pct' => $markupPct, 'saldo' => $saldoSetelah, 'saldo_dipotong' => $hargaJual,
     'layanan' => (string)($itemProduk['layanan'] ?? $itemProduk['game'] ?? ''),
@@ -1697,7 +1746,7 @@ $ctxPesanan = [
 // tv_api_trx otomatis mencoba varian lama (GET + secret) supaya pesanan tidak macet.
 $a = tv_api_trx('/v1/transaksi', [
     'ref_id'    => $ref,
-    'produk'    => $produk,
+    'produk'    => (string)$itemProduk['kode'],
     'tujuan'    => $tujuan,
     'server_id' => $server,
 ]);
