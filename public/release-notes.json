@@ -1,6 +1,13 @@
 {
-  "generatedAt": "2027-01-01T01:48:49.832Z",
+  "generatedAt": "2027-01-01T03:07:22.668Z",
   "items": [
+    {
+      "id": "pr-239",
+      "pr": 239,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #239 · Error emoji pada order Whatsapp Channel Post Rea",
+      "date": "2027-01-01"
+    },
     {
       "id": "pr-238",
       "pr": 238,
@@ -62,13 +69,6 @@
       "pr": 230,
       "kind": "Update Patch",
       "message": "Update Patch #230",
-      "date": "2026-12-27"
-    },
-    {
-      "id": "pr-229",
-      "pr": 229,
-      "kind": "Update Patch",
-      "message": "Update Patch #229",
       "date": "2026-12-27"
     }
   ]
