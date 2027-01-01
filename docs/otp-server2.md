@@ -28,6 +28,13 @@ Form order OTP memiliki dropdown **Pilih Server** dengan dua opsi: **Server 1** 
 
 Saldo Server 2 (`GET /balance`, menampilkan USD, `canonical_amount` IDR, dan `meta.fx`) **hanya** tersedia lewat `POST /api/admin_data.php {action:'otp_server2_balance'}` setelah `cp_require_admin()` dan hanya domain utama, lalu ditampilkan sebagai kartu **Saldo OTP Server 2** di halaman **My Profit** admin. Tidak ada endpoint saldo provider di `otp.php` dan tidak ada penampilan saldo provider di halaman order OTP user.
 
+## Diagnosa deploy
+
+Buka `https://boosteryuk.com/api/otp.php?action=health` (tanpa login, hanya informasi status, tanpa secret):
+- `lib_server2: false` → `otp_smscode_lib.php` belum ada di `/api`; Server 1 tetap berjalan, Server 2 akan memberi pesan "Server 2 belum terpasang".
+- `server2: false` → library sudah ada, tetapi `server2_api_token` / `SMSCODE_API_TOKEN` belum diisi.
+- Jika halaman OTP masih menampilkan `Server membalas HTTP 500` dan kartu notifikasi gagal menghubungi layanan, cek `otp_log.txt` di `/api` untuk baris `FATAL:` (misalnya `otp_smscode_lib.php` belum ter-upload saat `otp.php` sudah diperbarui).
+
 ## Uji
 
 `NODE_PATH=<folder-dependensi-test> node scripts/test-otp-server2.mjs` memeriksa parser PHP, kontrak klien v2, routing server, migrasi kolom, admin-only saldo, dan UI dropdown. Workflow `Uji notifikasi OTP` menjalankan integrasi PHP/MySQL dengan provider tiruan untuk memastikan jalur Server 1 & cron notifikasi tidak berubah.

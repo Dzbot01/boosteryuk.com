@@ -15,7 +15,7 @@
  */
 
 class SmscodeErr extends RuntimeException {
-    public string $code;
+    public $code;
     public function __construct(string $code, string $message = '') {
         parent::__construct($message !== '' ? $message : $code);
         $this->code = strtoupper($code);
