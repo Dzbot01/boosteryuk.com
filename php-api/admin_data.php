@@ -177,6 +177,43 @@ if ($action === 'order_id') {
     } catch (Throwable $e) { $conn->rollback(); ad_out(['ok'=>false,'message'=>'Gagal mengganti ID. Pastikan ID belum digunakan dan tabel mendukung transaksi.'],409); }
 }
 
+// Hanya admin domain utama dapat melihat pesanan Reaction Promo Order.
+if ($action === 'wa_reaction_promo_orders') {
+    if (!empty($_SERVER['HTTP_X_CHILD_PANEL'])) ad_out(['ok'=>false,'message'=>'Hanya domain utama.'],403);
+    require_once __DIR__ . '/wa_reaction_promo_lib.php';
+    $columns = ad_cols($conn, 'riwayat_pesanan');
+    if (!isset($columns['detail'])) ad_out(['ok'=>true,'orders'=>[],'total'=>0,'page'=>1,'per_page'=>AD_PAGE]);
+    try {
+        $prefix = '{"kind":"wa_reaction_promo",';
+        $name = wrp_service_name();
+        $page = min(100000, max(1, (int)($in['page'] ?? 1))); $off = ($page - 1) * AD_PAGE;
+        $where = '(LEFT(r.detail, LENGTH(?)) = ? OR r.service_name = ?)';
+        $st = cp_q($conn, "SELECT COUNT(*) n FROM riwayat_pesanan r WHERE $where", 'sss', $prefix, $prefix, $name);
+        $total = (int)$st->get_result()->fetch_assoc()['n']; $st->close();
+        $targetSel = isset($columns['target']) ? 'r.target' : 'NULL';
+        $st = cp_q($conn, "SELECT r.id, r.order_id, r.user_id, r.service_name, r.quantity, r.price, r.status, r.detail, $targetSel AS target, UNIX_TIMESTAMP(r.created_at)*1000 AS created_at
+                           FROM riwayat_pesanan r WHERE $where ORDER BY r.id DESC LIMIT " . AD_PAGE . " OFFSET $off", 'sss', $prefix, $prefix, $name);
+        $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC); $st->close();
+        $out = [];
+        foreach ($rows as $row) {
+            if (!wrp_is_promo_history($row)) continue;
+            $emoji = wrp_emoji_of($row['detail'] ?? '');
+            $out[] = [
+                'id' => (int)$row['id'],
+                'order_id' => (string)$row['order_id'],
+                'created_at' => (int)$row['created_at'],
+                'service_name' => (string)$row['service_name'],
+                'target' => (string)($row['target'] ?? ''),
+                'emoji' => $emoji,
+                'quantity' => (int)$row['quantity'],
+                'price' => (float)$row['price'],
+                'status' => (string)$row['status'],
+            ];
+        }
+        ad_out(['ok'=>true,'orders'=>$out,'total'=>$total,'page'=>$page,'per_page'=>AD_PAGE]);
+    } catch (Throwable $e) { ad_out(['ok'=>false,'message'=>'Data Reaction Promo belum dapat dimuat.'],503); }
+}
+
 // Hanya admin domain utama dapat melihat catatan squad; detail tidak dikirim ke provider.
 if ($action === 'squad_verified_orders') {
     if (!empty($_SERVER['HTTP_X_CHILD_PANEL'])) ad_out(['ok'=>false,'message'=>'Hanya domain utama.'],403);

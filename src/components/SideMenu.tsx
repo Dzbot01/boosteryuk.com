@@ -215,6 +215,7 @@ export const ADMIN_MENU = [
   { id: 'events' as const, icon: Gift, label: 'Kelola Event', desc: 'Jadwal & status event', path: '/admin/events' },
   { id: 'orders' as const, icon: ClipboardList, label: 'Data Pesanan', desc: 'Pesanan semua user', path: '/admin/orders' },
   { id: 'squad-verified-ml' as const, icon: ClipboardList, label: 'Squad Verified ML Order', desc: 'Pesanan squad Mobile Legend', path: '/admin/squad-verified-ml' },
+  { id: 'reaction-promo-order' as const, icon: ClipboardList, label: 'Reaction Promo Order', desc: 'Pesanan Whatsapp Channel Post Reaction Promo', path: '/admin/reaction-promo-order' },
   { id: 'users' as const, icon: Users, label: 'Data User', desc: 'Saldo & data user', path: '/admin/users' },
   { id: 'deposits' as const, icon: Wallet, label: 'Data Deposit', desc: 'Deposit terbaru', path: '/admin/deposit' },
   { id: 'childpanel' as const, icon: Globe, label: 'Child Panel', desc: 'Subdomain reseller', path: '/admin/child-panel' },
@@ -322,6 +323,7 @@ export const SIDE_MENU_SETTINGS_ITEMS: SideMenuSettingItem[] = [
   { id: 'admin:orders', label: 'Data Pesanan', description: 'Pesanan semua user', category: 'Pemesanan' },
   { id: 'admin:events', label: 'Kelola Event', description: 'Jadwal & status event', category: 'Lainnya' },
   { id: 'admin:squad-verified-ml', label: 'Squad Verified ML Order', description: 'Pesanan squad Mobile Legend', category: 'Pemesanan' },
+  { id: 'admin:reaction-promo-order', label: 'Reaction Promo Order', description: 'Pesanan Whatsapp Channel Post Reaction Promo', category: 'Pemesanan' },
   { id: 'admin:users', label: 'Data User', description: 'Saldo & data user', category: 'Lainnya' },
   { id: 'admin:deposits', label: 'Data Deposit', description: 'Deposit terbaru', category: 'Lainnya' },
   { id: 'admin:childpanel', label: 'Child Panel', description: 'Subdomain reseller', category: 'Lainnya' },
@@ -338,7 +340,7 @@ export const SIDE_MENU_SETTINGS_ITEMS: SideMenuSettingItem[] = [
 export function getAdminMenuItems(child: boolean, hiddenMenuIds: readonly string[] = []) {
   const hidden = new Set(hiddenMenuIds);
   return ADMIN_MENU.filter(
-    (item) => (!['withdraw', 'events', 'squad-verified-ml', 'brand-ambassador'].includes(item.id) || !child)
+    (item) => (!['withdraw', 'events', 'squad-verified-ml', 'reaction-promo-order', 'brand-ambassador'].includes(item.id) || !child)
       && !hidden.has(`admin:${item.id}`),
   );
 }

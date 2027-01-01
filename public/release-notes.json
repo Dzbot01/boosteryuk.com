@@ -1,6 +1,13 @@
 {
-  "generatedAt": "2026-12-31T17:23:03.896Z",
+  "generatedAt": "2027-01-01T00:20:48.464Z",
   "items": [
+    {
+      "id": "pr-235",
+      "pr": 235,
+      "kind": "Update Patch",
+      "message": "Update Patch #235",
+      "date": "2026-12-31"
+    },
     {
       "id": "pr-234",
       "pr": 234,
@@ -62,13 +69,6 @@
       "pr": 226,
       "kind": "Update Patch",
       "message": "Update Patch #226",
-      "date": "2026-12-26"
-    },
-    {
-      "id": "pr-225",
-      "pr": 225,
-      "kind": "Update Patch",
-      "message": "Update Patch #225",
       "date": "2026-12-26"
     }
   ]

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 
 import Reveal from '../components/Reveal';
 import BuatPesananCard from '../components/BuatPesananCard';
+import WaReactionPromoToast from '../components/WaReactionPromoToast';
 import { useSlides } from '../lib/useSlides';
 
 const SLIDE_INTERVAL = 4500;
@@ -112,6 +113,7 @@ export default function LayananPage() {
       <div className="lg:max-w-6xl">
         <SmmPanelInfo />
       </div>
+      <WaReactionPromoToast />
     </div>
   );
 }

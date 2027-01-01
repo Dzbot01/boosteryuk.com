@@ -10,6 +10,14 @@ import { MAIN_API } from '../lib/apiBase';
 import { invokeProxy } from '../supabase';
 import type { ServiceCategory } from '../constants';
 import { markupFactor } from '../lib/tenant';
+import {
+  WA_REACTION_PROMO_CATEGORY,
+  WA_REACTION_PROMO_DESCRIPTION,
+  WA_REACTION_PROMO_ID,
+  WA_REACTION_PROMO_MAX_QTY,
+  WA_REACTION_PROMO_PRICE,
+  WA_REACTION_PROMO_SERVICE_NAME,
+} from '../data/waReactionPromo';
 
 export interface ServiceItem {
   id: string;
@@ -144,7 +152,23 @@ export async function fetchServices(server: 1 | 2 | 3 | 4 = 1): Promise<Services
   // saat daftar digabung dalam satu UI; prefix dilepas kembali hanya saat order.
   const tagged = safe.map(s => server === 3 ? { ...s, id: `M3:${s.id}`, source: 3 as const } : { ...s, source: server as 1 | 2 | 4 });
 
-  if (server !== 1) return { ok: true, message: 'Layanan dimuat.', services: tagged, categories };
+  // Layanan lokal kategori "whtsapp": satu layanan promo reaction (hanya di root domain).
+  const promoReaction: ServiceItem | null = server === 1 ? {
+    id: WA_REACTION_PROMO_ID,
+    name: WA_REACTION_PROMO_SERVICE_NAME,
+    category: WA_REACTION_PROMO_CATEGORY,
+    type: 'Default',
+    rate: WA_REACTION_PROMO_PRICE,
+    min: WA_REACTION_PROMO_MAX_QTY,
+    max: WA_REACTION_PROMO_MAX_QTY,
+    refill: false,
+    cancel: false,
+    description: WA_REACTION_PROMO_DESCRIPTION,
+    source: 1,
+  } : null;
+  const withPromo = promoReaction ? [...tagged, promoReaction] : tagged;
+
+  if (server !== 1) return { ok: true, message: 'Layanan dimuat.', services: withPromo, categories };
 
   // SERVER 1 = SATU UI: layanan Server 3 (Google Maps Review) ikut dimuat & digabung
   // ke daftar yang sama, tampilan default tanpa teks/tanda tambahan.
@@ -160,7 +184,7 @@ export async function fetchServices(server: 1 | 2 | 3 | 4 = 1): Promise<Services
 
   const v1List = v1 ? extractList(v1) : null;
   const v1Services = v1List ? v1List.map(normalize).filter(keep).map((s) => ({ ...s, id: `V1:${s.id}`, source: 1 as const })) : [];
-  return { ok: true, message: 'Layanan dimuat.', services: [...tagged, ...gmServices, ...v1Services], categories };
+  return { ok: true, message: 'Layanan dimuat.', services: [...withPromo, ...gmServices, ...v1Services], categories };
 }
 
 /** Keep only the services that belong to the given platform. */
@@ -193,8 +217,10 @@ export const RATE_MARKUP_PER_1000 = 4425;
 /** Reduced markup for Boosteryuk Plus members, per 1.000 units. */
 export const RATE_MARKUP_PLUS_PER_1000 = 1000;
 
-export function applyMarkup(rate: number | null, isPlus = false): number | null {
+export function applyMarkup(rate: number | null, isPlus = false, serviceId?: string): number | null {
   if (rate === null) return null;
+  // Harga promo Rp5.000 sudah final (tidak kena markup/web maupun Plus/panel).
+  if (serviceId === WA_REACTION_PROMO_ID) return rate;
   const base = rate + (isPlus? RATE_MARKUP_PLUS_PER_1000 : RATE_MARKUP_PER_1000);
   // Child panel: + markup % milik panel (1 di web utama).
   const factor = markupFactor('smm');

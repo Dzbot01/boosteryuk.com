@@ -23,6 +23,7 @@ require 'config.php';
 require 'configdb.php';
 require_once __DIR__ . '/order_price.php';
 require_once __DIR__ . '/riwayat_schema.php'; // kolom target (link SMM) — riwayat_ensure_columns / riwayat_target_width
+require_once __DIR__ . '/wa_reaction_promo_lib.php'; // layanan lokal Whatsapp Channel Post Reaction Promo
 // Lib sync status dimuat bila ada (deploy parsial tidak membuat order fatal).
 if (is_file(__DIR__ . '/order_status_lib.php')) require_once __DIR__ . '/order_status_lib.php';
 
@@ -66,6 +67,7 @@ $link     = trim($data['target'] ?? $data['link'] ?? '');
 $quantity = (int)($data['quantity'] ?? 0);
 $comments = trim($data['comments'] ?? '');
 $isV1 = $server === 1 && str_starts_with($service, 'V1:');
+$isWaReactionPromo = $server === 1 && wrp_is_promo_service($service);
 $squadName = $data['squadName'] ?? '';
 if ($isV1 && (!is_string($squadName) || trim($squadName) === '' || mb_strlen(trim($squadName), 'UTF-8') > 100 || preg_match('/[\x00-\x1F\x7F]/', $squadName))) {
     http_response_code(400); echo json_encode(['ok'=>false,'message'=>'Isi nama squad dengan maksimal 100 karakter tanpa karakter kontrol.','orderId'=>null]); exit;
@@ -75,6 +77,16 @@ if ($isV1 && $squadDetail === false) { http_response_code(400); echo json_encode
 if ($isV1 && $comments !== '') { http_response_code(400); echo json_encode(['ok'=>false,'message'=>'Jenis pesanan ini belum didukung.']); exit; }
 $clientPrice = floatval($data['price'] ?? 0);
 $serviceName = mb_substr(strip_tags(trim($data['serviceName'] ?? $service)), 0, 255);
+$promoEmoji = $data['emoji'] ?? '';
+$promoDetail = null;
+if ($isWaReactionPromo) {
+    $promoCheck = wrp_validate_order($promoEmoji, $quantity);
+    if (!$promoCheck['ok']) { http_response_code(400); echo json_encode(['ok'=>false,'message'=>$promoCheck['message'],'orderId'=>null]); exit; }
+    $promoEmoji = $promoCheck['emoji'];
+    $promoDetail = json_encode(['kind'=>'wa_reaction_promo', 'emoji'=>$promoEmoji], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($promoDetail === false) { http_response_code(500); echo json_encode(['ok'=>false,'message'=>'Data emoji tidak dapat disimpan.','orderId'=>null]); exit; }
+    $serviceName = wrp_service_name();
+}
 
 if($token === '' || $service === '' || $link === '' || $quantity <= 0){
     http_response_code(400);
@@ -96,10 +108,14 @@ if(!$user || (function_exists('getUserIdByToken') && !getUserIdByToken($token)))
 $user_id = (int)$user['id'];
 
 // 2. HARGA DARI SERVER
-try {
-    $calc = bk_order_price($conn, $user_id, $service, $quantity, $API_ID, $API_KEY, $BASE_URL, $server);
-} catch (Throwable $e) {
-    http_response_code(503);echo json_encode(['ok'=>false,'message'=>in_array($server, [2, 3, 4], true) ? $e->getMessage() : 'Harga tidak dapat diverifikasi.','orderId'=>null]);exit;
+if ($isWaReactionPromo) {
+    $calc = ['price' => (float)wrp_price(), 'base' => (float)wrp_price(), 'cost' => 0.0, 'tenant' => null, 'unknown' => false];
+} else {
+    try {
+        $calc = bk_order_price($conn, $user_id, $service, $quantity, $API_ID, $API_KEY, $BASE_URL, $server);
+    } catch (Throwable $e) {
+        http_response_code(503);echo json_encode(['ok'=>false,'message'=>in_array($server, [2, 3, 4], true) ? $e->getMessage() : 'Harga tidak dapat diverifikasi.','orderId'=>null]);exit;
+    }
 }
 if (($isV1 || $server === 2 || $server === 3 || $server === 4) && $calc['price'] === null) { http_response_code(503);echo json_encode(['ok'=>false,'message'=>'Harga Server '.$server.' tidak dapat diverifikasi.']);exit; }
 $price = $calc['price'];
@@ -177,8 +193,12 @@ $provider_order_id = null;
 $final_status = 'pending';
 $provider_msg = 'Order masuk antrian. Menunggu eksekusi provider.';
 
-// Server 2 order IDs are namespaced, preventing collisions with Server 1.
-if ($isV1) {
+if ($isWaReactionPromo) {
+    // Layanan lokal: tidak dikirim ke provider, langsung tercatat untuk admin (Reaction Promo Order).
+    $provider_order_id = 'WRPP-' . date('ymdHis') . '-' . bin2hex(random_bytes(4));
+    $final_status = 'selesai';
+    $provider_msg = 'Pesanan Reaction Promo berhasil dicatat. Admin akan memproses reaksi.';
+} elseif ($isV1) {
     require_once __DIR__.'/v1pedia_lib.php';
     try {
         $v1 = v1_call('order', ['service' => (int)substr($service, 3), 'target' => $link, 'quantity' => $quantity]);
@@ -318,8 +338,13 @@ $saved = false;
 if ($tw > 0) {
     try {
         $targetVal = mb_substr($link, 0, $tw);
-        $stmt = $conn->prepare("INSERT INTO riwayat_pesanan (user_id, order_id, service_name, quantity, price, status, target) VALUES (?,?,?,?,?,?,?)");
-        $stmt->bind_param("issidss", $user_id, $provider_order_id, $serviceName, $quantity, $price, $final_status, $targetVal);
+        if ($promoDetail !== null) {
+            $stmt = $conn->prepare("INSERT INTO riwayat_pesanan (user_id, order_id, service_name, quantity, price, status, target, detail) VALUES (?,?,?,?,?,?,?,?)");
+            $stmt->bind_param("issidsss", $user_id, $provider_order_id, $serviceName, $quantity, $price, $final_status, $targetVal, $promoDetail);
+        } else {
+            $stmt = $conn->prepare("INSERT INTO riwayat_pesanan (user_id, order_id, service_name, quantity, price, status, target) VALUES (?,?,?,?,?,?,?)");
+            $stmt->bind_param("issidss", $user_id, $provider_order_id, $serviceName, $quantity, $price, $final_status, $targetVal);
+        }
         $stmt->execute();
         $stmt->close();
         $saved = true;
@@ -328,8 +353,13 @@ if ($tw > 0) {
     }
 }
 if (!$saved) {
-    $stmt = $conn->prepare("INSERT INTO riwayat_pesanan (user_id, order_id, service_name, quantity, price, status) VALUES (?,?,?,?,?,?)");
-    $stmt->bind_param("issids", $user_id, $provider_order_id, $serviceName, $quantity, $price, $final_status);
+    if ($promoDetail !== null) {
+        $stmt = $conn->prepare("INSERT INTO riwayat_pesanan (user_id, order_id, service_name, quantity, price, status, detail) VALUES (?,?,?,?,?,?,?)");
+        $stmt->bind_param("issidss", $user_id, $provider_order_id, $serviceName, $quantity, $price, $final_status, $promoDetail);
+    } else {
+        $stmt = $conn->prepare("INSERT INTO riwayat_pesanan (user_id, order_id, service_name, quantity, price, status) VALUES (?,?,?,?,?,?)");
+        $stmt->bind_param("issids", $user_id, $provider_order_id, $serviceName, $quantity, $price, $final_status);
+    }
     $stmt->execute();
     $stmt->close();
 }
@@ -347,7 +377,8 @@ if (function_exists('osx_provider_of') && osx_provider_of($provider_order_id) !=
 }
 
 // 6a. Penghasilan markup (harga web − harga asli provider) untuk Admin → My Profit.
-if (isset($calc['cost'], $calc['base']) && $calc['base'] !== null) {
+// Promo lokal bukan order provider → tidak masuk smm_order_profit (markup = base − cost = 0).
+if (!$isWaReactionPromo && isset($calc['cost'], $calc['base']) && $calc['base'] !== null) {
     bk_record_profit($conn, $provider_order_id, $user_id, $service, $quantity, $calc['cost'], $calc['base'], $price);
 }
 

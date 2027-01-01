@@ -170,6 +170,15 @@ body {
 
 /* ---------- utilities ---------- */
 .animate-slide-up { animation: slide-up 0.38s cubic-bezier(0.22, 1, 0.36, 1); }
+/* Toast promo SMM: muncul smooth dari bawah di pojok kiri bawah. */
+@keyframes wa-promo-up {
+  from { opacity: 0; transform: translateY(28px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.animate-wa-promo-up { animation: wa-promo-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-wa-promo-up { animation: none; }
+}
 .animate-slide-down { animation: slide-down 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
 .animate-slide-in-right { animation: slide-in-right 0.42s cubic-bezier(0.22, 1, 0.36, 1); }
 .animate-fade-in { animation: fade-in 0.3s ease-out; }
