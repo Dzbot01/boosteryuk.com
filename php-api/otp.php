@@ -8,10 +8,10 @@
  * Child panel: × (1 + markup_otp_pct%) dibulatkan ke atas; selisihnya = pendapatan panel.
  * Nama provider TIDAK pernah dikirim ke browser.
  *
- * GET  ?action=services                          → [{code,name}]
- * GET  ?action=countries                         → [{id,name}]
- * GET  ?action=prices&service=wa&country=6       → {tiers:[{harga,stok}]}
- * POST {token, action:'buy', service, country, harga}
+ * GET  ?action=services&server=1|2               → [{code,name}]
+ * GET  ?action=countries&server=1|2              → [{id,name}]
+ * GET  ?action=prices&server=1|2&service=wa&country=6 → {tiers:[{harga,stok}]}
+ * POST {token, action:'buy', server:1|2, service, country, harga}
  * POST {token, action:'status', order_id}       (dipanggil berkala oleh halaman; juga memproses timeout)
  * POST {token, action:'cancel', order_id}
  * POST {token, action:'list'}                    → order OTP terbaru user
@@ -27,6 +27,7 @@ error_reporting(0);
 require 'configdb.php';
 require_once __DIR__ . '/child_panel_lib.php';
 require_once __DIR__ . '/otp_notification_lib.php';
+require_once __DIR__ . '/otp_smscode_lib.php'; // Server 2 — SMSCODE API v2 (USD)
 if (isset($conn) && $conn instanceof mysqli) $conn->set_charset('utf8mb4');
 
 if (!function_exists('array_is_list')) {
@@ -104,12 +105,50 @@ function otp_friendly($kode) {
 function otp_log($msg) { @file_put_contents(__DIR__ . '/otp_log.txt', date('Y-m-d H:i:s') . ' ' . $msg . "\n", FILE_APPEND); }
 
 /* ===================== harga ===================== */
-function otp_harga_jual($usd) {
+/** Harga jual dari biaya provider dalam IDR (canonical_amount di v2 / usd × kurs di v1). */
+function otp_harga_jual_idr($dasarIdr) {
     $c = otp_cfg();
-    $dasar = (float)$usd * $c['kurs'];
+    $dasar = max(0, (float)$dasarIdr);
     $margin = max($dasar * $c['markup_persen'] / 100, $c['markup_min']);
     $b = max(1, (int)$c['pembulatan']);
     return ceil(($dasar + $margin) / $b) * $b;
+}
+function otp_harga_jual($usd) {
+    return otp_harga_jual_idr((float)$usd * (float)otp_cfg()['kurs']);
+}
+
+/** Server dipilih user di form: 1 (default, provider lama) atau 2 (SMSCODE v2). */
+function otp_server_input($v) { return (string)$v === '2' || $v === 2 ? 2 : 1; }
+function otp_server_of($o) { return otp_server_input($o['server'] ?? 1); }
+
+/**
+ * Tier Server 2 dari /catalog/products (country_id & platform_id diambil dari katalog,
+ * bukan hardcode). Biaya memakai canonical_amount (IDR) dari ledger penyedia.
+ * Hasil: [{harga, usd, stok, product_id}] urut termurah, harga sama digabung.
+ */
+function otp_s2_tiers($service, $country) {
+    $platform = null;
+    foreach (smscode_services() as $s) if ($s['code'] === $service) { $platform = $s['id']; break; }
+    if (!$platform) return [];
+    $products = smscode_products((int)$country, (int)$platform);
+    $kurs = max(1, (float)otp_cfg()['kurs']);
+    $peta = [];
+    foreach ($products as $p) {
+        if ((array_key_exists('active', $p) && !$p['active']) || (int)($p['available'] ?? 0) <= 0) continue;
+        $uang = is_array($p['price'] ?? null) ? $p['price'] : [];
+        $idr = isset($uang['canonical_amount']) && ($uang['canonical_currency'] ?? 'IDR') === 'IDR'
+            ? (float)$uang['canonical_amount']
+            : (float)($uang['amount'] ?? 0) * $kurs;
+        if ($idr <= 0 || empty($p['id'])) continue;
+        $h = otp_harga_jual_idr($idr);
+        if (!isset($peta[$h])) $peta[$h] = ['harga' => $h, 'usd' => 0, 'stok' => 0, 'product_id' => (int)$p['id'], 'idr' => $idr];
+        $peta[$h]['stok'] += (int)$p['available'];
+        // Produk termurah di grup harga yang sama → margin terbaik untuk website.
+        if ($idr < $peta[$h]['idr']) { $peta[$h]['idr'] = $idr; $peta[$h]['product_id'] = (int)$p['id']; }
+        $peta[$h]['usd'] = max($peta[$h]['usd'], $idr / $kurs);
+    }
+    ksort($peta);
+    return array_values($peta);
 }
 
 /** Harga di child panel (markup OTP panel, dibulatkan ke atas ke Rp100). */
@@ -120,7 +159,8 @@ function otp_harga_panel($harga, $tenant) {
 }
 
 /** Semua tier satu layanan+negara: [{usd, harga (web utama), stok}] urut termurah, harga sama digabung. */
-function otp_tiers($service, $country) {
+function otp_tiers($service, $country, $server = 1) {
+    if (otp_server_input($server) === 2) return otp_s2_tiers($service, $country);
     $data = otp_json(otp_call('getPricesV2', ['service' => $service, 'country' => $country]));
     $node = $data[(string)$country] ?? (count($data) === 1 ? reset($data) : null);
     $per = is_array($node) ? ($node[$service] ?? null) : null;
@@ -150,6 +190,7 @@ function otp_schema($conn) {
         service_name   VARCHAR(120) NOT NULL,
         country_id     VARCHAR(10) NOT NULL,
         country_name   VARCHAR(80) NOT NULL,
+        server         TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1=provider lama, 2=SMSCODE v2',
         max_usd        DECIMAL(10,4) NOT NULL,
         price          DECIMAL(15,2) NOT NULL COMMENT 'dibayar user',
         base_price     DECIMAL(15,2) NOT NULL COMMENT 'harga web utama (tanpa markup panel)',
@@ -165,13 +206,18 @@ function otp_schema($conn) {
         UNIQUE KEY uniq_order (order_id),
         KEY idx_user_status (user_id, status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Migrasi aman untuk tabel yang sudah ada: order lama tetap Server 1.
+    $col = $conn->query("SHOW COLUMNS FROM otp_orders LIKE 'server'");
+    if (!$col || $col->num_rows === 0) $conn->query("ALTER TABLE otp_orders ADD COLUMN server TINYINT(1) NOT NULL DEFAULT 1");
+    if ($col) $col->close();
 }
 
 function otp_pub($o) {
     $left = $o['status'] === 'menunggu' && $o['left_s'] !== null ? max(0, (int)$o['left_s']) : null;
     return ['order_id' => $o['order_id'], 'service' => $o['service_name'], 'country' => $o['country_name'],
-        'price' => (float)$o['price'], 'phone' => $o['phone'], 'code' => $o['code'], 'status' => $o['status'],
-        'refunded' => (bool)$o['refunded'], 'note' => $o['note'], 'seconds_left' => $left, 'created_at' => $o['created_at']];
+        'server' => otp_server_of($o), 'price' => (float)$o['price'], 'phone' => $o['phone'], 'code' => $o['code'],
+        'status' => $o['status'], 'refunded' => (bool)$o['refunded'], 'note' => $o['note'],
+        'seconds_left' => $left, 'created_at' => $o['created_at']];
 }
 
 function otp_get($conn, $orderId, $uid) {
@@ -221,7 +267,10 @@ function otp_complete($conn, $o, $code, $notify = true) {
     }
     if ($done) {
         cp_q($conn, "UPDATE riwayat_pesanan SET status = 'selesai' WHERE order_id = ? AND user_id = ?", 'si', $o['order_id'], (int)$o['user_id'])->close();
-        try { otp_call('setStatus', ['id' => $o['activation_id'], 'status' => 6]); } catch (Throwable $e) { /* abaikan */ }
+        try {
+            if (otp_server_of($o) === 2) smscode_call('POST', '/orders/finish', ['id' => (int)$o['activation_id']]);
+            else otp_call('setStatus', ['id' => $o['activation_id'], 'status' => 6]);
+        } catch (Throwable $e) { /* abaikan: nomor sudah selesai di database kita */ }
         if ($o['child_panel_id']) {
             try { cp_record_order($conn, (int)$o['child_panel_id'], (int)$o['user_id'], $o['order_id'], 'otp', 'OTP ' . $o['service_name'] . ' • ' . $o['country_name'], 1, $o['price'], $o['base_price']); } catch (Throwable $e) { /* abaikan */ }
         } elseif (is_file(__DIR__ . '/brand_ambassador_lib.php')) {
@@ -234,6 +283,28 @@ function otp_complete($conn, $o, $code, $notify = true) {
 /** Cek kode / timeout satu order 'menunggu'. Mengembalikan baris terbaru. */
 function otp_sync($conn, $o) {
     if ($o['status'] !== 'menunggu' || !$o['activation_id']) return $o;
+    if (otp_server_of($o) === 2) {
+        try {
+            $j = smscode_call('GET', '/orders/' . rawurlencode((string)$o['activation_id']));
+            $d = is_array($j['data'] ?? null) ? $j['data'] : [];
+        } catch (Throwable $e) {
+            otp_log('s2 status ' . $o['order_id'] . ': ' . $e->getMessage());
+            $d = [];
+        }
+        $st = strtoupper((string)($d['status'] ?? ''));
+        $code = trim((string)($d['otp_code'] ?? ''));
+        if ($code !== '' && in_array($st, ['OTP_RECEIVED', 'COMPLETED'], true)) {
+            otp_complete($conn, $o, mb_substr($code, 0, 255), true);
+        } elseif ($st === 'CANCELED') {
+            otp_refund($conn, $o, 'batal', 'Dibatalkan oleh server OTP');
+        } elseif ($st === 'EXPIRED') {
+            otp_refund($conn, $o, 'gagal', 'Kode OTP tidak masuk dalam batas waktu');
+        } elseif ($o['left_s'] !== null && (int)$o['left_s'] <= 0) {
+            try { smscode_call('POST', '/orders/cancel', ['id' => (int)$o['activation_id']]); } catch (Throwable $e) { /* sudah kedaluwarsa */ }
+            otp_refund($conn, $o, 'gagal', 'Kode OTP tidak masuk dalam batas waktu');
+        }
+        return otp_get($conn, $o['order_id'], $o['user_id']);
+    }
     try {
         $t = otp_call('getStatus', ['id' => $o['activation_id']]);
     } catch (Throwable $e) {
@@ -257,8 +328,13 @@ if (defined('OTP_LIBRARY_ONLY') && OTP_LIBRARY_ONLY) return;
 /* ===================== GET publik: katalog ===================== */
 $action = (string)($_GET['action'] ?? '');
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    $server = otp_server_input($_GET['server'] ?? 1);
     try {
         if ($action === 'services') {
+            if ($server === 2) {
+                $list = array_map(fn($s) => ['code' => $s['code'], 'name' => $s['name']], smscode_services());
+                otp_out(['ok' => true, 'server' => 2, 'services' => $list]);
+            }
             $list = otp_cache('services', 3600, function () {
                 $d = otp_json(otp_call('getServicesList'));
                 $arr = isset($d['services']) && is_array($d['services']) ? $d['services'] : (array_is_list($d) ? $d : []);
@@ -267,9 +343,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 usort($out, fn($a, $b) => strcasecmp($a['name'], $b['name']));
                 return $out;
             });
-            otp_out(['ok' => true, 'services' => $list]);
+            otp_out(['ok' => true, 'server' => 1, 'services' => $list]);
         }
         if ($action === 'countries') {
+            if ($server === 2) {
+                otp_out(['ok' => true, 'server' => 2, 'countries' => smscode_countries()]);
+            }
             $list = otp_cache('countries', 3600, function () {
                 $d = otp_json(otp_call('getCountries'));
                 $arr = isset($d['countries']) && is_array($d['countries']) ? $d['countries'] : $d;
@@ -282,19 +361,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 usort($out, fn($a, $b) => strcasecmp($a['name'], $b['name']));
                 return $out;
             });
-            otp_out(['ok' => true, 'countries' => $list]);
+            otp_out(['ok' => true, 'server' => 1, 'countries' => $list]);
         }
         if ($action === 'prices') {
             $svc = preg_replace('/[^a-z0-9_]/i', '', (string)($_GET['service'] ?? ''));
             $cty = preg_replace('/[^0-9]/', '', (string)($_GET['country'] ?? ''));
             if ($svc === '' || $cty === '') otp_out(['ok' => false, 'message' => 'Pilih layanan dan negara.'], 400);
             $tenant = cp_resolve($conn);
-            $tiers = array_map(fn($t) => ['harga' => otp_harga_panel($t['harga'], $tenant), 'stok' => $t['stok']], otp_tiers($svc, $cty));
-            otp_out(['ok' => true, 'tiers' => $tiers]);
+            $tiers = array_map(fn($t) => ['harga' => otp_harga_panel($t['harga'], $tenant), 'stok' => $t['stok']], otp_tiers($svc, $cty, $server));
+            otp_out(['ok' => true, 'server' => $server, 'tiers' => $tiers]);
         }
     } catch (OtpErr $e) {
-        otp_log("GET $action: {$e->kode}");
+        otp_log("GET $action s$server: {$e->kode}");
         otp_out(['ok' => false, 'message' => otp_friendly($e->kode)], 502);
+    } catch (SmscodeErr $e) {
+        otp_log("GET $action s2: {$e->code} " . substr($e->getMessage(), 0, 120));
+        otp_out(['ok' => false, 'message' => smscode_friendly($e->code)], 502);
     }
     otp_out(['ok' => false, 'message' => 'Aksi tidak dikenal.'], 400);
 }
@@ -348,6 +430,23 @@ if ($action === 'cancel') {
     if (!$o) otp_out(['ok' => false, 'message' => 'Order tidak ditemukan.'], 404);
     $o = otp_sync($conn, $o); // kode mungkin sudah masuk
     if ($o['status'] !== 'menunggu') otp_out(['ok' => true, 'order' => otp_pub($o), 'message' => 'Order sudah tidak aktif.']);
+    if (otp_server_of($o) === 2) {
+        // Refund HANYA bila Server 2 mengonfirmasi CANCELED (CANCEL_TOO_EARLY → 409 tanpa refund).
+        try {
+            $j = smscode_call('POST', '/orders/cancel', ['id' => (int)$o['activation_id']]);
+            $st = strtoupper((string)($j['data']['status'] ?? ''));
+        } catch (SmscodeErr $e) {
+            otp_log("cancel s2 ditolak {$o['order_id']}: {$e->code} " . substr($e->getMessage(), 0, 120));
+            otp_out(['ok' => false, 'message' => smscode_friendly($e->code), 'code' => $e->code], $e->code === 'CANCEL_TOO_EARLY' ? 409 : 502);
+        }
+        if ($st !== 'CANCELED') {
+            otp_log("cancel s2 tidak terkonfirmasi {$o['order_id']}: $st");
+            otp_out(['ok' => false, 'message' => 'Order belum bisa dibatalkan. Coba lagi sebentar.'], 409);
+        }
+        otp_refund($conn, $o, 'batal', 'Dibatalkan pembeli');
+        $o = otp_get($conn, $o['order_id'], $uid);
+        otp_out(['ok' => true, 'order' => otp_pub($o), 'message' => 'Order dibatalkan, saldo dikembalikan.']);
+    }
     try {
         $t = otp_call('setStatus', ['id' => $o['activation_id'], 'status' => 8]);
     } catch (OtpErr $e) {
@@ -365,6 +464,7 @@ if ($action === 'cancel') {
 }
 
 if ($action === 'buy') {
+    $server = otp_server_input($in['server'] ?? 1);
     $svc = preg_replace('/[^a-z0-9_]/i', '', (string)($in['service'] ?? ''));
     $cty = preg_replace('/[^0-9]/', '', (string)($in['country'] ?? ''));
     $want = (float)($in['harga'] ?? 0);
@@ -379,11 +479,14 @@ if ($action === 'buy') {
 
     $tenant = cp_resolve($conn);
     try {
-        $tiers = otp_tiers($svc, $cty);
-        $names = otp_cache_peek('services');
-        $countries = otp_cache_peek('countries');
+        $tiers = otp_tiers($svc, $cty, $server);
+        $names = $server === 2 ? smscode_services() : otp_cache_peek('services');
+        $countries = $server === 2 ? smscode_countries() : otp_cache_peek('countries');
     } catch (OtpErr $e) {
         otp_out(['ok' => false, 'message' => otp_friendly($e->kode)], 502);
+    } catch (SmscodeErr $e) {
+        otp_log("buy s2 katalog gagal: {$e->code} " . substr($e->getMessage(), 0, 120));
+        otp_out(['ok' => false, 'message' => smscode_friendly($e->code)], 502);
     }
     // Cocokkan tier dengan harga yang dilihat user (harga dihitung ulang di server).
     $tier = null;
@@ -402,9 +505,10 @@ if ($action === 'buy') {
         $ok = $st->affected_rows === 1;
         $st->close();
         if (!$ok) { $conn->rollback(); otp_out(['ok' => false, 'message' => 'Saldo tidak cukup. Silakan deposit dulu.'], 400); }
-        cp_q($conn, "INSERT INTO otp_orders (order_id, user_id, child_panel_id, service_code, service_name, country_id, country_name, max_usd, price, base_price, status)
-                     VALUES (?,?,?,?,?,?,?,?,?,?, 'membeli')", 'siissssddd',
-            $orderId, $uid, $tenant ? (int)$tenant['id'] : null, $svc, mb_substr($svcName, 0, 120), $cty, mb_substr($ctyName, 0, 80), $tier['usd'], $price, $base)->close();
+        cp_q($conn, "INSERT INTO otp_orders (order_id, user_id, child_panel_id, service_code, service_name, country_id, country_name, server, max_usd, price, base_price, status)
+                     VALUES (?,?,?,?,?,?,?,?,?,?,?, 'membeli')", 'siissssiddd',
+            $orderId, $uid, $tenant ? (int)$tenant['id'] : null, $svc, mb_substr($svcName, 0, 120), $cty, mb_substr($ctyName, 0, 80),
+            $server, $tier['usd'], $price, $base)->close();
         cp_q($conn, "INSERT INTO riwayat_pesanan (user_id, order_id, service_name, quantity, price, status) VALUES (?,?,?,1,?, 'proses')",
             'issd', $uid, $orderId, mb_substr("Nomor OTP $svcName • $ctyName", 0, 255), $price)->close();
         $conn->commit();
@@ -414,23 +518,40 @@ if ($action === 'buy') {
     }
     $o = otp_get($conn, $orderId, $uid);
 
-    // Beli nomor (coba ulang 3x bila stok sesaat habis — sama dengan bot).
+    // Beli nomor: Server 2 = POST /orders/create dengan product_id + Idempotency-Key;
+    // Server 1 = getNumber dengan batas harga (coba ulang 3x bila stok sesaat habis).
     $r = null; $kode = 'UNKNOWN';
-    for ($i = 0; $i < 3; $i++) {
+    if ($server === 2) {
         try {
-            $t = otp_call('getNumber', ['service' => $svc, 'country' => $cty, 'maxPrice' => $tier['usd']]);
-            if (preg_match('/^ACCESS_NUMBER:([^:]+):(\d+)/', $t, $m)) { $r = ['id' => $m[1], 'phone' => $m[2]]; break; }
-            $kode = strtoupper(explode(':', $t)[0] ?: 'UNKNOWN');
-        } catch (OtpErr $e) {
-            $kode = $e->kode;
+            $j = smscode_call('POST', '/orders/create', ['product_id' => (int)$tier['product_id'], 'quantity' => 1], $orderId);
+            $created = $j['data']['orders'][0] ?? null;
+            if (is_array($created) && !empty($created['id']) && !empty($created['phone_number'])) {
+                $r = ['id' => (string)$created['id'], 'phone' => ltrim((string)$created['phone_number'], '+')];
+            } else {
+                $kode = 'NO_NUMBERS';
+            }
+        } catch (SmscodeErr $e) {
+            $kode = $e->code;
+            otp_log("create s2 gagal $orderId product={$tier['product_id']}: {$e->code} " . substr($e->getMessage(), 0, 120));
         }
-        if ($kode !== 'NO_NUMBERS') break;
-        usleep(1500000);
+    } else {
+        for ($i = 0; $i < 3; $i++) {
+            try {
+                $t = otp_call('getNumber', ['service' => $svc, 'country' => $cty, 'maxPrice' => $tier['usd']]);
+                if (preg_match('/^ACCESS_NUMBER:([^:]+):(\d+)/', $t, $m)) { $r = ['id' => $m[1], 'phone' => $m[2]]; break; }
+                $kode = strtoupper(explode(':', $t)[0] ?: 'UNKNOWN');
+            } catch (OtpErr $e) {
+                $kode = $e->kode;
+            }
+            if ($kode !== 'NO_NUMBERS') break;
+            usleep(1500000);
+        }
     }
     if (!$r) {
-        otp_log("getNumber gagal $orderId service=$svc country=$cty max={$tier['usd']} kode=$kode");
-        otp_refund($conn, $o, 'gagal', otp_friendly($kode));
-        otp_out(['ok' => false, 'message' => otp_friendly($kode) . ' Saldo dikembalikan.', 'order' => otp_pub(otp_get($conn, $orderId, $uid))], 409);
+        otp_log("getNumber gagal $orderId s$server service=$svc country=$cty max={$tier['usd']} kode=$kode");
+        $pesan = $server === 2 ? smscode_friendly($kode) : otp_friendly($kode);
+        otp_refund($conn, $o, 'gagal', $pesan);
+        otp_out(['ok' => false, 'message' => $pesan . ' Saldo dikembalikan.', 'order' => otp_pub(otp_get($conn, $orderId, $uid))], 409);
     }
     $mins = (int)otp_cfg()['sms_maks_menit'];
     cp_q($conn, "UPDATE otp_orders SET activation_id = ?, phone = ?, status = 'menunggu', sms_until = NOW() + INTERVAL $mins MINUTE WHERE id = ?", 'ssi', $r['id'], $r['phone'], (int)$o['id'])->close();

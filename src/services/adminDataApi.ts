@@ -128,6 +128,7 @@ export const adminDataApi = {
   provider2Balance: () => call<{balance: number; currency: string; idr: number; fx: {rate: number; updated_at: number}}>('provider2_balance'),
   providerHealth: () => call<{balance: number; shortfall: number; alert_sent: boolean}>('provider_health'),
   smmgenBalance: () => call<{balance: number | null; currency: string}>('smmgen_balance'),
+  otpServer2Balance: () => call<{balance: number; currency: string; idr: number | null; fx: {pair: string; rate: number; rate_as_of: string | null} | null}>('otp_server2_balance'),
   profit: () => call<ProfitData>('profit'),
   deposits: () => call<{ deposits?: AdminDeposit[]; stats?: ProfitData['deposits']; server_time?: string }>('deposits', { limit: 10 }),
 };

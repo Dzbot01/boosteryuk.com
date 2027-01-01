@@ -46,12 +46,15 @@ export default function AdminProfitPage() {
   const [prov2, setProv2] = useState<{balance?: number; idr?: number; fx?: {rate: number; updated_at: number}; message?: string; loading: boolean}>({loading: true});
   const [prov, setProv] = useState<{ balance: number | null; msg: string; loading: boolean }>({ balance: null, msg: '', loading: true });
   const [prov3, setProv3] = useState<{balance?: number | null; currency?: string; message?: string; loading: boolean}>({loading: true});
+  const [otp2, setOtp2] = useState<{balance?: number; currency?: string; idr?: number | null; fx?: {rate: number} | null; message?: string; loading: boolean}>({loading: true});
 
   const load = useCallback(async () => {
     setErr('');
     setProv2(p => ({...p, loading: true}));
     void adminDataApi.provider2Balance().then(b => setProv2(b.ok ? {...b, loading: false} : {loading: false, message: b.message || 'Saldo provider 2 tidak dapat dimuat.'}));
     void adminDataApi.smmgenBalance().then(b => setProv3(b.ok ? {...b, loading: false} : {loading: false, message: b.message || 'Saldo provider Server 3 tidak dapat dimuat.'}));
+    setOtp2(o => ({...o, loading: true}));
+    void adminDataApi.otpServer2Balance().then(b => setOtp2(b.ok ? {...b, loading: false} : {loading: false, message: b.message || 'Saldo OTP Server 2 tidak dapat dimuat.'}));
     setProv((p) => ({ ...p, loading: true }));
     const [r, b] = await Promise.all([adminDataApi.profit(), adminDataApi.providerHealth()]);
     if (!r.ok) setErr(r.message || 'Gagal memuat data profit.');
@@ -126,6 +129,11 @@ export default function AdminProfitPage() {
         </Card>
 
         <Card icon={Landmark} tone="bg-indigo-600" label="Saldo provider Server 3" value={prov3.loading ? null : prov3.balance === undefined || prov3.balance === null ? '—' : `USD ${Number(prov3.balance).toLocaleString('en-US', {maximumFractionDigits: 5})}`} sub={prov3.message || 'Saldo provider Server 3 (USD) — penyedia opsi Server 3 di halaman Buat Pesanan'} />
+
+        <Card icon={Landmark} tone="bg-teal-700" label="Saldo OTP Server 2" value={otp2.loading ? null : otp2.balance === undefined ? '—' : `USD ${otp2.balance.toLocaleString('en-US', {maximumFractionDigits: 4})}`} sub={otp2.message || 'Saldo akun OTP Server 2 (SMSCODE v2, USD/IDR) — hanya terlihat di admin'}>
+          {otp2.idr !== undefined && otp2.idr !== null && <Row k="Saldo ledger IDR" v={rupiah(otp2.idr)} />}
+          {otp2.fx && <Row k="Kurs 1 USD" v={rupiah(otp2.fx.rate)} />}
+        </Card>
 
         <Card icon={Landmark} tone="bg-slate-800" label="Saldo provider" value={prov.loading ? null : prov.balance === null ? '—' : rupiah(prov.balance)} sub={prov.msg || 'Saldo akun provider layanan SMM (realtime)'}>
           {d && (
