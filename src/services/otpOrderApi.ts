@@ -36,6 +36,7 @@ export interface OtpOrder {
   order_id: string;
   service: string;
   country: string;
+  server?: number;
   price: number;
   phone: string | null;
   code: string | null;
@@ -47,11 +48,11 @@ export interface OtpOrder {
 }
 
 export const otpApi = {
-  services: () => get<{ services?: OtpService[] }>('action=services'),
-  countries: () => get<{ countries?: OtpCountry[] }>('action=countries'),
-  prices: (service: string, country: string) =>
-    get<{ tiers?: OtpTier[] }>(`action=prices&service=${encodeURIComponent(service)}&country=${encodeURIComponent(country)}&t=${Date.now()}`),
-  buy: (service: string, country: string, harga: number) => post<{ order?: OtpOrder; balance?: number }>('buy', { service, country, harga }),
+  services: (server = 1) => get<{ services?: OtpService[] }>(`action=services&server=${server}`),
+  countries: (server = 1) => get<{ countries?: OtpCountry[] }>(`action=countries&server=${server}`),
+  prices: (service: string, country: string, server = 1) =>
+    get<{ tiers?: OtpTier[] }>(`action=prices&server=${server}&service=${encodeURIComponent(service)}&country=${encodeURIComponent(country)}&t=${Date.now()}`),
+  buy: (service: string, country: string, harga: number, server = 1) => post<{ order?: OtpOrder; balance?: number }>('buy', { server, service, country, harga }),
   status: (orderId: string) => post<{ order?: OtpOrder; balance?: number }>('status', { order_id: orderId }),
   cancel: (orderId: string) => post<{ order?: OtpOrder }>('cancel', { order_id: orderId }),
   list: () => post<{ orders?: OtpOrder[] }>('list'),

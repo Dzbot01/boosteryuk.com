@@ -119,6 +119,18 @@ if ($action === 'smmgen_balance') {
     }
 }
 
+// Saldo akun OTP Server 2 (SMSCODE API v2) — HANYA admin utama, tidak pernah di halaman order OTP user.
+if ($action === 'otp_server2_balance') {
+    if (!empty($_SERVER['HTTP_X_CHILD_PANEL'])) ad_out(['ok' => false, 'message' => 'Hanya domain utama.'], 403);
+    require_once __DIR__ . '/otp_smscode_lib.php';
+    try {
+        $b = smscode_balance();
+        ad_out(['ok' => true, 'balance' => $b['balance'], 'currency' => $b['currency'], 'idr' => $b['idr'], 'fx' => $b['fx']]);
+    } catch (Throwable $e) {
+        ad_out(['ok' => false, 'message' => $e instanceof SmscodeErr ? smscode_friendly($e->code) : 'Saldo OTP Server 2 tidak dapat diverifikasi.'], 503);
+    }
+}
+
 // Saldo provider dibaca langsung di server, tidak mempercayai nominal dari browser.
 if ($action === 'provider_health') {
     require __DIR__ . '/config.php';

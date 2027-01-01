@@ -14,4 +14,10 @@ return [
     'pembulatan'     => 100,       // pembulatan ke atas (Rp)
     'sms_maks_menit' => 15,        // batas menunggu kode OTP; lewat → dibatalkan & saldo kembali
     'maks_aktif'     => 3,         // maksimal order OTP berjalan per user
+
+    // Server 2 (SMSCODE API v2 — USD, Bearer token). Isi token HANYA di server/hosting;
+    // bisa juga lewat environment SMSCODE_API_TOKEN. Jangan commit token asli ke Git.
+    'server2_api_token' => '',                      // Bearer token dari Account Settings dashboard
+    'server2_base_url'  => 'https://api.smscode.gg/v2',
+    'server2_timeout'   => 15,
 ];

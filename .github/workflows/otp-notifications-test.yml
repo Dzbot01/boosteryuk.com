@@ -48,7 +48,7 @@ jobs:
         run: |
           set -eu
           mkdir -p /tmp/otp-api /tmp/otp-provider
-          cp php-api/otp.php php-api/otp_notifications.php php-api/otp_notification_lib.php php-api/child_panel_lib.php /tmp/otp-api/
+          cp php-api/otp.php php-api/otp_notifications.php php-api/otp_notification_lib.php php-api/otp_smscode_lib.php php-api/child_panel_lib.php /tmp/otp-api/
           cat > /tmp/otp-api/configdb.php <<'PHP'
           <?php
           mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);

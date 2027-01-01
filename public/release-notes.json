@@ -1,6 +1,13 @@
 {
-  "generatedAt": "2027-01-01T03:35:16.613Z",
+  "generatedAt": "2027-01-01T14:47:28.243Z",
   "items": [
+    {
+      "id": "pr-241",
+      "pr": 241,
+      "kind": "Fix Bug",
+      "message": "Fix Bug #241 · Login & Akun",
+      "date": "2027-01-01"
+    },
     {
       "id": "pr-240",
       "pr": 240,
@@ -62,13 +69,6 @@
       "pr": 232,
       "kind": "Update Patch",
       "message": "Update Patch #232",
-      "date": "2026-12-27"
-    },
-    {
-      "id": "pr-231",
-      "pr": 231,
-      "kind": "Update Patch",
-      "message": "Update Patch #231",
       "date": "2026-12-27"
     }
   ]

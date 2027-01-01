@@ -57,6 +57,7 @@ export default function OrderOtpPage() {
   const [services, setServices] = useState<OtpService[] | null>(null);
   const [countries, setCountries] = useState<OtpCountry[] | null>(null);
   const [catalogErr, setCatalogErr] = useState('');
+  const [server, setServer] = useState('1'); // default Server 1; Server 2 = SMSCODE API v2
   const [service, setService] = useState('');
   const [country, setCountry] = useState('');
   const [tiers, setTiers] = useState<OtpTier[] | null>(null);
@@ -75,7 +76,8 @@ export default function OrderOtpPage() {
 
   const loadCatalog = useCallback(async () => {
     setCatalogErr('');
-    const [s, c] = await Promise.all([otpApi.services(), otpApi.countries()]);
+    const srv = Number(server);
+    const [s, c] = await Promise.all([otpApi.services(srv), otpApi.countries(srv)]);
     if (!s.ok || !c.ok) {
       setCatalogErr(s.message || c.message || 'Daftar layanan belum bisa dimuat.');
       setServices([]);
@@ -84,7 +86,18 @@ export default function OrderOtpPage() {
     }
     setServices(s.services || []);
     setCountries(c.countries || []);
-  }, []);
+  }, [server]);
+
+  const changeServer = (v: string) => {
+    if (v === server) return;
+    setServer(v);
+    setService('');
+    setCountry('');
+    setTiers(null);
+    setHarga(0);
+    setTierErr('');
+    setNotice(null);
+  };
 
   const loadOrders = useCallback(async () => {
     const r = await otpApi.list();
@@ -104,7 +117,7 @@ export default function OrderOtpPage() {
     if (!service || !country) return;
     setTiersLoading(true);
     setTierErr('');
-    const r = await otpApi.prices(service, country);
+    const r = await otpApi.prices(service, country, Number(server));
     setTiersLoading(false);
     if (!r.ok) {
       setTiers([]);
@@ -113,7 +126,7 @@ export default function OrderOtpPage() {
     const list = r.tiers || [];
     setTiers(list);
     setHarga((h) => (list.some((t) => t.harga === h) ? h : list[0]?.harga || 0));
-  }, [service, country]);
+  }, [service, country, server]);
 
   useEffect(() => {
     setTiers(null);
@@ -174,7 +187,7 @@ export default function OrderOtpPage() {
     if (balance < tier.harga) return setNotice({ ok: false, message: 'Saldo tidak cukup. Silakan deposit dulu.' });
     setOrdering(true);
     setNotice(null);
-    const r = await otpApi.buy(service, country, tier.harga);
+    const r = await otpApi.buy(service, country, tier.harga, Number(server));
     setOrdering(false);
     await refresh();
     if (!r.ok) {
@@ -335,6 +348,15 @@ export default function OrderOtpPage() {
                 <button onClick={() => void loadCatalog()} className="inline-flex items-center gap-1 underline"><RefreshCw className="h-3.5 w-3.5" /> Coba lagi</button>
               </div>
             )}
+            <FormSection label="Pilih Server">
+              <CustomSelect
+                id="otp-server"
+                value={server}
+                options={[{ value: '1', label: 'Server 1' }, { value: '2', label: 'Server 2' }]}
+                onChange={changeServer}
+              />
+            </FormSection>
+
             <FormSection label="Layanan / Aplikasi">
               <CustomSelect
                 id="otp-layanan"
@@ -440,7 +462,7 @@ export default function OrderOtpPage() {
             <div className="rounded-xl border p-3.5 text-[12.5px] leading-relaxed" style={{ borderColor: COLOR.border, color: COLOR.secondary }}>
               <p className="text-[13.5px] font-bold text-slate-900 dark:text-white">Cara pakai</p>
               <ol className="mt-1 list-decimal space-y-0.5 pl-4">
-                <li>Pilih layanan, negara, lalu harga (termurah di atas).</li>
+                <li>Pilih server (1 atau 2), layanan, negara, lalu harga (termurah di atas).</li>
                 <li>Klik <b>Pesan Nomor</b> — saldo dipotong, nomor langsung tampil.</li>
                 <li>Masukkan nomor di aplikasi & minta kode. Kode muncul otomatis di sini (maks 15 menit).</li>
                 <li>Kode tidak masuk / nomor bermasalah? <b>Batalkan</b> — saldo kembali utuh.</li>
@@ -472,7 +494,7 @@ export default function OrderOtpPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate text-[13.5px] font-bold text-slate-900 dark:text-white">{o.service} • {o.country}</p>
-                      <p className="text-[11px] text-slate-400">#{o.order_id} · {rupiah(o.price)}</p>
+                      <p className="text-[11px] text-slate-400">#{o.order_id} · Server {o.server === 2 ? 2 : 1} · {rupiah(o.price)}</p>
                     </div>
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold ${st.cls}`}>{st.label}</span>
                   </div>
@@ -566,7 +588,7 @@ export default function OrderOtpPage() {
                         <td className="border-b px-2 py-2.5 whitespace-nowrap" style={{ borderColor: COLOR.border, color: COLOR.secondary }}>{waktu}</td>
                         <td className="border-b px-2 py-2.5 font-semibold" style={{ borderColor: COLOR.border, color: COLOR.dark }}>
                           {o.service}
-                          <span className="block text-[10.5px] font-normal text-slate-400">#{o.order_id}</span>
+                          <span className="block text-[10.5px] font-normal text-slate-400">#{o.order_id} · Server {o.server === 2 ? 2 : 1}</span>
                         </td>
                         <td className="border-b px-2 py-2.5" style={{ borderColor: COLOR.border, color: COLOR.secondary }}>{o.country}</td>
                         <td className="border-b px-2 py-2.5" style={{ borderColor: COLOR.border }}>
