@@ -5,7 +5,7 @@
  */
 
 export const WA_REACTION_PROMO_ID = 'WA-PROMO-REACTION';
-export const WA_REACTION_PROMO_CATEGORY = 'whtsapp';
+export const WA_REACTION_PROMO_CATEGORY = 'Whatsapp Channel Post Reaction [Promo]';
 export const WA_REACTION_PROMO_SERVICE_NAME = 'Whatsapp Channel Post Reaction [Max 1,5RB] Non Drop';
 export const WA_REACTION_PROMO_PRICE = 5000;
 export const WA_REACTION_PROMO_MAX_QTY = 1500;

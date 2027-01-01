@@ -266,7 +266,7 @@ export const SERVICE_CATEGORIES: ServiceCategory[] = [
     name: 'WhatsApp',
     logo: 'https://cdn.simpleicons.org/whatsapp/ffffff',
     gradient: 'linear-gradient(135deg,#075E54 0%,#128C7E 50%,#25D366 100%)',
-    keywords: ['whatsapp', 'wa', 'whtsapp'],
+    keywords: ['whatsapp', 'wa', 'whtsapp', 'whatsapp channel post reaction [promo]'],
   },
   {
     slug: 'snackvideo',
@@ -339,7 +339,7 @@ export const CATEGORY_BRAND_ICONS: BrandIcon[] = [
   { slug: 'instagram', color: 'E4405F', keywords: ['instagram', 'ig', 'insta'] },
   { slug: 'facebook', color: '0866FF', keywords: ['facebook', 'fb'] },
   { slug: 'youtube', color: 'FF0000', keywords: ['youtube', 'yt'] },
-  { slug: 'whatsapp', color: '25D366', keywords: ['whatsapp', 'wa', 'whtsapp'] },
+  { slug: 'whatsapp', color: '25D366', keywords: ['whatsapp', 'wa', 'whtsapp', 'whatsapp channel post reaction [promo]'] },
   { slug: 'telegram', color: '26A5E4', keywords: ['telegram'] },
   { slug: 'x', color: '000000', keywords: ['twitter', 'x.com', 'tweet'] },
   { slug: 'threads', color: '000000', keywords: ['threads'] },

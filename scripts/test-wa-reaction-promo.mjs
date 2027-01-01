@@ -18,7 +18,7 @@ const data = await import('../src/data/waReactionPromo.ts').catch(async () => {
   return import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
 });
 assert.equal(data.WA_REACTION_PROMO_ID, 'WA-PROMO-REACTION');
-assert.equal(data.WA_REACTION_PROMO_CATEGORY, 'whtsapp');
+assert.equal(data.WA_REACTION_PROMO_CATEGORY, 'Whatsapp Channel Post Reaction [Promo]');
 assert.equal(data.WA_REACTION_PROMO_SERVICE_NAME, 'Whatsapp Channel Post Reaction [Max 1,5RB] Non Drop');
 assert.equal(data.WA_REACTION_PROMO_PRICE, 5000);
 assert.ok(data.EMOJI_KEYBOARD.length >= 300, 'semua emoji keyboard tersedia');
@@ -70,9 +70,15 @@ assert.match(read('src/App.tsx'), /admin\/reaction-promo-order/);
 assert.match(read('src/components/SideMenu.tsx'), /label: 'Reaction Promo Order'/);
 const toast = read('src/components/WaReactionPromoToast.tsx');
 assert.match(toast, /Layanan Whatsapp channel post reaction \[Promo\] Rp\. 5000/);
-assert.match(toast, /Layanan Limited\./);
+assert.match(toast, /:Limited\./);
+assert.match(toast, /data-wa-reaction-promo-cart/);
+assert.match(toast, /bg-emerald-500 text-white/);
+assert.match(toast, /src="\/brands\/whatsapp\.svg"/);
+assert.match(toast, /bg-\[#25D366\]/);
 assert.match(toast, /data-wa-reaction-promo-close/);
-assert.match(toast, /bottom-20 left-3 .* lg:bottom-5 lg:left-5/, 'kiri bawah, tidak menutupi navbar tengah & Guri kanan');
+assert.match(toast, /bottom-20 left-3 .* lg:bottom-5 lg:left-5/, 'kiri bawah, tidak menutupi navbar tengah, tooltip musik, Guri & check-in kanan');
+assert.match(toast, /\?platform=whatsapp&kategori=.*&service=/, 'keranjang membuka platform, kategori & layanan');
+assert.match(read('src/components/BuatPesananCard.tsx'), /preselectCategory|preselectPlatform/);
 assert.match(read('src/pages/LayananPage.tsx'), /<WaReactionPromoToast \/>/);
 assert.match(read('src/index.css'), /@keyframes wa-promo-up/);
 

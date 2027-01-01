@@ -8,6 +8,7 @@
 if (!defined('WRP_SERVICE_ID')) define('WRP_SERVICE_ID', 'WA-PROMO-REACTION');
 if (!defined('WRP_SERVICE_NAME')) define('WRP_SERVICE_NAME', 'Whatsapp Channel Post Reaction [Max 1,5RB] Non Drop');
 if (!defined('WRP_PRICE')) define('WRP_PRICE', 5000);
+if (!defined('WRP_CATEGORY')) define('WRP_CATEGORY', 'Whatsapp Channel Post Reaction [Promo]');
 if (!defined('WRP_MAX_QTY')) define('WRP_MAX_QTY', 1500);
 
 /** Semua emoji keyboard yang tersedia (sumber sama dengan EMOJI_KEYBOARD di src/data/waReactionPromo.ts). */
