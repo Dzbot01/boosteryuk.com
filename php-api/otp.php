@@ -37,6 +37,9 @@ if (!function_exists('array_is_list')) {
     function array_is_list(array $a) { return $a === [] || array_keys($a) === range(0, count($a) - 1); }
 }
 
+/** Cooldown tombol batal Server 2: 5 menit sejak pembelian. */
+const OTP_S2_CANCEL_COOLDOWN = 300;
+
 function otp_out($d, $code = 200) { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; }
 set_exception_handler(function ($e) {
     @file_put_contents(__DIR__ . '/otp_log.txt', date('Y-m-d H:i:s') . ' FATAL: ' . $e->getMessage() . "\n", FILE_APPEND);
@@ -224,14 +227,16 @@ function otp_schema($conn) {
 
 function otp_pub($o) {
     $left = $o['status'] === 'menunggu' && $o['left_s'] !== null ? max(0, (int)$o['left_s']) : null;
+    $s2Left = otp_server_of($o) === 2 && $o['status'] === 'menunggu'
+        ? max(0, OTP_S2_CANCEL_COOLDOWN - (int)($o['age_s'] ?? 0)) : 0;
     return ['order_id' => $o['order_id'], 'service' => $o['service_name'], 'country' => $o['country_name'],
         'server' => otp_server_of($o), 'price' => (float)$o['price'], 'phone' => $o['phone'], 'code' => $o['code'],
         'status' => $o['status'], 'refunded' => (bool)$o['refunded'], 'note' => $o['note'],
-        'seconds_left' => $left, 'created_at' => $o['created_at']];
+        'seconds_left' => $left, 's2_cancel_left_s' => $s2Left, 'created_at' => $o['created_at']];
 }
 
 function otp_get($conn, $orderId, $uid) {
-    $st = cp_q($conn, "SELECT *, TIMESTAMPDIFF(SECOND, NOW(), sms_until) AS left_s FROM otp_orders WHERE order_id = ? AND user_id = ? LIMIT 1", 'si', (string)$orderId, (int)$uid);
+    $st = cp_q($conn, "SELECT *, TIMESTAMPDIFF(SECOND, NOW(), sms_until) AS left_s, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_s FROM otp_orders WHERE order_id = ? AND user_id = ? LIMIT 1", 'si', (string)$orderId, (int)$uid);
     $o = $st->get_result()->fetch_assoc();
     $st->close();
     return $o;
@@ -415,12 +420,12 @@ try {
 
 /** Proses order user yang masih menunggu (cek kode / timeout) — tanpa cron. */
 function otp_sweep($conn, $uid) {
-    $st = cp_q($conn, "SELECT *, TIMESTAMPDIFF(SECOND, NOW(), sms_until) AS left_s FROM otp_orders WHERE user_id = ? AND status = 'menunggu' ORDER BY id DESC LIMIT 5", 'i', $uid);
+    $st = cp_q($conn, "SELECT *, TIMESTAMPDIFF(SECOND, NOW(), sms_until) AS left_s, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_s FROM otp_orders WHERE user_id = ? AND status = 'menunggu' ORDER BY id DESC LIMIT 5", 'i', $uid);
     $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
     $st->close();
     foreach ($rows as $o) otp_sync($conn, $o);
     // order yang macet di 'membeli' (> 2 menit, mis. koneksi putus saat membeli) → refund
-    $st = cp_q($conn, "SELECT *, TIMESTAMPDIFF(SECOND, NOW(), sms_until) AS left_s FROM otp_orders WHERE user_id = ? AND status = 'membeli' AND created_at < NOW() - INTERVAL 2 MINUTE", 'i', $uid);
+    $st = cp_q($conn, "SELECT *, TIMESTAMPDIFF(SECOND, NOW(), sms_until) AS left_s, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_s FROM otp_orders WHERE user_id = ? AND status = 'membeli' AND created_at < NOW() - INTERVAL 2 MINUTE", 'i', $uid);
     foreach ($st->get_result()->fetch_all(MYSQLI_ASSOC) as $o) {
         otp_log("membeli macet {$o['order_id']} → refund (cek manual di dashboard provider)");
         otp_refund($conn, $o, 'gagal', 'Gagal memproses nomor');
@@ -430,7 +435,7 @@ function otp_sweep($conn, $uid) {
 
 if ($action === 'list') {
     otp_sweep($conn, $uid);
-    $st = cp_q($conn, "SELECT *, TIMESTAMPDIFF(SECOND, NOW(), sms_until) AS left_s FROM otp_orders WHERE user_id = ? ORDER BY id DESC LIMIT 20", 'i', $uid);
+    $st = cp_q($conn, "SELECT *, TIMESTAMPDIFF(SECOND, NOW(), sms_until) AS left_s, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_s FROM otp_orders WHERE user_id = ? ORDER BY id DESC LIMIT 20", 'i', $uid);
     $rows = array_map('otp_pub', $st->get_result()->fetch_all(MYSQLI_ASSOC));
     $st->close();
     otp_out(['ok' => true, 'orders' => $rows]);
@@ -450,6 +455,12 @@ if ($action === 'cancel') {
     if ($o['status'] !== 'menunggu') otp_out(['ok' => true, 'order' => otp_pub($o), 'message' => 'Order sudah tidak aktif.']);
     if (otp_server_of($o) === 2) {
         otp_s2_check();
+        // Cooldown 5 menit sejak pembelian sebelum tombol batal bisa dipakai (dicek juga di server).
+        $umur = (int)($o['age_s'] ?? 0);
+        if ($umur < OTP_S2_CANCEL_COOLDOWN) {
+            otp_out(['ok' => false, 'code' => 'S2_CANCEL_COOLDOWN', 's2_cancel_left_s' => OTP_S2_CANCEL_COOLDOWN - $umur,
+                'message' => 'Nomor Server 2 baru bisa dibatalkan setelah 5 menit dari pembelian.'], 409);
+        }
         // Refund HANYA bila Server 2 mengonfirmasi CANCELED (CANCEL_TOO_EARLY → 409 tanpa refund).
         try {
             $j = smscode_call('POST', '/orders/cancel', ['id' => (int)$o['activation_id']]);

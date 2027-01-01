@@ -1,6 +1,8 @@
 # Order Nomor OTP — Pilih Server (Server 1 & Server 2)
 
-Form order OTP memiliki dropdown **Pilih Server** dengan dua opsi: **Server 1** (default, penyedia nomor lama) dan **Server 2** (SMSCODE API v2, USD). Ganti server mereset pilihan layanan, negara, dan harga agar katalog selalu berasal dari server yang dipilih.
+Form order OTP memiliki dropdown **Pilih Server** dengan dua opsi: **Server 1** (default, penyedia nomor lama) dan **Server 2 `New`** (SMSCODE API v2, USD). Ganti server mereset pilihan layanan, negara, dan harga agar katalog selalu berasal dari server yang dipilih.
+
+Pembatalan order **Server 2** memiliki **cooldown 5 menit** sejak pembelian: tombol `Batalkan` nonaktif dan menampilkan hitung mundur, serta dicek ulang di server (`age_s < 300` → 409 `S2_CANCEL_COOLDOWN`, tanpa memanggil provider dan tanpa refund). Server 1 tidak terkena cooldown ini.
 
 ## Konfigurasi Server 2 (SMSCODE API v2)
 

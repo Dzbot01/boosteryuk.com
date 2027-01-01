@@ -4,7 +4,7 @@ import { brandForCategory, brandIconUrl } from '../constants';
 import Server2ServiceBadge from './Server2ServiceBadge';
 
 const COLOR = { primary: 'var(--by-primary)', dark: 'var(--by-ink)', secondary: 'var(--by-ink-2)', border: 'var(--by-line)' };
-interface Option { value: string; label: string; iconHint?: string }
+interface Option { value: string; label: string; iconHint?: string; badge?: string }
 
 /** Small round brand badge shown in front of a dropdown result. */
 function BrandBadge({ name }: { name: string }) {
@@ -127,6 +127,11 @@ export function CustomSelect({
           >
             {selected?.label || placeholder}
           </span>
+          {selected?.badge && (
+            <span className="shrink-0 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide text-white">
+              {selected.badge}
+            </span>
+          )}
         </span>
         <ChevronDown className={`h-4 w-4 shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} style={{ color: COLOR.secondary }} strokeWidth={2.2} />
       </button>
@@ -189,6 +194,11 @@ export function CustomSelect({
                   >
                     {option.label}
                   </span>
+                  {option.badge && (
+                    <span className="shrink-0 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide text-white">
+                      {option.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}

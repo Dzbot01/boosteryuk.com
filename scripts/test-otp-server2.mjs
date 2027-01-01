@@ -47,6 +47,11 @@ assert.match(otp, /function otp_server_of\(\$o\)/, 'server dibaca per order saat
 assert.match(otp, /server\s+TINYINT\(1\) NOT NULL DEFAULT 1/, 'kolom server di skema otp_orders');
 assert.match(otp, /ALTER TABLE otp_orders ADD COLUMN server TINYINT\(1\) NOT NULL DEFAULT 1/, 'migrasi order lama ke Server 1');
 assert.match(otp, /'server' => otp_server_of\(\$o\)/, 'server ikut dikirim ke UI riwayat/aktif');
+assert.match(otp, /const OTP_S2_CANCEL_COOLDOWN = 300;/, 'cooldown batal Server 2 = 5 menit');
+assert.match(otp, /TIMESTAMPDIFF\(SECOND, created_at, NOW\(\)\) AS age_s/, 'umur order dihitung server untuk cooldown');
+assert.match(otp, /'s2_cancel_left_s' =>/, 'sisa cooldown dikirim ke UI');
+assert.match(otp, /\$umur < OTP_S2_CANCEL_COOLDOWN[\s\S]*?S2_CANCEL_COOLDOWN/, 'server menolak batal Server 2 sebelum 5 menit');
+assert.match(lib, /'CANCEL_TOO_EARLY' => '[^']*5 menit/, 'pesan CANCEL_TOO_EARLY sesuai cooldown 5 menit');
 assert.match(otp, /\$server = otp_server_input\(\$_GET\['server'\] \?\? 1\)/, 'GET katalog menerima server');
 assert.match(otp, /\$server = otp_server_input\(\$in\['server'\] \?\? 1\)/, 'POST buy menerima server');
 assert.match(otp, /if \(\$server === 2\)[\s\S]*?smscode_services\(\)/, 'services Server 2 dari katalog v2');
@@ -74,8 +79,13 @@ assert.match(api, /countries: \(server = 1\)/, 'API countries menerima server');
 assert.match(api, /prices: \(service: string, country: string, server = 1\)/, 'API prices menerima server');
 assert.match(api, /buy: \(service: string, country: string, harga: number, server = 1\)/, 'API buy menerima server');
 assert.match(ui, /useState\('1'\)/, 'default dropdown Server 1');
-assert.match(ui, /<FormSection label="Pilih Server">[\s\S]*?<CustomSelect[\s\S]*?id="otp-server"[\s\S]*?\[\{ value: '1', label: 'Server 1' \}, \{ value: '2', label: 'Server 2' \}\]/,
-  'dropdown Pilih Server berisi Server 1 & Server 2');
+assert.match(ui, /<FormSection label="Pilih Server">[\s\S]*?<CustomSelect[\s\S]*?id="otp-server"[\s\S]*?\[\{ value: '1', label: 'Server 1' \}, \{ value: '2', label: 'Server 2', badge: 'New' \}\]/,
+  'dropdown Pilih Server berisi Server 1 & Server 2 berlabel New');
+assert.match(read('src/components/CustomSelect.tsx'), /badge\?: string/, 'CustomSelect mendukung badge label');
+assert.match(ui, /const S2_CANCEL_COOLDOWN_S = 300;/, 'konstanta cooldown UI 5 menit');
+assert.match(ui, /const s2CancelLeft = \(o: OtpOrder\) => \{[\s\S]*?o\.server !== 2[\s\S]*?s2_cancel_left_s/, 'cooldown hanya untuk Server 2');
+assert.match(ui, /disabled=\{busy === o\.order_id \|\| cd > 0\}/, 'tombol batal dinonaktifkan selama cooldown');
+assert.match(ui, /Batal \{mmss\(cd\)\}/, 'tombol batal menampilkan hitung mundur');
 assert.match(ui, /const changeServer = \(v: string\) => \{[\s\S]*?setService\(''\)[\s\S]*?setCountry\(''\)[\s\S]*?setTiers\(null\)/,
   'ganti server mereset layanan/negara/harga');
 assert.match(ui, /otpApi\.services\(srv\), otpApi\.countries\(srv\)/, 'katalog dimuat sesuai server');
