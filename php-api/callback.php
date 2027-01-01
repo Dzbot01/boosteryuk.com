@@ -54,13 +54,15 @@ if ($merchant_ref === '' || $status !== 'PAID' || $amount_callback <= 0) {
     exit;
 }
 
-// Format ketat: BY-<ID_USER>-<24 karakter hex acak>. Menolak BY-<uid>-<timestamp> palsu.
-if (!preg_match('/^BY-([1-9][0-9]{0,9})-([0-9a-f]{24})$/D', $merchant_ref, $m)) {
+// Format ketat: BY-<ID_USER>-<24 karakter hex acak> (deposit) atau RK-<ID_USER>-<24 hex> (jasa rekber).
+// Menolak format timestamp palsu.
+if (!preg_match('/^(BY|RK)-([1-9][0-9]{0,9})-([0-9a-f]{24})$/D', $merchant_ref, $m)) {
     http_response_code(400);
     echo json_encode(["ok" => false, "message" => "Format merchant_ref tidak valid"]);
     exit;
 }
-$user_id = (int)$m[1];
+$ref_kind = $m[1];
+$user_id = (int)$m[2];
 
 try {
     include __DIR__ . "/configdb.php";
@@ -78,6 +80,47 @@ if ($conn instanceof mysqli) {
 }
 require_once __DIR__ . '/deposit_lib.php';
 require_once __DIR__ . '/deposit_invoice_lib.php';
+
+// Jasa Rekber: TIDAK pernah kredit saldo user. Verifikasi live gateway lalu kirim
+// pesan pembayaran sukses otomatis ke room chat tersebut.
+if ($ref_kind === 'RK') {
+    require_once __DIR__ . '/rekber_lib.php';
+    rk_schema($conn);
+    $reference = mb_substr(trim((string)($data['reference'] ?? '')), 0, 80);
+    if ($reference === '') {
+        http_response_code(400);
+        echo json_encode(["ok" => false, "message" => "Reference gateway wajib untuk verifikasi"]);
+        exit;
+    }
+    try {
+        $live = di_gateway('/status?reference=' . rawurlencode($reference));
+        $st = $conn->prepare("SELECT id,payment_reference,payment_amount,payment_status FROM rekber_rooms WHERE payment_merchant_ref=? LIMIT 1");
+        $st->bind_param("s", $merchant_ref);
+        $st->execute();
+        $room = $st->get_result()->fetch_assoc();
+        $st->close();
+        if (!$room) {
+            http_response_code(404);
+            echo json_encode(["ok" => false, "message" => "Room Rekber untuk merchant_ref ini tidak ditemukan"]);
+            exit;
+        }
+        if (!is_array($live) || ($live['merchant_ref'] ?? '') !== $merchant_ref ||
+            ($live['reference'] ?? '') !== $reference || strtoupper((string)($live['status'] ?? '')) !== 'PAID' ||
+            abs(((int)($live['amount'] ?? 0) - (int)($live['fee_customer'] ?? 0)) - (int)$room['payment_amount']) > 1 ||
+            ($room['payment_reference'] && $room['payment_reference'] !== $reference)) {
+            http_response_code(403);
+            echo json_encode(["ok" => false, "message" => "Pembayaran Rekber tidak terverifikasi oleh gateway"]);
+            exit;
+        }
+        $fresh = rk_mark_paid($conn, $room['id'], $reference, (int)$room['payment_amount'], $merchant_ref);
+        echo json_encode(["ok" => true, "message" => $fresh ? "Pembayaran Rekber sukses, pesan dikirim ke room" : "Already processed $merchant_ref", "room_id" => $room['id']]);
+        exit;
+    } catch (Throwable $e) {
+        http_response_code(503);
+        echo json_encode(["ok" => false, "message" => "Query fail; retry callback"]);
+        exit;
+    }
+}
 
 try {
     dep_schema($conn);

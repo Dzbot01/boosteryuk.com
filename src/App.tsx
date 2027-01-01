@@ -72,6 +72,10 @@ const PpobPage = lazy(() => import('./pages/PpobPage'));
 const PpobPulsaRegulerPage = lazy(() => import('./pages/PpobPulsaRegulerPage'));
 const PpobLayananPage = lazy(() => import('./pages/PpobLayananPage'));
 const PpobLayananOrderPage = lazy(() => import('./pages/PpobLayananOrderPage'));
+const RekberPage = lazy(() => import('./pages/RekberPage'));
+const RekberRoomPage = lazy(() => import('./pages/RekberRoomPage'));
+const RekberInvitePage = lazy(() => import('./pages/RekberInvitePage'));
+const AdminRekberPage = lazy(() => import('./pages/admin/AdminRekberPage'));
 
 export default function App() {
   return (
@@ -101,6 +105,10 @@ export default function App() {
           <Route path="privacy" element={<PrivacyPage />} />
           <Route path="struk" element={<StrukPage />} />
           <Route path="layanan" element={<LayananPage />} />
+          {/* Jasa Rekber — form order, room chat & tautan undangan sesi sementara. */}
+          <Route path="jasa-rekber" element={<ProtectedRoute><RekberPage /></ProtectedRoute>} />
+          <Route path="rekber/room/:id" element={<ProtectedRoute><RekberRoomPage /></ProtectedRoute>} />
+          <Route path="rekber/undang/:token" element={<RekberInvitePage />} />
           <Route path="topup" element={<TopupGamePage />} />
           <Route path="topup/:slug" element={<TopupGameDetailPage />} />
           {/* PPOB — pulsa, paket data, e-money & bayar tagihan (beranda + pulsa reguler). */}
@@ -148,6 +156,7 @@ export default function App() {
           <Route path="admin/child-panel" element={<ProtectedRoute adminOnly><AdminChildPanelPage /></ProtectedRoute>} />
           <Route path="admin/squad-verified-ml" element={<ProtectedRoute adminOnly><AdminSquadOrdersPage /></ProtectedRoute>} />
           <Route path="admin/reaction-promo-order" element={<ProtectedRoute adminOnly><AdminReactionPromoPage /></ProtectedRoute>} />
+          <Route path="admin/rekber" element={<ProtectedRoute adminOnly><AdminRekberPage /></ProtectedRoute>} />
           <Route path="admin/orders" element={<ProtectedRoute adminOnly><AdminOrdersPage /></ProtectedRoute>} />
           <Route path="admin/users" element={<ProtectedRoute adminOnly><AdminUsersPage /></ProtectedRoute>} />
           <Route path="admin/deposit" element={<ProtectedRoute adminOnly><AdminDepositPage /></ProtectedRoute>} />

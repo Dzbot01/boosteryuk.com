@@ -3,6 +3,8 @@ import { Capacitor } from '@capacitor/core';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { PENDING_ORDER_PATH_KEY } from './GoogleMapsReviewColumns';
+import { PENDING_REKBER_INVITE_KEY } from '../pages/RekberInvitePage';
+import { rekberApi } from '../services/rekberApi';
 import Header from './Header';
 import PpobHeader from './PpobHeader';
 import { AdminNotificationsProvider } from '../context/AdminNotificationsContext';
@@ -38,6 +40,21 @@ export default function Layout() {
     if (!/^\/layanan\?service=[^&]+$/.test(path)) return;
     try { sessionStorage.removeItem(PENDING_ORDER_PATH_KEY); } catch { /* abaikan */ }
     navigate(path);
+  }, [user, loading, navigate]);
+
+  // Setelah login, lanjutkan undangan Jasa Rekber yang tertunda → otomatis masuk room.
+  useEffect(() => {
+    if (loading || !user) return;
+    let raw = '';
+    try { raw = sessionStorage.getItem(PENDING_REKBER_INVITE_KEY) || ''; } catch { raw = ''; }
+    if (!raw) return;
+    try { sessionStorage.removeItem(PENDING_REKBER_INVITE_KEY); } catch { /* abaikan */ }
+    let parsed: { token?: string; peran?: string };
+    try { parsed = JSON.parse(raw); } catch { return; }
+    if (!parsed.token) return;
+    void rekberApi.join(parsed.token, parsed.peran === 'penjual' ? 'penjual' : 'pembeli').then((res) => {
+      if (res.ok && res.room) navigate(`/rekber/room/${encodeURIComponent(res.room.id)}`, { replace: true });
+    });
   }, [user, loading, navigate]);
 
   // Reset scroll position when the route changes (except for in-page anchors).

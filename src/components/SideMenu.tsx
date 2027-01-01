@@ -28,6 +28,7 @@ import {
   LayoutGrid,
   Globe,
   Shield,
+  Handshake,
   Smartphone,
   BookOpen,
   ClipboardList,
@@ -86,6 +87,7 @@ export type PageId =
   | 'plus'
   | 'topup'
   | 'ppob'
+  | 'rekber'
   /** Induk grup yang tidak bernavigasi. */
   | 'buat-pesanan'
   | 'grup-deposit';
@@ -101,6 +103,7 @@ export const ROUTE_PATH: Record<PageId, string> = {
   payment: '/payment',
   struk: '/struk',
   layanan: '/layanan',
+  rekber: '/jasa-rekber',
   topup: '/topup',
   ppob: '/ppob',
   ordervps: '/nexspace',
@@ -174,6 +177,7 @@ export const ORDER_GROUP_CHILDREN: { id: PageId; icon: typeof Home; label: strin
   { id: 'topup', icon: Gamepad2, label: 'TopUp Game', desc: 'Top up game & produk digital' },
   { id: 'ppob', icon: Zap, label: 'PPOB', desc: 'Pulsa, paket data, e-money & bayar tagihan' },
   { id: 'sewa-agen', icon: Bot, label: 'AI Agent', desc: 'Agen AI WhatsApp, Telegram, dll' },
+  { id: 'rekber', icon: Handshake, label: 'Jasa Rekber', desc: 'Jasa Rekening Bersama' },
   { id: 'riwayat', icon: History, label: 'Riwayat Pemesanan', desc: 'Tabel riwayat pesanan' },
   { id: 'cek-status', icon: PackageSearch, label: 'Cek Status Pesanan', desc: 'Lacak Status Pesanan' },
 ];
@@ -216,6 +220,7 @@ export const ADMIN_MENU = [
   { id: 'orders' as const, icon: ClipboardList, label: 'Data Pesanan', desc: 'Pesanan semua user', path: '/admin/orders' },
   { id: 'squad-verified-ml' as const, icon: ClipboardList, label: 'Squad Verified ML Order', desc: 'Pesanan squad Mobile Legend', path: '/admin/squad-verified-ml' },
   { id: 'reaction-promo-order' as const, icon: ClipboardList, label: 'Reaction Promo Order', desc: 'Pesanan Whatsapp Channel Post Reaction Promo', path: '/admin/reaction-promo-order' },
+  { id: 'rekber' as const, icon: Handshake, label: 'Jasa Rekber', desc: 'Room aktif Jasa Rekening Bersama', path: '/admin/rekber' },
   { id: 'users' as const, icon: Users, label: 'Data User', desc: 'Saldo & data user', path: '/admin/users' },
   { id: 'deposits' as const, icon: Wallet, label: 'Data Deposit', desc: 'Deposit terbaru', path: '/admin/deposit' },
   { id: 'childpanel' as const, icon: Globe, label: 'Child Panel', desc: 'Subdomain reseller', path: '/admin/child-panel' },
@@ -236,7 +241,7 @@ export function getUserMenuItems(
   hiddenMenuIds: readonly string[] = [],
 ) {
   const hidden = new Set(hiddenMenuIds);
-  const AUTH_REQUIRED = ['event', 'layanan', 'pengaturan', 'riwayat', 'ordervps', 'deposit', 'riwayat-deposit', 'nokos', 'plus', 'sewa-agen', 'overview', 'ppob'];
+  const AUTH_REQUIRED = ['event', 'layanan', 'pengaturan', 'riwayat', 'ordervps', 'deposit', 'riwayat-deposit', 'nokos', 'plus', 'sewa-agen', 'overview', 'ppob', 'rekber'];
 
   // Urutan atas: Dashboard, Overview, lalu SATU menu induk "Buat Pesanan" yang
   // memuat SMM (layanan), Nomor/OTP, TopUp Game, PPOB, dan AI Agent sebagai anak.
@@ -300,6 +305,7 @@ export const SIDE_MENU_SETTINGS_ITEMS: SideMenuSettingItem[] = [
   { id: 'user:buat-pesanan:topup', label: 'TopUp Game', description: 'Top up game & produk digital', category: 'Pemesanan' },
   { id: 'user:buat-pesanan:ppob', label: 'PPOB', description: 'Pulsa, paket data, e-money & bayar tagihan', category: 'Pemesanan' },
   { id: 'user:buat-pesanan:sewa-agen', label: 'AI Agent', description: 'Agen AI WhatsApp, Telegram, dll', category: 'Pemesanan' },
+  { id: 'user:buat-pesanan:rekber', label: 'Jasa Rekber', description: 'Jasa Rekening Bersama', category: 'Pemesanan' },
   { id: 'user:buat-pesanan:riwayat', label: 'Riwayat Pemesanan', description: 'Tabel riwayat pesanan', category: 'Pemesanan' },
   { id: 'user:buat-pesanan:cek-status', label: 'Cek Status Pesanan', description: 'Lacak status pesanan', category: 'Pemesanan' },
   { id: 'user:grup-deposit', label: 'Deposit', description: 'Isi ulang saldo & riwayat', category: 'Lainnya' },
@@ -324,6 +330,7 @@ export const SIDE_MENU_SETTINGS_ITEMS: SideMenuSettingItem[] = [
   { id: 'admin:events', label: 'Kelola Event', description: 'Jadwal & status event', category: 'Lainnya' },
   { id: 'admin:squad-verified-ml', label: 'Squad Verified ML Order', description: 'Pesanan squad Mobile Legend', category: 'Pemesanan' },
   { id: 'admin:reaction-promo-order', label: 'Reaction Promo Order', description: 'Pesanan Whatsapp Channel Post Reaction Promo', category: 'Pemesanan' },
+  { id: 'admin:rekber', label: 'Jasa Rekber (Admin)', description: 'Room aktif Jasa Rekening Bersama', category: 'Pemesanan' },
   { id: 'admin:users', label: 'Data User', description: 'Saldo & data user', category: 'Lainnya' },
   { id: 'admin:deposits', label: 'Data Deposit', description: 'Deposit terbaru', category: 'Lainnya' },
   { id: 'admin:childpanel', label: 'Child Panel', description: 'Subdomain reseller', category: 'Lainnya' },
