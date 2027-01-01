@@ -40,6 +40,8 @@ const OTP_SCENE_MODEL_URL = '/models/scene.glb?v=2';
 
 /** Jumlah baris maksimum tabel riwayat nomor (pembelian sukses maupun batal). */
 const RIWAYAT_MAX = 10;
+/** Cooldown tombol batal khusus order Server 2 (5 menit sejak pembelian). */
+const S2_CANCEL_COOLDOWN_S = 300;
 const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
   membeli: { label: 'Memproses nomor', cls: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300' },
   menunggu: { label: 'Menunggu kode', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' },
@@ -200,7 +202,17 @@ export default function OrderOtpPage() {
     document.getElementById('otp-aktif')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const elapsed = Math.floor((Date.now() - loadedAt.current) / 1000);
+  const s2CancelLeft = (o: OtpOrder) => {
+    // Nilai relatif dari server (dihitung dari created_at) diperbarui tiap poll 5 detik;
+    // tidak dikurangi elapsed agar hitung mundur tidak maju dua kali.
+    if (o.server !== 2 || o.status !== 'menunggu') return 0;
+    return Math.max(0, Math.ceil(o.s2_cancel_left_s ?? S2_CANCEL_COOLDOWN_S));
+  };
+
   const cancel = async (o: OtpOrder) => {
+    const cd = s2CancelLeft(o);
+    if (cd > 0) return setNotice({ ok: false, message: `Tombol batal Server 2 baru aktif dalam ${mmss(cd)}.` });
     if (!window.confirm(`Batalkan nomor +${o.phone}? Saldo ${rupiah(o.price)} dikembalikan.`)) return;
     setBusy(o.order_id);
     const r = await otpApi.cancel(o.order_id);
@@ -216,7 +228,6 @@ export default function OrderOtpPage() {
       window.setTimeout(() => setCopied(''), 1500);
     });
   };
-  const elapsed = Math.floor((Date.now() - loadedAt.current) / 1000);
   void tick;
 
   const inputCls = 'h-11 w-full rounded-xl border bg-white px-3.5 text-[13.5px] dark:border-slate-600 dark:bg-slate-800 dark:text-white';
@@ -352,7 +363,7 @@ export default function OrderOtpPage() {
               <CustomSelect
                 id="otp-server"
                 value={server}
-                options={[{ value: '1', label: 'Server 1' }, { value: '2', label: 'Server 2' }]}
+                options={[{ value: '1', label: 'Server 1' }, { value: '2', label: 'Server 2', badge: 'New' }]}
                 onChange={changeServer}
               />
             </FormSection>
@@ -489,6 +500,7 @@ export default function OrderOtpPage() {
               const st = STATUS_LABEL[o.status] || STATUS_LABEL.gagal;
               const left = o.seconds_left != null ? Math.max(0, o.seconds_left - elapsed) : null;
               const live = o.status === 'menunggu';
+              const cd = s2CancelLeft(o);
               return (
                 <div key={o.order_id} className={`rounded-xl border p-3.5 ${live ? 'shadow-md' : ''}`} style={{ borderColor: live ? COLOR.primary : COLOR.border, background: COLOR.surface }}>
                   <div className="flex items-start justify-between gap-2">
@@ -521,8 +533,14 @@ export default function OrderOtpPage() {
                       <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-amber-600">
                         <Timer className="h-3.5 w-3.5" /> <KeyRound className="h-3.5 w-3.5" /> Menunggu kode · <span className="tabular-nums">{mmss(left ?? 0)}</span>
                       </span>
-                      <button onClick={() => void cancel(o)} disabled={busy === o.order_id} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-[11.5px] font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-60 dark:border-rose-800/50">
-                        {busy === o.order_id && <LoaderCircle className="h-3 w-3 animate-spin" />} Batalkan
+                      <button
+                        onClick={() => void cancel(o)}
+                        disabled={busy === o.order_id || cd > 0}
+                        title={cd > 0 ? 'Tombol batal Server 2 aktif setelah 5 menit dari pembelian' : undefined}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-[11.5px] font-bold text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-rose-800/50"
+                      >
+                        {busy === o.order_id && <LoaderCircle className="h-3 w-3 animate-spin" />}
+                        {cd > 0 ? <><Timer className="h-3 w-3" /> Batal {mmss(cd)}</> : 'Batalkan'}
                       </button>
                     </div>
                   )}

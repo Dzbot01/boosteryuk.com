@@ -44,6 +44,8 @@ export interface OtpOrder {
   refunded: boolean;
   note: string | null;
   seconds_left: number | null;
+  /** Sisa cooldown 5 menit tombol batal khusus order Server 2 (detik, authoritative dari server). */
+  s2_cancel_left_s?: number;
   created_at: string;
 }
 

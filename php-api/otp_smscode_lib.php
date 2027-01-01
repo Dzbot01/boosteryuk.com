@@ -150,7 +150,7 @@ function smscode_friendly(string $code): string {
         'INSUFFICIENT_BALANCE' => 'Layanan OTP sedang gangguan. Coba lagi nanti.',
         'UNAUTHORIZED' => 'Layanan OTP Server 2 belum diaktifkan admin.',
         'FORBIDDEN' => 'Layanan OTP Server 2 belum diaktifkan admin.',
-        'CANCEL_TOO_EARLY' => 'Nomor baru bisa dibatalkan 2 menit setelah dibeli. Coba lagi sebentar.',
+        'CANCEL_TOO_EARLY' => 'Nomor Server 2 baru bisa dibatalkan setelah 5 menit dari pembelian.',
         'FX_RATE_UNAVAILABLE' => 'Layanan OTP sedang gangguan. Coba lagi nanti.',
         'RATE_LIMIT_EXCEEDED' => 'Layanan OTP sedang sibuk. Coba lagi sebentar.',
         'NETWORK' => 'Server OTP tidak merespons. Coba lagi sebentar.',
