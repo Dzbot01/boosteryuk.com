@@ -16,6 +16,13 @@ const BANNER_PER_SLUG: Record<string, string> = {
   'free-fire': '/images/topup/free-fire-9th.jpg',
 };
 
+/** SN (Server Name) = bagian sebelum '/' pada SN penyedia; kode unik setelahnya dibuang. */
+const snServerName = (sn?: string) => {
+  const s = (sn || '').trim().replace(/^(?:SN|SERVER\s*NAME)\s*:\s*/i, '');
+  const i = s.indexOf('/');
+  return (i >= 0 ? s.slice(0, i) : s).trim();
+};
+
 /**
  * Halaman detail top up satu game: pilih produk, isi Player ID (+ Server ID bila produk
  * membutuhkannya), lalu transaksi lewat proxy server php-api/tokovoucher.php.
@@ -115,11 +122,9 @@ export default function TopupGameDetailPage() {
             message:
               st === 'gagal' || st === 'failed'
                 ? `Penyedia menegaskan transaksi GAGAL — pesanan dibatalkan dan saldo dikembalikan.${r.message ? ` (${r.message})` : ''}`
-                : `Penyedia mengonfirmasi transaksi SUKSES.${r.sn ? ` SN: ${r.sn}` : ''}`,
+                : 'Pesanan berhasil.',
             refId: ref,
-            trxId: r.trx_id,
-            sn: r.sn,
-            sumber: r.sumber,
+            sn: snServerName(r.sn),
           });
           return;
         }
@@ -334,17 +339,19 @@ export default function TopupGameDetailPage() {
           ? 'Balasan server tidak diterima (jaringan bermasalah). Bila pesanan sudah tercatat, statusnya PENDING di Riwayat Pesanan dan dipastikan otomatis setiap 10 menit — tidak ada saldo yang hilang tanpa jejak.'
           : r.message ||
             'Pesanan diteruskan ke penyedia dan berstatus PENDING. Saldo tidak dikembalikan karena transaksi belum pasti gagal — status final menunggu konfirmasi penyedia (diperiksa otomatis tiap 10 menit) dan tampil di Riwayat Pesanan.'
-        : r.message ||
-          (r.ok
-            ? 'Transaksi dikirim ke penyedia. Saldo dipotong dan pesanan tercatat di Riwayat Pesanan.'
-            : 'Transaksi tidak diproses. Bila saldo sempat terpotong, jumlahnya dikembalikan otomatis.'),
+        : stt === 'sukses' || stt === 'success' || stt === 'berhasil'
+          ? 'Pesanan berhasil.'
+          : r.message ||
+            (r.ok
+              ? 'Transaksi dikirim ke penyedia. Saldo dipotong dan pesanan tercatat di Riwayat Pesanan.'
+              : 'Transaksi tidak diproses. Bila saldo sempat terpotong, jumlahnya dikembalikan otomatis.'),
       refId: r.ref_id,
-      trxId: r.trx_id,
-      sn: r.sn,
+      trxId: pending ? r.trx_id : undefined,
+      sn: r.sn ? snServerName(r.sn) : undefined,
       raw: pending ? undefined : r.raw,
-      metode: r.metode,
+      metode: pending ? r.metode : undefined,
       harga: typeof r.harga === 'number' ? r.harga : undefined,
-      saldo: typeof r.saldo === 'number' ? r.saldo : typeof r.sisa_saldo === 'number' ? r.sisa_saldo : null,
+      saldo: pending && typeof r.saldo === 'number' ? r.saldo : undefined,
       jenis: r.jenis,
     });
   };
@@ -571,99 +578,108 @@ export default function TopupGameDetailPage() {
           {result && (() => {
             const pending =
               !!result.pending || ['pending', 'processing', 'diproses'].includes((result.status || '').toLowerCase());
+            const sukses = !!result.ok && !pending;
+            const snName = snServerName(result.sn);
             const nada = pending
               ? 'border-amber-200 bg-amber-50 text-amber-800'
-              : result.ok
+              : sukses
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                 : 'border-rose-200 bg-rose-50 text-rose-700';
             return (
               <div className={`mt-3 flex items-start gap-2.5 rounded-xl border p-3.5 text-[12.5px] ${nada}`}>
-                {result.ok && !pending ? (
+                {sukses ? (
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.2} />
                 ) : pending ? (
                   <LoaderCircle className="mt-0.5 h-4 w-4 shrink-0 animate-spin" strokeWidth={2.2} />
                 ) : (
                   <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.2} />
                 )}
-                <span className="min-w-0 flex-1" data-status={pending ? 'pending' : result.ok ? 'sukses' : 'gagal'}>
-                  {result.message}
-                  {result.status ? (
-                    <span className="ml-1.5 inline-block rounded-full bg-white/70 px-2 py-0.5 align-middle text-[10px] font-extrabold uppercase tracking-wide">
-                      {result.status}
-                    </span>
-                  ) : null}
-                  {pending ? (
-                    <span className="mt-1 block text-[11.5px] leading-relaxed" data-pending-info>
-                      {result.alasan ? `Penyebab: ${result.alasan}. ` : ''}
-                      Pesanan tidak dibatalkan dan saldo tidak dikembalikan — status final menunggu
-                      konfirmasi penyedia (callback) atau pemeriksaan berkala setiap 10 menit.
-                    </span>
-                  ) : null}
-                  {result.refId ? (
-                    <span className="mt-1 block text-[11.5px] leading-relaxed">
-                      Ref: <code className="rounded bg-white/70 px-1 font-bold">{result.refId}</code>
-                      {result.trxId ? (
-                        <>
-                          {' '}· TRX: <code className="rounded bg-white/70 px-1 font-bold">{result.trxId}</code>
-                        </>
-                      ) : null}
-                      {result.sn ? (
-                        <>
-                          {' '}· SN: <code className="rounded bg-white/70 px-1">{result.sn}</code>
-                        </>
-                      ) : null}
-                      {result.sumber ? <span className="opacity-70"> · sumber: {result.sumber}</span> : null}
-                      {result.metode ? <span className="opacity-70"> · {result.metode}</span> : null}
-                    </span>
-                  ) : null}
-                  {typeof result.harga === 'number' && result.harga > 0 ? (
-                    <span className="mt-1 block text-[11.5px] leading-relaxed">
-                      {!result.ok && !pending ? 'Nominal (tidak dibayar)' : 'Dibayar'}: <span className="font-mono font-extrabold">{rupiah(result.harga)}</span>
-                      {typeof result.saldo === 'number' ? (
-                        <>
-                          {' '}· Sisa saldo: <span className="font-mono font-extrabold">{rupiah(result.saldo)}</span>
-                        </>
-                      ) : null}
-                    </span>
-                  ) : null}
-                  <Link to="/riwayat-pesanan" className="mt-1.5 inline-block text-[11.5px] font-extrabold underline decoration-current/40 underline-offset-2">
-                    Lihat di Riwayat Pesanan
-                  </Link>
-                  {!result.ok && !pending && result.raw ? (
-                    <code className="mt-1.5 block break-all rounded bg-white/70 px-2 py-1 font-mono text-[10.5px] leading-relaxed">
-                      Respons asli penyedia: {result.raw}
-                    </code>
-                  ) : null}
-                  {result.refId ? (
-                    <button
-                      type="button"
-                      disabled={cekBusy}
-                      onClick={() => {
-                        setCekBusy(true);
-                        tvCekStatus(result.refId as string).then((r) => {
-                          setCekBusy(false);
-                          const st = String(r.status || '');
-                          const msg = r.error_msg || r.message || '';
-                          setResult({
-                            ok: st === 'sukses' || st === 'pending' ? !!r.ok : false,
-                            status: st,
-                            message: st
-                              ? `Status terakhir: ${st.toUpperCase()}${msg ? ` — ${msg}` : ''}.`
-                              : r.message || 'Gagal mengecek status.',
-                            refId: result.refId,
-                            trxId: r.trx_id,
-                            sn: r.sn,
-                            raw: r.raw,
-                            sumber: r.sumber,
+                {sukses ? (
+                  /* Respon sukses: ringkas, tanpa log provider, TRX, metode, atau saldo penyedia. */
+                  <span className="min-w-0 flex-1" data-status="sukses" data-sukses-card>
+                    <span className="block font-bold">Pesanan berhasil</span>
+                    {snName ? (
+                      <span className="mt-0.5 block text-[11.5px]">
+                        SN (Server Name): <code className="rounded bg-white/70 px-1 font-bold">{snName}</code>
+                      </span>
+                    ) : null}
+                    <Link to="/riwayat-pesanan" className="mt-1.5 inline-block text-[11.5px] font-extrabold underline decoration-current/40 underline-offset-2">
+                      Lihat di Riwayat Pesanan
+                    </Link>
+                  </span>
+                ) : (
+                  <span className="min-w-0 flex-1" data-status={pending ? 'pending' : result.ok ? 'sukses' : 'gagal'}>
+                    {result.message}
+                    {result.status ? (
+                      <span className="ml-1.5 inline-block rounded-full bg-white/70 px-2 py-0.5 align-middle text-[10px] font-extrabold uppercase tracking-wide">
+                        {result.status}
+                      </span>
+                    ) : null}
+                    {pending ? (
+                      <span className="mt-1 block text-[11.5px] leading-relaxed" data-pending-info>
+                        {result.alasan ? `Penyebab: ${result.alasan}. ` : ''}
+                        Pesanan tidak dibatalkan dan saldo tidak dikembalikan — status final menunggu
+                        konfirmasi penyedia (callback) atau pemeriksaan berkala setiap 10 menit.
+                      </span>
+                    ) : null}
+                    {result.refId ? (
+                      <span className="mt-1 block text-[11.5px] leading-relaxed">
+                        Ref: <code className="rounded bg-white/70 px-1 font-bold">{result.refId}</code>
+                        {snName ? (
+                          <>
+                            {' '}· SN: <code className="rounded bg-white/70 px-1">{snName}</code>
+                          </>
+                        ) : null}
+                      </span>
+                    ) : null}
+                    {typeof result.harga === 'number' && result.harga > 0 ? (
+                      <span className="mt-1 block text-[11.5px] leading-relaxed">
+                        {!result.ok && !pending ? 'Nominal (tidak dibayar)' : 'Dibayar'}: <span className="font-mono font-extrabold">{rupiah(result.harga)}</span>
+                      </span>
+                    ) : null}
+                    <Link to="/riwayat-pesanan" className="mt-1.5 inline-block text-[11.5px] font-extrabold underline decoration-current/40 underline-offset-2">
+                      Lihat di Riwayat Pesanan
+                    </Link>
+                    {!result.ok && !pending && result.raw ? (
+                      <code className="mt-1.5 block break-all rounded bg-white/70 px-2 py-1 font-mono text-[10.5px] leading-relaxed">
+                        Respons asli penyedia: {result.raw}
+                      </code>
+                    ) : null}
+                    {pending && result.refId ? (
+                      <button
+                        type="button"
+                        disabled={cekBusy}
+                        onClick={() => {
+                          setCekBusy(true);
+                          tvCekStatus(result.refId as string).then((r) => {
+                            setCekBusy(false);
+                            const st = String(r.status || '').toLowerCase();
+                            const suksesCek = st === 'sukses' || st === 'success' || st === 'berhasil';
+                            const gagalCek = st === 'gagal' || st === 'failed';
+                            setResult({
+                              ok: suksesCek || (st === 'pending' && !!r.ok) ? !!r.ok : false,
+                              status: st || r.status,
+                              pending: !suksesCek && !gagalCek && (!!r.pending || st === 'pending' || st === 'processing' || st === 'diproses'),
+                              alasan: r.alasan_pending,
+                              message: suksesCek
+                                ? 'Pesanan berhasil.'
+                                : st
+                                  ? `Status terakhir: ${st.toUpperCase()}${gagalCek && (r.error_msg || r.message) ? ` — ${r.error_msg || r.message}` : ''}.`
+                                  : r.message || 'Gagal mengecek status.',
+                              refId: result.refId,
+                              sn: snServerName(r.sn),
+                              raw: gagalCek ? r.raw : undefined,
+                              harga: result.harga,
+                            });
                           });
-                        });
-                      }}
-                      className="mt-2 block rounded-full border border-current/30 px-3.5 py-1 text-[11px] font-bold transition hover:bg-white/60 disabled:opacity-60"
-                    >
-                      {cekBusy ? 'Mengecek…' : 'Cek status pesanan'}
-                    </button>
-                  ) : null}
-                </span>
+                        }}
+                        className="mt-2 block rounded-full border border-current/30 px-3.5 py-1 text-[11px] font-bold transition hover:bg-white/60 disabled:opacity-60"
+                      >
+                        {cekBusy ? 'Mengecek…' : 'Cek status pesanan'}
+                      </button>
+                    ) : null}
+                  </span>
+                )}
               </div>
             );
           })()}

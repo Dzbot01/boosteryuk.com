@@ -51,8 +51,8 @@ assert.match(php, /return mb_substr\('Topup Game: ' \./, 'pesanan top up game di
 // Refund: idempoten, hanya untuk pesanan yang masih berjalan.
 assert.match(php, /UPDATE riwayat_pesanan SET status='batal' WHERE order_id=\? AND status IN \('proses','pending'\)/, 'pembatalan hanya mengenai pesanan berjalan (refund tidak ganda)');
 assert.match(php, /UPDATE users SET balance=balance\+\? WHERE id=\?/, 'saldo dikembalikan saat pesanan batal');
-assert.match(php, /function tv_sync_pesanan\(\$conn, \$ref, \$status\) \{[\s\S]{0,400}tv_batalkan_pesanan[\s\S]{0,200}tv_selesaikan_pesanan/, 'status penyedia disinkronkan ke riwayat: gagal → batal+refund, sukses → selesai');
-assert.match(php, /if \(tv_sync_pesanan\(\$conn, \$ref, \$st\) && \$st === 'gagal' && \$saldoSetelah !== null\) \$saldoSetelah \+= \$hargaJual;/, 'hasil transaksi disinkronkan ke riwayat + sisa saldo dibetulkan setelah refund');
+assert.match(php, /function tv_sync_pesanan\(\$conn, \$ref, \$status, \$sn = ''\) \{[\s\S]{0,400}tv_batalkan_pesanan[\s\S]{0,200}tv_selesaikan_pesanan/, 'status penyedia disinkronkan ke riwayat: gagal → batal+refund, sukses → selesai');
+assert.match(php, /if \(tv_sync_pesanan\(\$conn, \$ref, \$st, \$norm\['sn'\]\) && \$st === 'gagal' && \$saldoSetelah !== null\) \$saldoSetelah \+= \$hargaJual;/, 'hasil transaksi disinkronkan ke riwayat + sisa saldo dibetulkan setelah refund');
 // Aturan API TokoVoucher: network timeout / penyedia tak terjangkau = transaksi PENDING
 // (bukan gagal): pesanan TIDAK dibatalkan dan saldo TIDAK dikembalikan di jalur ini.
 assert.ok(!php.includes("tv_batalkan_pesanan($conn, $ref, 'penyedia tidak dapat dihubungi')"), 'penyedia tak terjangkau tidak lagi membatalkan pesanan + refund');
@@ -61,10 +61,10 @@ assert.ok(!php.includes("tv_batalkan_pesanan($conn, $ref, 'balasan penyedia non-
 assert.match(php, /\$alasanRaw = tv_alasan_pending\('unknown', \$raw, \(int\)\$r\['code'\], ''\);/, 'balasan non-JSON/HTTP error → alasan PENDING dari kode HTTP penyedia');
 assert.match(php, /\$alasanPending = tv_alasan_pending\(\$st, \$pesan, \(int\)\$r\['code'\], \(string\)\(\$r\['error'\] \?\? ''\)\);\s*\n\s*if \(\$alasanPending !== ''\) \{\s*\n\s*tv_out\(tv_pesanan_pending\(/, 'status penyedia yang belum pasti (pending/unknown/saldo provider) → PENDING sebelum sinkronisasi gagal');
 const badanWebhook = php.slice(php.indexOf("if ($action === 'webhook')"), php.indexOf("if ($action === 'cek_status')"));
-assert.match(badanWebhook, /tv_sync_pesanan\(\$conn, \$ref, \$norm\['status'\]\);/, 'webhook penyedia menyinkron riwayat + refund');
+assert.match(badanWebhook, /tv_sync_pesanan\(\$conn, \$ref, \$norm\['status'\], \$norm\['sn'\]\);/, 'webhook penyedia menyinkron riwayat + refund');
 const badanCek = php.slice(php.indexOf("if ($action === 'cek_status')"));
-assert.match(badanCek, /tv_sync_pesanan\(\$conn, \$ref, \$stSimpan\);/, 'cek status (webhook tersimpan) menyinkron riwayat');
-assert.match(badanCek, /tv_sync_pesanan\(\$conn, \$ref, \$norm\['status'\]\);/, 'cek status (tanya penyedia) menyinkron riwayat');
+assert.match(badanCek, /tv_sync_pesanan\(\$conn, \$ref, \$stSimpan, \(string\)\(\$simpan\['sn'\] \?\? ''\)\);/, 'cek status (webhook tersimpan) menyinkron riwayat');
+assert.match(badanCek, /tv_sync_pesanan\(\$conn, \$ref, \$norm\['status'\], \$norm\['sn'\]\);/, 'cek status (tanya penyedia) menyinkron riwayat');
 
 // Balasan transaksi membawa harga yang ditagih + sisa saldo (dipakai UI).
 assert.match(php, /'harga'      => \$hargaJual,\s*\n\s*'harga_modal' => \$hargaModal,\s*\n\s*'markup_pct' => \$markupPct,\s*\n\s*'saldo'      => \$saldoSetelah,/, 'balasan transaksi: harga jual, harga modal, markup, sisa saldo');

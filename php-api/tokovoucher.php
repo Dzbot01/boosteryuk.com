@@ -496,17 +496,17 @@ function tv_alasan_pending($st, $pesan, $httpCode = 0, $curlErr = '') {
     $st = strtolower(trim((string)$st));
     $p = strtolower(trim((string)$pesan));
     $e = trim((string)$curlErr);
-    if ($e !== '') return 'jaringan penyedia bermasalah (' . $e . ')';
+    if ($e !== '') return 'jaringan penyedia bermasalah';
     $hc = (int)$httpCode;
     if ($hc === 0) return 'penyedia tidak membalas sampai batas waktu (timeout)';
     if ($hc >= 400) return 'HTTP ' . $hc . ' dari penyedia';
     if (in_array($st, ['pending', 'processing', 'diproses', 'unknown', ''], true)) {
-        return 'status menunggu dari penyedia' . ($p !== '' ? ': ' . trim((string)$pesan) : '');
+        return 'status menunggu dari penyedia';
     }
     foreach (['saldo', 'balance', 'limit', 'maint', 'gangguan', 'sibuk', 'busy', 'unavailable',
               'tidak tersedia', 'system', 'sistem', 'timeout', 'time out', 'coba lagi', 'try again',
               'try later', 'sedang diproses', 'stok'] as $kw) {
-        if ($kw !== '' && strpos($p, $kw) !== false) return 'penyedia belum memastikan transaksi: ' . trim((string)$pesan);
+        if ($kw !== '' && strpos($p, $kw) !== false) return 'penyedia belum memastikan transaksi';
     }
     return '';
 }
@@ -571,7 +571,7 @@ function tv_pesanan_pending($conn, $ref, array $ctx, $alasan, $norm = null) {
         'markup_pct'     => (float)($ctx['markup_pct'] ?? 0),
         'saldo'          => $ctx['saldo'] ?? null,
         'saldo_dipotong' => (float)($ctx['saldo_dipotong'] ?? 0),
-        'message'        => 'Pesanan berstatus PENDING (' . $alasan . '). Pesanan tidak dibatalkan dan saldo tidak dikembalikan: status final menunggu konfirmasi penyedia (callback) atau pemeriksaan berkala setiap 10 menit. Pantau ref ' . $ref . ' di Riwayat Pesanan.',
+        'message'        => 'Pesanan berstatus PENDING. Saldo tidak dikembalikan — status final menunggu konfirmasi penyedia.',
         'alasan_pending' => (string)$alasan,
         'trx_id'         => (string)($n['trx_id'] ?? ''),
         'sn'             => (string)($n['sn'] ?? ''),
@@ -640,7 +640,7 @@ function tv_pending_sync($conn, $uid, $maks = 3, $paksa = false) {
             $hasil[] = ['ref_id' => $ref, 'status' => 'pending', 'alasan' => $alasan];
             continue;
         }
-        if (tv_sync_pesanan($conn, $ref, $stt)) {
+        if (tv_sync_pesanan($conn, $ref, $stt, (string)($norm['sn'] ?? ''))) {
             $selesai++;
             if (is_array($norm)) tv_trx_store_write($ref, $norm + ['sumber' => 'pending_sync', 'user_id' => $uid]);
             $hasil[] = ['ref_id' => $ref, 'status' => $stt, 'sn' => is_array($norm) ? (string)$norm['sn'] : ''];
@@ -729,11 +729,24 @@ function tv_batalkan_pesanan($conn, $ref, $alasan = '') {
     }
 }
 
-/** Tandai pesanan selesai (status penyedia sukses). */
-function tv_selesaikan_pesanan($conn, $ref) {
+/** SN (Server Name) = bagian sebelum tanda '/' pada SN penyedia; kode unik sesudahnya dibuang. */
+function tv_sn_server_name($sn) {
+    $s = trim((string)$sn);
+    if ($s === '') return '';
+    $s = preg_replace('/^(?:SN|SERVER\s*NAME)\s*:\s*/i', '', $s);
+    $pos = strpos($s, '/');
+    if ($pos !== false) $s = substr($s, 0, $pos);
+    return trim($s);
+}
+
+/** Tandai pesanan selesai (status penyedia sukses) + simpan SN (Server Name) di catatan riwayat. */
+function tv_selesaikan_pesanan($conn, $ref, $snName = '') {
     if (!($conn instanceof mysqli) || $ref === '') return false;
     try {
-        $st = cp_q($conn, "UPDATE riwayat_pesanan SET status='selesai' WHERE order_id=? AND status IN ('proses','pending')", 's', (string)$ref);
+        $snName = mb_substr(trim((string)$snName), 0, 240);
+        $catatan = $snName !== '' ? 'SN: ' . $snName : '';
+        $st = cp_q($conn, "UPDATE riwayat_pesanan SET status='selesai', catatan=? WHERE order_id=? AND status IN ('proses','pending')",
+            'ss', $catatan, (string)$ref);
         $ubah = $st->affected_rows;
         $st->close();
         if ($ubah > 0 && is_file(__DIR__ . '/brand_ambassador_lib.php')) {
@@ -742,15 +755,23 @@ function tv_selesaikan_pesanan($conn, $ref) {
         }
         return $ubah > 0;
     } catch (Throwable $e) {
-        return false;
+        // Instalasi lama tanpa kolom catatan: tetap tandai selesai.
+        try {
+            $st = cp_q($conn, "UPDATE riwayat_pesanan SET status='selesai' WHERE order_id=? AND status IN ('proses','pending')", 's', (string)$ref);
+            $ubah = $st->affected_rows;
+            $st->close();
+            return $ubah > 0;
+        } catch (Throwable $e2) {
+            return false;
+        }
     }
 }
 
 /** Sinkron riwayat pesanan dengan status akhir penyedia (dipanggil webhook, cek_status, transaksi). */
-function tv_sync_pesanan($conn, $ref, $status) {
+function tv_sync_pesanan($conn, $ref, $status, $sn = '') {
     $s = strtolower(trim((string)$status));
     if (in_array($s, ['gagal', 'failed', 'error', 'ditolak', 'cancel', 'cancelled', 'batal'], true)) return tv_batalkan_pesanan($conn, $ref, 'status penyedia: ' . $s);
-    if (in_array($s, ['sukses', 'success', 'berhasil', 'selesai', 'done'], true)) return tv_selesaikan_pesanan($conn, $ref);
+    if (in_array($s, ['sukses', 'success', 'berhasil', 'selesai', 'done'], true)) return tv_selesaikan_pesanan($conn, $ref, tv_sn_server_name($sn));
     return false;
 }
 
@@ -1357,7 +1378,7 @@ if ($action === 'webhook') {
     }
     $baru = tv_trx_store_write($ref, $norm + ['sumber' => 'webhook']);
     // Riwayat pesanan + refund (bila gagal) disinkron dari status akhir penyedia.
-    $sync = tv_sync_pesanan($conn, $ref, $norm['status']);
+    $sync = tv_sync_pesanan($conn, $ref, $norm['status'], $norm['sn']);
     tv_log('webhook ref=' . $ref . ' status=' . $norm['status'] . ' trx=' . $norm['trx_id'] . ' sn=' . $norm['sn'] . ($baru ? ' (baru)' : ' (duplikat, dilewati)') . ($sync ? ' riwayat-disinkron' : ''));
     tv_out(['ok' => true, 'ref_id' => $ref, 'status' => $norm['status'], 'trx_id' => $norm['trx_id'], 'baru' => $baru, 'riwayat' => $sync]);
 }
@@ -1683,12 +1704,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $simpan = tv_trx_store_read($ref);
         $stSimpan = is_array($simpan) ? strtolower((string)($simpan['status'] ?? '')) : '';
         if (in_array($stSimpan, ['sukses', 'gagal'], true)) {
-            tv_sync_pesanan($conn, $ref, $stSimpan); // idempoten: riwayat & refund hanya sekali
+            tv_sync_pesanan($conn, $ref, $stSimpan, (string)($simpan['sn'] ?? '')); // idempoten: riwayat & refund hanya sekali
             tv_out([
                 'ok' => true, 'ref_id' => $ref, 'sumber' => 'webhook', 'status' => $stSimpan,
-                'trx_id' => (string)($simpan['trx_id'] ?? ''), 'sn' => (string)($simpan['sn'] ?? ''),
-                'message' => (string)($simpan['message'] ?? ''), 'price' => (int)($simpan['price'] ?? 0),
-                'provider' => $simpan,
+                'trx_id' => (string)($simpan['trx_id'] ?? ''), 'sn' => tv_sn_server_name($simpan['sn'] ?? ''),
+                'message' => $stSimpan === 'sukses' ? 'Pesanan berhasil.' : (string)($simpan['message'] ?? ''),
+                'price' => (int)($simpan['price'] ?? 0),
             ]);
         }
 
@@ -1716,12 +1737,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $norm = tv_trx_normalize($j);
         if ($norm !== null && in_array($norm['status'], ['sukses', 'gagal'], true)) {
             tv_trx_store_write($ref, $norm + ['sumber' => 'cek_status']);
-            tv_sync_pesanan($conn, $ref, $norm['status']);
+            tv_sync_pesanan($conn, $ref, $norm['status'], $norm['sn']);
         }
         tv_out([
             'ok' => true, 'ref_id' => $ref, 'sumber' => 'provider', 'metode' => $a['metode'],
-            'status' => $norm['status'] ?? 'unknown', 'trx_id' => $norm['trx_id'] ?? '', 'sn' => $norm['sn'] ?? '',
-            'message' => ($norm['error_msg'] ?? '') !== '' ? $norm['error_msg'] : ($norm['message'] ?? ''),
+            'status' => $norm['status'] ?? 'unknown', 'trx_id' => $norm['trx_id'] ?? '',
+            'sn' => ($norm['status'] ?? '') === 'sukses' ? tv_sn_server_name($norm['sn'] ?? '') : ($norm['sn'] ?? ''),
+            'message' => ($norm['status'] ?? '') === 'sukses'
+                ? 'Pesanan berhasil.'
+                : (($norm['error_msg'] ?? '') !== '' ? $norm['error_msg'] : ($norm['message'] ?? '')),
             'error_msg' => $norm['error_msg'] ?? '', 'price' => (int)($norm['price'] ?? 0),
             'raw' => substr(preg_replace('/\s+/', ' ', (string)$r['body']), 0, 300),
             'provider' => tv_sanitize($j),
@@ -1859,7 +1883,7 @@ if ($st !== 'error' && $st !== 'unknown') {
     tv_trx_store_write($ref, $norm + ['sumber' => 'transaksi', 'user_id' => $uid, 'produk_kode' => $produk, 'tujuan' => $tujuan, 'server_id' => $server]);
 }
 // Riwayat pesanan ikut status penyedia: sukses → 'selesai', gagal → 'batal' + saldo kembali.
-if (tv_sync_pesanan($conn, $ref, $st) && $st === 'gagal' && $saldoSetelah !== null) $saldoSetelah += $hargaJual;
+if (tv_sync_pesanan($conn, $ref, $st, $norm['sn']) && $st === 'gagal' && $saldoSetelah !== null) $saldoSetelah += $hargaJual;
 
 tv_out([
     'ok'         => $okProvider,
@@ -1872,10 +1896,12 @@ tv_out([
     'harga_modal' => $hargaModal,
     'markup_pct' => $markupPct,
     'saldo'      => $saldoSetelah,
-    'message'    => $pesan !== '' ? $pesan : ($okProvider ? 'Transaksi diterima penyedia.' : 'Transaksi ditolak penyedia — saldo dikembalikan. Periksa kode produk / data tujuan.'),
+    'message'    => $st === 'sukses' ? 'Pesanan berhasil.'
+        : ($st === 'pending' || $st === 'processing' || $st === 'diproses' ? 'Pesanan sedang diproses penyedia.'
+        : ($pesan !== '' ? $pesan : ($okProvider ? 'Transaksi diterima penyedia.' : 'Transaksi ditolak penyedia — saldo dikembalikan. Periksa kode produk / data tujuan.'))),
     'error_msg'  => $norm['error_msg'],
     'trx_id'     => $norm['trx_id'],
-    'sn'         => $norm['sn'],
+    'sn'         => $st === 'sukses' ? tv_sn_server_name($norm['sn']) : $norm['sn'],
     'price'      => $norm['price'],
     'sisa_saldo' => $norm['sisa_saldo'],
     'metode'     => $a['metode'],
