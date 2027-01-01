@@ -41,6 +41,7 @@ const NexSpacePortalPage = lazy(() => import('./pages/NexSpacePortalPage'));
 const AdminNexSpacePage = lazy(() => import('./pages/admin/AdminNexSpacePage'));
 const AdminOrdersPage = lazy(() => import('./pages/admin/AdminOrdersPage'));
 const AdminSquadOrdersPage = lazy(() => import('./pages/admin/AdminSquadOrdersPage'));
+const AdminReactionPromoPage = lazy(() => import('./pages/admin/AdminReactionPromoPage'));
 const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage'));
 const AdminDepositPage = lazy(() => import('./pages/admin/AdminDepositPage'));
 const PlaygroundPage = lazy(() => import('./pages/PlaygroundPage'));
@@ -146,6 +147,7 @@ export default function App() {
           <Route path="admin/ppob-news" element={<ProtectedRoute adminOnly><AdminPpobNewsPage /></ProtectedRoute>} />
           <Route path="admin/child-panel" element={<ProtectedRoute adminOnly><AdminChildPanelPage /></ProtectedRoute>} />
           <Route path="admin/squad-verified-ml" element={<ProtectedRoute adminOnly><AdminSquadOrdersPage /></ProtectedRoute>} />
+          <Route path="admin/reaction-promo-order" element={<ProtectedRoute adminOnly><AdminReactionPromoPage /></ProtectedRoute>} />
           <Route path="admin/orders" element={<ProtectedRoute adminOnly><AdminOrdersPage /></ProtectedRoute>} />
           <Route path="admin/users" element={<ProtectedRoute adminOnly><AdminUsersPage /></ProtectedRoute>} />
           <Route path="admin/deposit" element={<ProtectedRoute adminOnly><AdminDepositPage /></ProtectedRoute>} />

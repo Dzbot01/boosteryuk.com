@@ -9,6 +9,8 @@ export interface OrderRequest {
   price: number; // WAJIB: total harga buat potong saldo profil
   comments?: string;
   squadName?: string;
+  /** Emoji utama yang dipilih user (khusus Whatsapp Channel Post Reaction Promo). */
+  emoji?: string;
 }
 
 export interface OrderResponse {
@@ -41,6 +43,7 @@ export async function placeOrder(req: OrderRequest): Promise<OrderResponse> {
     price: req.price, // KIRIM KE PHP
     ...(req.comments ? { comments: req.comments } : {}),
     ...(req.squadName ? { squadName: req.squadName } : {}),
+    ...(req.emoji ? { emoji: req.emoji } : {}),
   });
 
   if (edge.error) {

@@ -18,6 +18,7 @@ import AiAssistantCard from './AiAssistantCard';
 import ElectricBorder from './ElectricBorder/ElectricBorder';
 import LinkPreview from './LinkPreview';
 import { applyMarkup, formatRate, fetchServices, isCustomCommentService, type ServiceItem } from '../services/servicesApi';
+import { EMOJI_KEYBOARD_GROUPS, isWaReactionPromoService } from '../data/waReactionPromo';
 import { placeOrder } from '../services/checkoutApi';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import SnowDark from './SnowDark';
@@ -340,6 +341,8 @@ export default function BuatPesananCard() {
   const [quantity, setQuantity] = useState('');
   const [comments, setComments] = useState('');
   const [squadName, setSquadName] = useState('');
+  const [emoji, setEmoji] = useState('');
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [ordering, setOrdering] = useState(false);
   const [orderNotice, setOrderNotice] = useState<{ ok: boolean; message: string } | null>(null);
   const [successInfo, setSuccessInfo] = useState<SuccessInfo | null>(null);
@@ -406,7 +409,8 @@ export default function BuatPesananCard() {
   const description = selected ? parseDescription(selected.description) : null;
   const isCustomComment = isCustomCommentService(selected);
   const isSquadOrder = selected?.id.startsWith('V1:') === true && normCategory(selected.category) === 'mobile legend squad verified';
-  useEffect(() => { setSquadName(''); }, [serviceId]);
+  const isWaReactionPromo = isWaReactionPromoService(selected?.id) || isWaReactionPromoService(selected?.name);
+  useEffect(() => { setSquadName(''); setEmoji(''); setShowEmojiPicker(false); }, [serviceId]);
 
   // For custom-comment services the unit is counted per comment line (enter).
   const commentLines = useMemo(
@@ -416,11 +420,12 @@ export default function BuatPesananCard() {
   const manualQty = Number(quantity) || 0;
   const qty = isCustomComment ? commentLines.length : manualQty;
 
-  const rate = selected ? applyMarkup(selected.rate, user?.plusActive) || 0 : 0;
-  const price = Math.round((qty / 1000) * rate);
+  const rate = selected ? applyMarkup(selected.rate, user?.plusActive, selected.id) || 0 : 0;
+  // Promo reaction: harga paket Rp5.000 tetap (bukan per 1.000), non-SMM normal per 1.000.
+  const price = isWaReactionPromo ? rate : Math.round((qty / 1000) * rate);
 
 const handleOrder = async () => {
-    if (ordering || loading || closedServers.has('1') || !user || !selected || !target.trim() || qty <= 0 || !descriptionRead || !targetConfirmed || (isSquadOrder && !squadName.trim())) return;
+    if (ordering || loading || closedServers.has('1') || !user || !selected || !target.trim() || qty <= 0 || !descriptionRead || !targetConfirmed || (isSquadOrder && !squadName.trim()) || (isWaReactionPromo && !emoji)) return;
 
     if (user.balance < price) {
       setOrderNotice({ ok: false, message: 'Saldo Anda tidak mencukupi untuk melakukan pemesanan ini.' });
@@ -440,6 +445,7 @@ const handleOrder = async () => {
   quantity: qty,
   comments: isCustomComment ? commentLines.join('\n') : undefined,
   squadName: isSquadOrder ? squadName.trim() : undefined,
+  emoji: isWaReactionPromo ? emoji : undefined,
   price: price
 })
     setOrdering(false);
@@ -479,6 +485,8 @@ const handleOrder = async () => {
       setTarget('');
       setQuantity('');
       setSquadName('');
+      setEmoji('');
+      setShowEmojiPicker(false);
       setComments('');
     } else {
       setOrderNotice({ ok: false, message: result.message });
@@ -506,7 +514,7 @@ const handleOrder = async () => {
               const actual = openServices.find((s) => s.id === item.id && normCategory(s.category) === normCategory(item.category));
               if (!actual) return;
               setPlatform('all'); setCategory(normCategory(actual.category)); setServiceId(actual.id);
-              setTarget(''); setQuantity(''); setComments(''); setDescriptionRead(false); setTargetConfirmed(false); setSuccessInfo(null); setOrderNotice(null);
+              setTarget(''); setQuantity(''); setComments(''); setEmoji(''); setShowEmojiPicker(false); setDescriptionRead(false); setTargetConfirmed(false); setSuccessInfo(null); setOrderNotice(null);
               closeAi();
               document.querySelector('[data-kartu-form="buat-pesanan"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             },
@@ -656,6 +664,56 @@ const handleOrder = async () => {
           </FormSection>
         )}
 
+        {isWaReactionPromo && (
+          <FormSection label="Emoji">
+            <button
+              type="button"
+              data-wa-promo-emoji="true"
+              aria-expanded={showEmojiPicker}
+              onClick={() => setShowEmojiPicker((v) => !v)}
+              className="flex h-11 w-full items-center gap-2 rounded-xl border bg-white px-3.5 text-left text-[13.5px] outline-none transition-colors focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+              style={{ borderColor: COLOR.border }}
+            >
+              <span className="text-[20px]" aria-hidden="true">{emoji || '😀'}</span>
+              <span className={emoji ? 'font-medium' : 'text-slate-400 dark:text-slate-400'}>
+                {emoji
+                  ? `Emoji utama: ${emoji} (jumlah terbanyak, diikuti emoji random lainnya)`
+                  : 'Pilih 1 emoji utama'}
+              </span>
+            </button>
+            {showEmojiPicker && (
+              <div
+                data-wa-promo-emoji-picker="true"
+                className="mt-2 max-h-60 overflow-y-auto rounded-xl border bg-white p-3 shadow-lg dark:border-slate-600 dark:bg-slate-800"
+                style={{ borderColor: COLOR.border }}
+              >
+                {EMOJI_KEYBOARD_GROUPS.map((group) => (
+                  <div key={group.label} className="mb-2 last:mb-0">
+                    <p className="mb-1 text-[10.5px] font-bold uppercase tracking-wide text-slate-400">{group.label}</p>
+                    <div className="grid grid-cols-9 gap-1 sm:grid-cols-12">
+                      {group.emojis.map((item, idx) => (
+                        <button
+                          key={`${group.label}-${idx}-${item}`}
+                          type="button"
+                          aria-label={`Pilih emoji ${item}`}
+                          aria-pressed={emoji === item}
+                          onClick={() => { setEmoji(item); setShowEmojiPicker(false); }}
+                          className={`flex h-8 w-8 items-center justify-center rounded-lg text-[18px] transition-colors hover:bg-cyan-50 dark:hover:bg-slate-700 ${emoji === item ? 'bg-cyan-100 ring-2 ring-cyan-400 dark:bg-cyan-900/50' : ''}`}
+                        >
+                          {item}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="mt-1 text-[10.5px] text-slate-500 dark:text-slate-400">
+              Emoji utama mendapat jumlah terbanyak, disertai emoji random lainnya.
+            </p>
+          </FormSection>
+        )}
+
         {/* 4. Target */}
         <FormSection label="Target (URL atau Username)">
           <input
@@ -691,7 +749,14 @@ const handleOrder = async () => {
 
         {/* 5. Jumlah Order */}
         <FormSection label="Jumlah Order">
-          {isCustomComment ? (
+          {isWaReactionPromo ? (
+            <div
+              className="flex h-11 w-full items-center rounded-xl border bg-slate-50 px-3.5 font-mono text-[13.5px] text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+              style={{ borderColor: COLOR.border }}
+            >
+              1.500 <span className="ml-1 text-slate-400 dark:text-slate-400">(Max 1,5RB · tetap Rp5.000)</span>
+            </div>
+          ) : isCustomComment ? (
             <div
               className="flex h-11 w-full items-center rounded-xl border bg-slate-50 px-3.5 font-mono text-[13.5px] text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
               style={{ borderColor: COLOR.border }}
@@ -730,7 +795,7 @@ const handleOrder = async () => {
               {formatRupiah(price)}
             </p>
             <p className="mt-0.5 text-[10.5px]" style={{ color: COLOR.secondary }}>
-              Harga dihitung otomatis berdasarkan jumlah order
+              {isWaReactionPromo ? 'Harga paket promo tetap' : 'Harga dihitung otomatis berdasarkan jumlah order'}
             </p>
             {user?.plusActive ? (
               <p className="mt-1.5 flex items-center gap-1 text-[10.5px] font-bold" style={{ color: COLOR.primary }}>
@@ -767,7 +832,7 @@ const handleOrder = async () => {
         {/* Pesan Button */}
         <TransactionButton
           onClick={handleOrder}
-          disabled={loading || closedServers.has('1') || !user || !selected || !target.trim() || qty <= 0 || !descriptionRead || !targetConfirmed || (isSquadOrder && !squadName.trim()) || ordering}
+          disabled={loading || closedServers.has('1') || !user || !selected || !target.trim() || qty <= 0 || !descriptionRead || !targetConfirmed || (isSquadOrder && !squadName.trim()) || (isWaReactionPromo && !emoji) || ordering}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-[14px] font-bold text-white shadow-lg shadow-cyan-600/20 transition-all hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
 
         >

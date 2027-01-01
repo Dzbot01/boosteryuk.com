@@ -50,6 +50,17 @@ export interface AdminOrder {
   target: string | null;
 }
 export type SquadVerifiedOrder = Pick<AdminOrder, 'id' | 'order_id' | 'user_id' | 'service_name' | 'quantity' | 'price' | 'status' | 'created_at' | 'user_name' | 'username' | 'target'> & { squad_name: string };
+export interface WaReactionPromoOrder {
+  id: number;
+  order_id: string;
+  created_at: number;
+  service_name: string;
+  target: string;
+  emoji: string;
+  quantity?: number;
+  price?: number;
+  status?: string;
+}
 export interface AdminUser {
   id: number;
   name: string;
@@ -103,6 +114,8 @@ export interface AdminDeposit {
 
 export const adminDataApi = {
   squadVerifiedOrders: (page: number) => call<{ orders?: SquadVerifiedOrder[]; total?: number; page?: number; per_page?: number }>('squad_verified_orders', { page }),
+  /** Pesanan Whatsapp Channel Post Reaction Promo (field: tanggal order, nama layanan, target, emoji utama). */
+  waReactionPromoOrders: (page: number) => call<{ orders?: WaReactionPromoOrder[]; total?: number; page?: number; per_page?: number }>('wa_reaction_promo_orders', { page }),
   orders: (p: { q?: string; type?: string; status?: string; page?: number }) =>
     call<{ orders?: AdminOrder[]; total?: number; omzet?: number; page?: number; per_page?: number }>('orders', p),
   setOrderStatus: (id: number, status: OrderStatus) => call<object>('order_status', { id, status }),
