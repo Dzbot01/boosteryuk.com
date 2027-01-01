@@ -43,7 +43,7 @@ try {
   assert.equal(squad.value, '', 'belum ada pilihan awal');
   const button=()=>[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Pesan');
   const input=async(el,value)=>act(async()=>{Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new window.Event('input',{bubbles:true}));});
-  await input(document.querySelector('input[placeholder="https://instagram.com/username"]'),'target');await input(document.querySelector('input[type=number]'),'10');
+  await input(document.querySelector('input:not([type])'),'target');await input(document.querySelector('input[type=number]'),'10');
   for (const box of document.querySelectorAll('input[type=checkbox]')) await act(async()=>box.click());
   assert.equal(button().disabled,true,'nama squad wajib');await act(async()=>{ squad.value=choices[1]; squad.dispatchEvent(new window.Event('change',{bubbles:true})); });assert.equal(button().disabled,false);
   await act(async()=>button().click());assert.equal(globalThis.lastOrder.squadName,'#1 (Nevermind)');assert.equal(globalThis.lastOrder.serviceId,'V1:17');
