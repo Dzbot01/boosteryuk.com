@@ -44,6 +44,7 @@ export const HIDDEN_MENU_ROUTES: Record<string, readonly string[]> = {
   'admin:events': ['/admin/events'],
   'admin:orders': ['/admin/orders'],
   'admin:rekber': ['/admin/rekber'],
+  'admin:emeterai-test': ['/admin/emeterai-test'],
   'admin:squad-verified-ml': ['/admin/squad-verified-ml'],
   'admin:reaction-promo-order': ['/admin/reaction-promo-order'],
   'admin:users': ['/admin/users'],

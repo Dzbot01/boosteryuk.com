@@ -61,6 +61,10 @@ function rk_schema($conn) {
         last_payment_sync INT NOT NULL DEFAULT 0,
         buyer_decision VARCHAR(16) NOT NULL DEFAULT '',
         document_created_at DATETIME NULL,
+        emeterai_job_id VARCHAR(80) NULL,
+        emeterai_status VARCHAR(24) NULL,
+        emeterai_serial_number VARCHAR(100) NULL,
+        emeterai_mode VARCHAR(10) NULL,
         paid_at DATETIME NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -91,6 +95,10 @@ function rk_schema($conn) {
     rk_ensure_column($conn, 'rekber_rooms', 'creator_role', "creator_role VARCHAR(20) NOT NULL DEFAULT 'pembeli' AFTER creator_user_id");
     rk_ensure_column($conn, 'rekber_rooms', 'buyer_decision', "buyer_decision VARCHAR(16) NOT NULL DEFAULT '' AFTER last_payment_sync");
     rk_ensure_column($conn, 'rekber_rooms', 'document_created_at', "document_created_at DATETIME NULL AFTER buyer_decision");
+    rk_ensure_column($conn, 'rekber_rooms', 'emeterai_job_id', "emeterai_job_id VARCHAR(80) NULL AFTER document_created_at");
+    rk_ensure_column($conn, 'rekber_rooms', 'emeterai_status', "emeterai_status VARCHAR(24) NULL AFTER emeterai_job_id");
+    rk_ensure_column($conn, 'rekber_rooms', 'emeterai_serial_number', "emeterai_serial_number VARCHAR(100) NULL AFTER emeterai_status");
+    rk_ensure_column($conn, 'rekber_rooms', 'emeterai_mode', "emeterai_mode VARCHAR(10) NULL AFTER emeterai_serial_number");
 }
 
 /** Total pembayaran = harga barang + biaya jasa (fee admin) + e-Meterai bila ada. */
@@ -254,6 +262,10 @@ function rk_view($conn, $room, $viewerId, $afterId = 0) {
         'can_create_document' => $canCreateDocument,
         'document_created_at' => $room['document_created_at'],
         'document_ready' => $documentReady,
+        'emeterai_job_id' => $room['emeterai_job_id'] ?? null,
+        'emeterai_status' => $room['emeterai_status'] ?? null,
+        'emeterai_serial_number' => $room['emeterai_serial_number'] ?? null,
+        'emeterai_mode' => $room['emeterai_mode'] ?? null,
         'paid_at' => $room['paid_at'],
         'created_at' => $room['created_at'],
         'members' => $members,

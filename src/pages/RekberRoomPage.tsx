@@ -112,7 +112,15 @@ export default function RekberRoomPage() {
     if (res.ok && res.room) setRoom(res.room);
     if (res.ok && res.pdf_base64) downloadPdf(res.pdf_base64, res.filename || `Dokumen-Resmi-Rekber-${room.id}.pdf`);
     setNoticeError(!res.ok);
-    setNotice(res.ok ? 'Dokumen resmi PDF dibuat & diunduh.' : (res.message || 'Gagal membuat dokumen resmi.'));
+    setNotice(
+      res.ok
+        ? (res.emeterai_serial_number
+          ? `Dokumen resmi bermeterai dibuat & diunduh. Nomor seri e-Meterai: ${res.emeterai_serial_number}.`
+          : res.emeterai_error
+            ? `Dokumen resmi PDF dibuat & diunduh, namun e-Meterai gagal: ${res.emeterai_error}`
+            : 'Dokumen resmi PDF dibuat & diunduh.')
+        : (res.message || 'Gagal membuat dokumen resmi.'),
+    );
     setBusy('');
   };
 

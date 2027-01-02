@@ -76,6 +76,7 @@ const RekberPage = lazy(() => import('./pages/RekberPage'));
 const RekberRoomPage = lazy(() => import('./pages/RekberRoomPage'));
 const RekberInvitePage = lazy(() => import('./pages/RekberInvitePage'));
 const AdminRekberPage = lazy(() => import('./pages/admin/AdminRekberPage'));
+const AdminEmeteraiTestPage = lazy(() => import('./pages/admin/AdminEmeteraiTestPage'));
 
 export default function App() {
   return (
@@ -157,6 +158,7 @@ export default function App() {
           <Route path="admin/squad-verified-ml" element={<ProtectedRoute adminOnly><AdminSquadOrdersPage /></ProtectedRoute>} />
           <Route path="admin/reaction-promo-order" element={<ProtectedRoute adminOnly><AdminReactionPromoPage /></ProtectedRoute>} />
           <Route path="admin/rekber" element={<ProtectedRoute adminOnly><AdminRekberPage /></ProtectedRoute>} />
+          <Route path="admin/emeterai-test" element={<ProtectedRoute adminOnly><AdminEmeteraiTestPage /></ProtectedRoute>} />
           <Route path="admin/orders" element={<ProtectedRoute adminOnly><AdminOrdersPage /></ProtectedRoute>} />
           <Route path="admin/users" element={<ProtectedRoute adminOnly><AdminUsersPage /></ProtectedRoute>} />
           <Route path="admin/deposit" element={<ProtectedRoute adminOnly><AdminDepositPage /></ProtectedRoute>} />

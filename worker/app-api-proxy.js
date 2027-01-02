@@ -40,6 +40,7 @@
 
 import { handleFirebaseGateway, handleFirebaseBroadcast } from './firebase-gateway.js';
 import { handleSmmAi } from './smm-ai.js';
+import { EMETERAI_PATH, EMETERAI_WEBHOOK_PATH, EMETERAI_WEBHOOK_PHP, handleEmeteraiGateway, handleEmeteraiWebhook } from './emeterai-gateway.js';
 
 const ORIGIN = "https://boosteryuk.com";
 const COOKIE_NAME = "__test";
@@ -95,6 +96,16 @@ const PAYPAL_KEY_HEADER = "X-Paypal-Gateway-Key";
  */
 const HELEKET_WEBHOOK_PATH = "/api/heleket-webhook";
 const HELEKET_WEBHOOK_PHP = "/api/heleket_webhook.php";
+
+/**
+ * Gateway e-Meterai Resmi.ID (docs.resmi.id/api/ext/v1). Kunci API test/live,
+ * kunci gateway internal dan rahasia webhook disimpan sebagai Worker secret:
+ *   RESMI_API_KEY_LIVE, RESMI_API_KEY_TEST, RESMI_GATEWAY_KEY,
+ *   RESMI_TEST_GATEWAY_KEY (khusus admin panel), RESMI_WEBHOOK_SECRET.
+ * Mode test HANYA bisa dipanggil dengan RESMI_TEST_GATEWAY_KEY yang dipegang
+ * /api/emeterai.php (admin), sehingga tidak bisa dipakai endpoint user biasa.
+ * Lihat worker/emeterai-gateway.js.
+ */
 const PAYPAL_WEBHOOK_HEADERS = [
   "paypal-transmission-id", "paypal-transmission-time", "paypal-cert-url",
   "paypal-auth-algo", "paypal-transmission-sig", "paypal-webhook-id",
@@ -982,8 +993,15 @@ export default {
     if (url.pathname === WEBHOOK_PATH) return handleWebhook(request, ctx);
     if (url.pathname === PAYPAL_WEBHOOK_PATH) return handlePaypalWebhook(request, env, ctx);
     if (url.pathname === HELEKET_WEBHOOK_PATH) return handleHeleketWebhook(request, ctx);
+    if (url.pathname === EMETERAI_WEBHOOK_PATH) return handleEmeteraiWebhook(request, env, (body, headers) => {
+      const target = ORIGIN + EMETERAI_WEBHOOK_PHP;
+      return callOrigin(new Request(target, { method: "POST", headers }), target, body, ctx);
+    }, blockedUntil);
     if (url.pathname === PAYPAL_GATEWAY_PATH || url.pathname.startsWith(PAYPAL_GATEWAY_PATH + "/")) {
       return handlePaypalGateway(request, env, url);
+    }
+    if (url.pathname === EMETERAI_PATH || url.pathname.startsWith(EMETERAI_PATH + "/")) {
+      return handleEmeteraiGateway(request, env, url);
     }
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return proxyApi(request, ctx);
     // Selain /api: layani file statis hasil build (UI tidak disentuh).
