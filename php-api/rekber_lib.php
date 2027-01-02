@@ -27,7 +27,18 @@ function rk_ensure_column($conn, $table, $col, $ddl) {
         'ss', $table, $col);
     $exists = (bool)$st->get_result()->fetch_assoc();
     $st->close();
-    if (!$exists) $conn->query("ALTER TABLE `$table` ADD COLUMN $ddl");
+    if (!$exists) {
+        // Beberapa request paralel (mis. Promise.all di halaman uji e-Meterai) bisa
+        // sama-sama melihat kolom belum ada; abaikan bila request lain menang lebih dulu.
+        try {
+            $ok = @$conn->query("ALTER TABLE `$table` ADD COLUMN $ddl");
+            if (!$ok && stripos((string)$conn->error, 'Duplicate column name') === false) {
+                throw new Exception('Gagal menambah kolom ' . $table . '.' . $col . ': ' . $conn->error);
+            }
+        } catch (Throwable $e) {
+            if (stripos($e->getMessage(), 'Duplicate column name') === false) throw $e;
+        }
+    }
 }
 
 function rk_schema($conn) {
