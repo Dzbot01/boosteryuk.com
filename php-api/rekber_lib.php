@@ -20,7 +20,11 @@ const RK_INVITE_HOURS  = 24;
 const RK_ROOM_TTL_DAYS = 30;
 
 function rk_ensure_column($conn, $table, $col, $ddl) {
-    $st = cp_q($conn, "SHOW COLUMNS FROM `$table` LIKE ?", 's', $col);
+    // MariaDB menolak placeholder '?' pada "SHOW COLUMNS ... LIKE ?" saat native prepare,
+    // jadi cek kolom lewat INFORMATION_SCHEMA (parameterized & kompatibel MySQL/MariaDB).
+    $st = cp_q($conn,
+        'SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=? LIMIT 1',
+        'ss', $table, $col);
     $exists = (bool)$st->get_result()->fetch_assoc();
     $st->close();
     if (!$exists) $conn->query("ALTER TABLE `$table` ADD COLUMN $ddl");
