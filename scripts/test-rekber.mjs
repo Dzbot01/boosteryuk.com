@@ -199,4 +199,8 @@ for (const teks of [
 assert.ok(pdfLib.includes('%PDF-1.4'), 'berkas PDF valid');
 assert.match(pdfLib, /\/BaseFont \/Helvetica/, 'font PDF Type1 tanpa library eksternal');
 
+// Migrasi kolom kompatibel MariaDB (native prepare menolak '?' pada SHOW COLUMNS ... LIKE ?)
+assert.match(lib, /INFORMATION_SCHEMA\.COLUMNS WHERE TABLE_SCHEMA=DATABASE\(\) AND TABLE_NAME=\? AND COLUMN_NAME=\?/, 'rk_ensure_column memakai INFORMATION_SCHEMA, bukan SHOW ... LIKE ?');
+assert.doesNotMatch(lib, /SHOW COLUMNS FROM[^\n]*LIKE \?/, 'tidak ada SHOW COLUMNS ... LIKE ? yang ditolak MariaDB');
+
 console.log('rekber: ALL PASS');
