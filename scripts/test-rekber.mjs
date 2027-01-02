@@ -198,6 +198,15 @@ for (const teks of [
 ]) assert.ok(pdfLib.includes(teks), `isi PDF: ${teks}`);
 assert.ok(pdfLib.includes('%PDF-1.4'), 'berkas PDF valid');
 assert.match(pdfLib, /\/BaseFont \/Helvetica/, 'font PDF Type1 tanpa library eksternal');
+// Tata letak rapi: logo + brand biru sky (#38bdf8, sama dengan header website),
+// kotak pernyataan/tanda tangan/Matrai terpisah dan footer kiri (kanan bawah kosong untuk cap).
+assert.match(pdfLib, /\$sky = \[0\.220, 0\.741, 0\.973\];\s*\/\/ #38bdf8/, 'warna Boosteryuk sama dengan text-sky-400 di header');
+assert.match(pdfLib, /\$text\(114, 773, 'Boosteryuk', 20, true, \$sky\)/, 'teks Boosteryuk berwarna biru sky');
+assert.match(pdfLib, /\$logo\(50, 750, 0\.072\)/, 'logo zigzag website dirender vektor di kop PDF');
+assert.match(pdfLib, /\$boxH = 30 \+ count\(\$paraLines\) \* 12 \+ 8;/, 'tinggi kotak PERNYATAAN AKHIR menyesuaikan jumlah baris');
+assert.match(pdfLib, /\$rect\(45, \$sigY, 242, \$sigH, 0\.7\);\s*\$rect\(308, \$sigY, 242, \$sigH, 0\.7\);/, 'kotak tanda tangan Penjual & Pembeli terpisah');
+assert.match(pdfLib, /\$y -= \$boxH \+ 16;/, 'jarak kotak pernyataan ke tanda tangan tidak menimpa');
+assert.match(pdfLib, /\$line\(45, 52, 420, 52, 0\.4\);/, 'footer hanya di kiri, sudut kanan bawah kosong untuk cap e-Meterai');
 
 // Migrasi kolom kompatibel MariaDB (native prepare menolak '?' pada SHOW COLUMNS ... LIKE ?)
 assert.match(lib, /INFORMATION_SCHEMA\.COLUMNS WHERE TABLE_SCHEMA=DATABASE\(\) AND TABLE_NAME=\? AND COLUMN_NAME=\?/, 'rk_ensure_column memakai INFORMATION_SCHEMA, bukan SHOW ... LIKE ?');
