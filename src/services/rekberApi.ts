@@ -37,6 +37,7 @@ export interface RekberMessage {
     reference?: string;
     merchant_ref?: string;
     amount?: number;
+    decision?: 'done' | 'batal';
   } | null;
   created_at: string;
 }
@@ -91,6 +92,11 @@ export interface RekberRoom {
   is_admin_user: boolean;
   can_ready: boolean;
   can_payment: boolean;
+  buyer_decision: '' | 'done' | 'batal';
+  can_buyer_decision: boolean;
+  can_create_document: boolean;
+  document_ready: boolean;
+  document_created_at: string | null;
   messages: RekberMessage[];
   server_time?: number;
   segera_bergabung?: boolean;
@@ -111,6 +117,10 @@ export const rekberApi = {
   bubarkan: (id: string) => post<{ deleted?: string }>('bubarkan', { id }),
   payment: (id: string) => post<{ room?: RekberRoom }>('payment', { id }),
   paymentStatus: (id: string) => post<{ room?: RekberRoom }>('payment_status', { id }),
+  buyerDecision: (id: string, keputusan: 'done' | 'batal') =>
+    post<{ room?: RekberRoom }>('buyer_decision', { id, keputusan }),
+  createDocument: (id: string) =>
+    post<{ room?: RekberRoom; filename?: string; pdf_base64?: string }>('create_document', { id }),
 };
 
 export const REKBER_METERAI_FEE = 15000;
