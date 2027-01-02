@@ -1,7 +1,5 @@
-import { IS_CHILD_PANEL } from '../lib/apiBase';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import ReleaseNotesButton from './ReleaseNotesButton';
 import HamburgerToggle from './HamburgerToggle';
 import BottomNavbar from './BottomNavbar';
 import { useSiteSettings } from '../context/SiteSettingsContext';
@@ -77,9 +75,6 @@ export default function Header({ onToggleMenu, menuOpen }: HeaderProps) {
 
         {/* Right actions */}
         <div className="ml-auto flex items-center gap-2">
-          {/* Menu Playground diganti ikon animasi message.svg → modal info Update Patch / Versi / Fix Bug */}
-          {!IS_CHILD_PANEL && <ReleaseNotesButton />}
-
           {/* Hamburger stays in the header, immediately left of the desktop FAQ control. */}
           <HamburgerToggle
             open={menuOpen}
