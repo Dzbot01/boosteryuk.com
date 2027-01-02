@@ -120,7 +120,7 @@ export const rekberApi = {
   buyerDecision: (id: string, keputusan: 'done' | 'batal') =>
     post<{ room?: RekberRoom }>('buyer_decision', { id, keputusan }),
   createDocument: (id: string) =>
-    post<{ room?: RekberRoom; filename?: string; pdf_base64?: string }>('create_document', { id }),
+    post<{ room?: RekberRoom; filename?: string; pdf_base64?: string; emeterai_status?: string | null; emeterai_serial_number?: string | null; emeterai_error?: string }>('create_document', { id }),
 };
 
 export const REKBER_METERAI_FEE = 15000;

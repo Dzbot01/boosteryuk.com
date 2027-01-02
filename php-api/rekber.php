@@ -46,6 +46,7 @@ require_once __DIR__ . '/child_panel_lib.php';
 require_once __DIR__ . '/deposit_invoice_lib.php';
 require_once __DIR__ . '/rekber_lib.php';
 require_once __DIR__ . '/rekber_pdf_lib.php';
+require_once __DIR__ . '/emeterai_lib.php';
 if (isset($conn) && $conn instanceof mysqli) {
     $conn->set_charset('utf8mb4');
     $conn->query("SET time_zone = '+07:00'");
@@ -360,10 +361,43 @@ switch ($action) {
             $room = rk_row($conn, $id);
         }
         $pdf = rk_build_document_pdf($room);
+        $emeteraiInfo = ['status' => $room['emeterai_status'] ?? null, 'serial_number' => $room['emeterai_serial_number'] ?? null, 'error' => ''];
+        // Bubuhkan e-Meterai Peruri yang sah (mode LIVE lewat Worker) bila room memakai e-Meterai.
+        // Idempotency-Key tetap sama per room agar permintaan ulang tidak ditagih dua kali.
+        $needStamp = !empty($room['with_meterai']) && em_enabled(false)
+            && !in_array((string)($room['emeterai_status'] ?? ''), ['stamped', 'pending'], true);
+        if ($needStamp) {
+            try {
+                $stamped = em_stamp_pdf($pdf, 'RK-' . $room['id'] . '-' . date('Ymd'), [
+                    'test' => false,
+                    'document_type' => (string)em_cfg()['document_type'],
+                    'corner' => (string)em_cfg()['corner'],
+                    'page' => (int)em_cfg()['page'],
+                    'external_ref' => $room['id'],
+                    'idempotency_key' => 'RK-DOC-' . $room['id'],
+                ]);
+                $job = is_array($stamped['job'] ?? null) ? $stamped['job'] : [];
+                if (($job['mode'] ?? '') !== 'live') throw new EmApiException('Worker mengembalikan job di luar mode live.', 409, 'INVALID_MODE');
+                $emStatus = !empty($stamped['pending']) ? 'pending' : 'stamped';
+                cp_q($conn, 'UPDATE rekber_rooms SET emeterai_job_id=?, emeterai_status=?, emeterai_serial_number=?, emeterai_mode=?, updated_at=NOW() WHERE id=?',
+                    'sssss', (string)($job['id'] ?? ''), $emStatus, (string)($job['serial_number'] ?? ''), 'live', $room['id'])->close();
+                $emeteraiInfo = ['status' => $emStatus, 'serial_number' => (string)($job['serial_number'] ?? ''), 'error' => ''];
+                if (!empty($stamped['pdf_base64'])) $pdf = base64_decode((string)$stamped['pdf_base64'], true) ?: $pdf;
+            } catch (Throwable $e) {
+                $msg = em_friendly_error($e);
+                error_log('rekber create_document emeterai: ' . $e->getMessage());
+                cp_q($conn, 'UPDATE rekber_rooms SET emeterai_status=?, updated_at=NOW() WHERE id=?', 'ss', 'failed', $room['id'])->close();
+                $emeteraiInfo = ['status' => 'failed', 'serial_number' => '', 'error' => $msg];
+            }
+        }
+        $room = rk_row($conn, $id);
         rk_out([
             'ok' => true,
             'filename' => 'Dokumen-Resmi-Rekber-' . $room['id'] . '.pdf',
             'pdf_base64' => base64_encode($pdf),
+            'emeterai_status' => $emeteraiInfo['status'],
+            'emeterai_serial_number' => $emeteraiInfo['serial_number'],
+            'emeterai_error' => $emeteraiInfo['error'],
             'room' => rk_view($conn, $room, $uid),
         ]);
     }
