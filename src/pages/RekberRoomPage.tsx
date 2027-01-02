@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle, CheckCircle2, Copy, ExternalLink, LoaderCircle, Send, ShieldCheck,
-  Stamp, UserPlus, Users, Wallet,
+  Stamp, Trash2, UserPlus, Users, Wallet,
 } from 'lucide-react';
 import Seo from '../components/Seo';
 import { useAuth } from '../context/AuthContext';
@@ -25,6 +25,7 @@ const ROLE_LABEL: Record<string, string> = {
 
 export default function RekberRoomPage() {
   const { id = '' } = useParams();
+  const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
   const [room, setRoom] = useState<RekberRoom | null>(null);
   const [error, setError] = useState('');
@@ -33,10 +34,10 @@ export default function RekberRoomPage() {
   const [body, setBody] = useState('');
   const [sending, setSending] = useState(false);
   const [busy, setBusy] = useState('');
-  const [inviteRole, setInviteRole] = useState<'penjual' | 'pembeli'>('pembeli');
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
-  const inviteUrl = room ? `${window.location.origin}${room.invite_path}?peran=${inviteRole}` : '';
+  const inviteUrl = room ? `${window.location.origin}${room.invite_path}` : '';
+  const inviteLabel = room?.invite_label || (room?.invite_role === 'penjual' ? 'Undang Penjual' : 'Undang Pembeli');
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -76,8 +77,15 @@ export default function RekberRoomPage() {
   };
 
   const copyInvite = async () => {
-    try { await navigator.clipboard.writeText(inviteUrl); setNotice('URL undangan sementara disalin. Kirim ke Penjual/Pembeli.'); }
+    try { await navigator.clipboard.writeText(inviteUrl); setNotice(`URL undangan sementara (${inviteLabel}) disalin.`); }
     catch { setNoticeError(true); setNotice('Salin URL undangan dari kolom yang tersedia.'); }
+  };
+
+  const bubarkan = async () => {
+    setBusy('bubarkan'); setNotice(''); setNoticeError(false);
+    const res = await rekberApi.bubarkan(room!.id);
+    if (res.ok) { navigate('/admin/rekber', { replace: true }); return; }
+    setNoticeError(true); setNotice(res.message || 'Gagal membubarkan room.'); setBusy('');
   };
 
   if (error) {
@@ -112,10 +120,18 @@ export default function RekberRoomPage() {
                 Penjual: <b style={{ color: COLOR.dark }}>{room.seller_name}</b> · Pembeli: <b style={{ color: COLOR.dark }}>{room.buyer_name}</b>
               </p>
               <p className="text-[12px]" style={{ color: COLOR.secondary }}>
-                Item: <b style={{ color: COLOR.dark }}>{room.item_name}</b> · Harga: <b style={{ color: COLOR.dark }}>{rupiah(room.item_price)}</b> · Total biaya jasa: <b style={{ color: COLOR.primary }}>{rupiah(room.total_fee)}</b>
+                Item: <b style={{ color: COLOR.dark }}>{room.item_name}</b> · Harga: <b style={{ color: COLOR.dark }}>{rupiah(room.item_price)}</b> · Biaya jasa: <b>{rupiah(room.total_fee)}</b> · Harga total (barang + biaya jasa): <b style={{ color: COLOR.primary }} data-rekber-total-room="true">{rupiah(room.total_amount || (room.item_price + room.total_fee))}</b>
                 {room.with_meterai && <span className="ml-1 inline-flex items-center gap-1 text-[11px]"><Stamp className="h-3 w-3" /> e-Meterai Peruri</span>}
               </p>
             </div>
+            {room.is_admin_user && (
+              <button type="button" data-rekber-bubarkan="true" disabled={busy === 'bubarkan'}
+                onClick={() => void bubarkan()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/60 px-3.5 py-2 text-[12.5px] font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-60 dark:hover:bg-rose-950/40">
+                {busy === 'bubarkan' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                Bubarkan
+              </button>
+            )}
             {room.can_ready && (
               <button type="button" data-rekber-ready="true" disabled={busy === 'ready'}
                 onClick={() => void act('ready', () => rekberApi.ready(room.id), 'Admin Rekber dipanggil via email Resend. Segera bergabung!')}
@@ -155,22 +171,14 @@ export default function RekberRoomPage() {
                   <p className="mt-1 leading-relaxed" style={{ color: m.kind === 'payment' ? '#10b981' : COLOR.dark }}>{m.body}</p>
                   {isInvite && (
                     <div className="mt-3 rounded-lg border p-2.5 text-left" style={{ borderColor: COLOR.border }}>
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <span className="font-semibold" style={{ color: COLOR.secondary }}>Undang sebagai:</span>
-                        <div className="flex gap-1">
-                          {(['pembeli', 'penjual'] as const).map((r) => (
-                            <button key={r} type="button" onClick={() => setInviteRole(r)}
-                              className={`rounded-md px-2 py-0.5 font-semibold ${inviteRole === r ? 'bg-cyan-500/20 text-cyan-600 dark:text-cyan-300' : ''}`}
-                              style={inviteRole !== r ? { color: COLOR.secondary } : undefined}>
-                              {r === 'penjual' ? 'Penjual' : 'Pembeli'}
-                            </button>
-                          ))}
-                        </div>
+                      <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="rounded-full bg-cyan-500/15 px-2 py-0.5 font-bold" style={{ color: COLOR.primary }} data-rekber-invite-role="true">{inviteLabel}</span>
+                        <span style={{ color: COLOR.secondary }}>Peran sebaliknya dari peran pembuat room ({room.creator_role === 'penjual' ? 'Penjual' : 'Pembeli'})</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <button type="button" data-rekber-undang="true" onClick={() => void copyInvite()} title="Klik untuk menyalin URL undangan"
                           className="inline-flex min-w-0 flex-1 items-center gap-1.5 truncate rounded-lg bg-cyan-600 px-3 py-2 text-left text-[11.5px] font-semibold text-white hover:bg-cyan-500">
-                          <UserPlus className="h-3.5 w-3.5 shrink-0" /> Undang · <span className="truncate">{inviteUrl}</span>
+                          <UserPlus className="h-3.5 w-3.5 shrink-0" /> {inviteLabel} · <span className="truncate">{inviteUrl}</span>
                         </button>
                         <button type="button" onClick={() => void copyInvite()} aria-label="Salin URL undangan"
                           className="rounded-lg border p-2" style={{ borderColor: COLOR.border, color: COLOR.secondary }}><Copy className="h-3.5 w-3.5" /></button>
@@ -184,7 +192,7 @@ export default function RekberRoomPage() {
                     <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
                       <a href={room.payment_checkout_url} target="_blank" rel="noreferrer" data-rekber-checkout="true"
                         className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[12px] font-bold text-white hover:bg-emerald-500">
-                        <Wallet className="h-3.5 w-3.5" /> Bayar {rupiah(room.payment_amount || room.total_fee)}
+                        <Wallet className="h-3.5 w-3.5" /> Bayar {rupiah(room.payment_amount || room.total_amount || (room.item_price + room.total_fee))}
                       </a>
                       <button type="button" disabled={busy === 'cek'}
                         onClick={() => void act('cek', () => rekberApi.paymentStatus(room.id))}
@@ -220,7 +228,7 @@ export default function RekberRoomPage() {
               style={{ borderColor: COLOR.border, background: 'transparent', color: COLOR.dark }} />
             {room.can_payment && (
               <button type="button" data-rekber-payment="true" disabled={busy === 'payment'}
-                onClick={() => void act('payment', () => rekberApi.payment(room.id), 'Link pembayaran Tripay berhasil dibuat.')}
+                onClick={() => void act('payment', () => rekberApi.payment(room.id), 'Link payment berhasil dibuat.')}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-[12.5px] font-extrabold text-white shadow hover:bg-emerald-500 disabled:opacity-60">
                 {busy === 'payment' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />}
                 payment

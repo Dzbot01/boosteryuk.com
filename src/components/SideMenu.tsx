@@ -141,7 +141,7 @@ export interface SideMenuItem {
   tag?: string;
   neon?: boolean;
   /** Anak menu yang muncul saat induk diklik. */
-  children?: { id: PageId; icon: typeof Home; label: string; desc: string }[];
+  children?: { id: PageId; icon: typeof Home; label: string; desc: string; badge?: string }[];
 }
 
 const baseMenu: SideMenuItem[] = [
@@ -171,13 +171,13 @@ const baseMenu: SideMenuItem[] = [
  * menu di bawahnya: SMM, Nomor/OTP, TopUp Game, PPOB, dan AI Agent.
  * Induk tidak bernavigasi; setiap anak tetap memakai rute lamanya.
  */
-export const ORDER_GROUP_CHILDREN: { id: PageId; icon: typeof Home; label: string; desc: string }[] = [
+export const ORDER_GROUP_CHILDREN: { id: PageId; icon: typeof Home; label: string; desc: string; badge?: string }[] = [
   { id: 'layanan', icon: ShoppingCart, label: 'SMM', desc: 'Katalog & order layanan sosial media' },
   { id: 'nokos', icon: Smartphone, label: 'Nomor/OTP', desc: 'Nomor OTP WhatsApp, Telegram, dll' },
   { id: 'topup', icon: Gamepad2, label: 'TopUp Game', desc: 'Top up game & produk digital' },
   { id: 'ppob', icon: Zap, label: 'PPOB', desc: 'Pulsa, paket data, e-money & bayar tagihan' },
   { id: 'sewa-agen', icon: Bot, label: 'AI Agent', desc: 'Agen AI WhatsApp, Telegram, dll' },
-  { id: 'rekber', icon: Handshake, label: 'Jasa Rekber', desc: 'Jasa Rekening Bersama' },
+  { id: 'rekber', icon: Handshake, label: 'Jasa Rekber', desc: 'Jasa Rekening Bersama', badge: 'new' },
   { id: 'riwayat', icon: History, label: 'Riwayat Pemesanan', desc: 'Tabel riwayat pesanan' },
   { id: 'cek-status', icon: PackageSearch, label: 'Cek Status Pesanan', desc: 'Lacak Status Pesanan' },
 ];
@@ -220,7 +220,7 @@ export const ADMIN_MENU = [
   { id: 'orders' as const, icon: ClipboardList, label: 'Data Pesanan', desc: 'Pesanan semua user', path: '/admin/orders' },
   { id: 'squad-verified-ml' as const, icon: ClipboardList, label: 'Squad Verified ML Order', desc: 'Pesanan squad Mobile Legend', path: '/admin/squad-verified-ml' },
   { id: 'reaction-promo-order' as const, icon: ClipboardList, label: 'Reaction Promo Order', desc: 'Pesanan Whatsapp Channel Post Reaction Promo', path: '/admin/reaction-promo-order' },
-  { id: 'rekber' as const, icon: Handshake, label: 'Jasa Rekber', desc: 'Room aktif Jasa Rekening Bersama', path: '/admin/rekber' },
+  { id: 'rekber' as const, icon: Handshake, label: 'Jasa Rekber', desc: 'Room aktif Jasa Rekening Bersama', path: '/admin/rekber', badge: 'new' },
   { id: 'users' as const, icon: Users, label: 'Data User', desc: 'Saldo & data user', path: '/admin/users' },
   { id: 'deposits' as const, icon: Wallet, label: 'Data Deposit', desc: 'Deposit terbaru', path: '/admin/deposit' },
   { id: 'childpanel' as const, icon: Globe, label: 'Child Panel', desc: 'Subdomain reseller', path: '/admin/child-panel' },
@@ -575,7 +575,15 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
                     <Icon className="h-[17px] w-[17px] shrink-0" strokeWidth={2} />
                     {expanded && (
                       <span className="min-w-0 flex-1">
-                        <span data-event-label={item.id === 'event' ? 'true' : undefined} className="block text-[13px] font-semibold leading-tight">{item.label}</span>
+                        <span className="flex items-center gap-1.5">
+                          <span data-event-label={item.id === 'event' ? 'true' : undefined} className="block text-[13px] font-semibold leading-tight">{item.label}</span>
+                          {'badge' in item && item.badge && (
+                            <span data-menu-badge={item.id}
+                              className="rounded-md bg-cyan-50 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-cyan-600 dark:bg-cyan-900/30 dark:text-cyan-400">
+                              {item.badge}
+                            </span>
+                          )}
+                        </span>
                         <span className={`block truncate text-[11px] ${isActive? 'opacity-70' : 'text-slate-400 dark:text-slate-500'}`}>
                           {item.desc}
                         </span>
@@ -682,7 +690,15 @@ export default function SideMenu({ isOpen, onClose, onOpen }: SideMenuProps) {
                                 >
                                   <ChildIcon className="h-4 w-4 shrink-0" strokeWidth={2} />
                                   <span className="min-w-0 flex-1">
-                                    <span className="block text-[12.5px] font-semibold leading-tight">{child.label}</span>
+                                    <span className="flex items-center gap-1.5">
+                                      <span className="block text-[12.5px] font-semibold leading-tight">{child.label}</span>
+                                      {child.badge && (
+                                        <span data-menu-badge={child.id}
+                                          className="rounded-md bg-cyan-50 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-cyan-600 dark:bg-cyan-900/30 dark:text-cyan-400">
+                                          {child.badge}
+                                        </span>
+                                      )}
+                                    </span>
                                     <span className="block truncate text-[10.5px] text-slate-400 dark:text-slate-500">{child.desc}</span>
                                   </span>
                                 </button>
