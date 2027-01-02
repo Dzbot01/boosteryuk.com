@@ -149,6 +149,11 @@ assert.match(callback, /\$ref_kind === 'RK'/, 'cabang callback Jasa Rekber terpi
 assert.match(callback, /di_gateway\('\/status\?reference='/i, 'callback memverifikasi live ke gateway');
 assert.match(callback, /rk_mark_paid\(/, 'callback menandai pembayaran sukses');
 assert.match(lib, /Pembayaran sukses! Total pembayaran/ , 'pesan pembayaran sukses memakai harga total');
+const notice = 'Silakan lanjutkan untuk penjual memberikan Barang/Item yang dijual kepada pembeli, kembali ke halaman ini jika semua sudah di setujui oleh pembeli. Uang dapat dikembalikan jika Barang/Item tidak sesuai biaya fee berlaku. Jika Barang/Item telah di setujui pembeli, Uang akan di teruskan ke rekening penjual. Jika anda menambahkan surat & dokumen resmi bermatrai maka akan di berikan setelah transaksi selesai.';
+assert.ok(lib.includes(notice), 'pesan sistem otomatis setelah pembayaran sukses persis sesuai permintaan');
+const paidFn = lib.slice(lib.indexOf('function rk_mark_paid'), lib.indexOf('/** Verifikasi live status payment'));
+assert.ok(paidFn.indexOf('Pembayaran sukses!') < paidFn.indexOf('Silakan lanjutkan untuk penjual memberikan'), 'pesan sistem tambahan dikirim setelah pembayaran sukses');
+assert.match(paidFn, /rk_add_message\(\$conn, \$roomId, null, 'Sistem', 'system',\s*'Silakan lanjutkan/ , 'pesan tambahan berupa pesan sistem otomatis di room');
 assert.match(lib, /rk_add_message\(\$conn, \$roomId, null, 'Sistem', 'payment'/, 'pesan sukses otomatis masuk ke room chat');
 assert.ok(!/UPDATE users SET balance[\s\S]{0,200}?RK/.test(callback), 'callback Rekber tidak mengkredit saldo user');
 

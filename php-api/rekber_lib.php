@@ -298,6 +298,9 @@ function rk_mark_paid($conn, $roomId, $reference, $amount, $merchantRef = null) 
         rk_add_message($conn, $roomId, null, 'Sistem', 'payment',
             'Pembayaran sukses! Total pembayaran ' . rk_rupiah($amount) . ' (harga barang + biaya jasa) telah diterima. Transaksi Rekber dapat dilanjutkan.',
             ['type' => 'payment_success', 'amount' => (int)$amount, 'reference' => $reference]);
+        rk_add_message($conn, $roomId, null, 'Sistem', 'system',
+            'Silakan lanjutkan untuk penjual memberikan Barang/Item yang dijual kepada pembeli, kembali ke halaman ini jika semua sudah di setujui oleh pembeli. Uang dapat dikembalikan jika Barang/Item tidak sesuai biaya fee berlaku. Jika Barang/Item telah di setujui pembeli, Uang akan di teruskan ke rekening penjual. Jika anda menambahkan surat & dokumen resmi bermatrai maka akan di berikan setelah transaksi selesai.',
+            ['type' => 'payment_success_notice']);
         $conn->commit();
         return true;
     } catch (Throwable $e) {
