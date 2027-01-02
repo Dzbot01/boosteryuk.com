@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Bell, User } from 'lucide-react';
-import ReleaseNotesButton from './ReleaseNotesButton';
 import HamburgerToggle from './HamburgerToggle';
 import BottomNavbar from './BottomNavbar';
 import UserAvatar from './UserAvatar';
 import { useAuth } from '../context/AuthContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { formatJamPpob, sapaanPpob } from '../data/ppob';
-import { IS_CHILD_PANEL } from '../lib/apiBase';
 
 /**
  * Header UTAMA website khusus halaman PPOB (/ppob & /ppob/pulsa-reguler):
@@ -98,7 +96,6 @@ export default function PpobHeader({
             <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-[#2563EB]" />
           </button>
         )}
-        {!IS_CHILD_PANEL && <ReleaseNotesButton onDark />}
         <BottomNavbar placement="header" onDark />
         <HamburgerToggle open={menuOpen} onToggle={onToggleMenu} label={menuOpen ? 'Tutup menu' : 'Buka menu'} className="h-11 w-11 shrink-0 text-white" />
       </div>
