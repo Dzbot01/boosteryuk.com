@@ -35,7 +35,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') em_endpoint_out(['ok' => false, 'mess
 set_exception_handler(function ($e) {
     error_log('emeterai admin: ' . $e->getMessage());
     $http = $e instanceof EmApiException ? $e->http : 500;
-    em_endpoint_out(['ok' => false, 'message' => em_friendly_error($e), 'code' => $e instanceof EmApiException ? $e->code : ''], $http >= 400 && $http < 600 ? $http : 500);
+    // Endpoint ini khusus admin: tampilkan pesan error asli agar ParseError/TypeError
+    // (mis. emeterai_config.php rusak atau ekstensi cURL mati) tidak tertelan fallback.
+    $msg = $e instanceof EmApiException
+        ? em_friendly_error($e)
+        : ('Kesalahan PHP e-Meterai: ' . mb_substr((string)$e->getMessage(), 0, 240));
+    em_endpoint_out(['ok' => false, 'message' => $msg, 'code' => $e instanceof EmApiException ? $e->code : ''], $http >= 400 && $http < 600 ? $http : 500);
 });
 
 require __DIR__ . '/configdb.php';

@@ -162,6 +162,7 @@ function em_submit_multipart($pdfBytes, $fields, $test = false, $idempotencyKey 
 }
 
 function em_ping($test = true) {
+    if (!function_exists('curl_init')) throw new EmApiException('Ekstensi cURL PHP di hosting belum aktif.', 500, 'NO_CURL');
     $cfg = em_cfg();
     $ch = curl_init($cfg['worker_url'] . '/ping');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 15]);
