@@ -202,5 +202,6 @@ assert.match(pdfLib, /\/BaseFont \/Helvetica/, 'font PDF Type1 tanpa library eks
 // Migrasi kolom kompatibel MariaDB (native prepare menolak '?' pada SHOW COLUMNS ... LIKE ?)
 assert.match(lib, /INFORMATION_SCHEMA\.COLUMNS WHERE TABLE_SCHEMA=DATABASE\(\) AND TABLE_NAME=\? AND COLUMN_NAME=\?/, 'rk_ensure_column memakai INFORMATION_SCHEMA, bukan SHOW ... LIKE ?');
 assert.doesNotMatch(lib, /SHOW COLUMNS FROM[^\n]*LIKE \?/, 'tidak ada SHOW COLUMNS ... LIKE ? yang ditolak MariaDB');
+assert.match(lib, /stripos\(\$e->getMessage\(\), 'Duplicate column name'\) === false/, 'race ALTER paralel diabaikan aman');
 
 console.log('rekber: ALL PASS');
