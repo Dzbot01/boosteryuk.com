@@ -26,6 +26,9 @@ header('Cache-Control: no-store');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type');
+// em_json_out() didefinisikan di emeterai_lib.php — wajib dimuat SEBELUM pengecekan
+// method, kalau tidak GET/OPTIONS akan fatal "Call to undefined function em_json_out()".
+require_once __DIR__ . '/emeterai_lib.php';
 function em_endpoint_out($data, $code = 200) { em_json_out($data, $code); }
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') em_endpoint_out(['ok' => false, 'message' => 'Gunakan POST.'], 405);
@@ -39,7 +42,6 @@ require __DIR__ . '/configdb.php';
 require_once __DIR__ . '/child_panel_lib.php';
 require_once __DIR__ . '/rekber_lib.php';
 require_once __DIR__ . '/rekber_pdf_lib.php';
-require_once __DIR__ . '/emeterai_lib.php';
 if (isset($conn) && $conn instanceof mysqli) {
     $conn->set_charset('utf8mb4');
     $conn->query("SET time_zone = '+07:00'");
