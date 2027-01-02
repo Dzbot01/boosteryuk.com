@@ -47,6 +47,8 @@ assert.match(gatewaySrc, /request\.arrayBuffer\(\)/, 'HMAC dihitung dari body me
 assert.match(phpAdmin, /cp_require_admin/, 'endpoint uji memverifikasi role admin dari DB');
 assert.ok(phpAdmin.indexOf("require_once __DIR__ . '/emeterai_lib.php'") < phpAdmin.indexOf("$_SERVER['REQUEST_METHOD'] !== 'POST'"),
   'emeterai_lib.php dimuat sebelum pengecekan method (em_json_out sudah ada saat GET/OPTIONS)');
+assert.ok(phpAdmin.indexOf("require_once __DIR__ . '/rekber_pdf_lib.php'") > phpAdmin.indexOf("case 'sample_pdf':"),
+  'rekber_pdf_lib.php dimuat malas hanya saat sample_pdf (tidak memblokir ping/info/stamp)');
 assert.match(phpAdmin, /'mode' => 'test'/, 'endpoint uji memaksa mode test');
 assert.match(phpAdmin, /strtolower\(\(string\)\$in\['mode'\]\) !== 'test'/, 'mode live ditolak di halaman uji');
 assert.match(phpAdmin, /em_assert_test_job/, 'job yang tampil admin dipastikan mode test');

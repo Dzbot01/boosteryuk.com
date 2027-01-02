@@ -46,7 +46,8 @@ set_exception_handler(function ($e) {
 require __DIR__ . '/configdb.php';
 require_once __DIR__ . '/child_panel_lib.php';
 require_once __DIR__ . '/rekber_lib.php';
-require_once __DIR__ . '/rekber_pdf_lib.php';
+// rekber_pdf_lib.php hanya diperlukan untuk action sample_pdf; dimuat malas agar
+// ping/info/document_types/stamp tetap berjalan walau file PDF Rekber belum di-upload.
 if (isset($conn) && $conn instanceof mysqli) {
     $conn->set_charset('utf8mb4');
     $conn->query("SET time_zone = '+07:00'");
@@ -88,6 +89,7 @@ switch ($action) {
     case 'document_types':
         em_endpoint_out(['ok' => true, 'mode' => 'test'] + em_document_types(true));
     case 'sample_pdf': {
+        require_once __DIR__ . '/rekber_pdf_lib.php';
         $room = [
             'id' => 'TEST-' . date('Ymd-His'),
             'seller_name' => 'Penjual Contoh Boosteryuk',
