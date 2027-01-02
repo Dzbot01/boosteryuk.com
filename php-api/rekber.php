@@ -14,6 +14,8 @@
  *   my_rooms        : room aktif yang diikuti user (untuk masuk kembali setelah refresh)
  *   payment         : (admin, id) → buat link payment nominal harga barang + biaya jasa
  *   payment_status  : (id) → sinkronisasi status pembayaran live ke gateway
+ *   buyer_decision  : (pembeli, id, keputusan:'done'|'batal') → pesan Done / Batal
+ *   create_document : (admin, id) → buat PDF dokumen resmi + pesan sistem
  *
  * Pembayaran sukses juga masuk lewat callback.php → rk_mark_paid() → pesan sukses otomatis di room.
  */
@@ -43,6 +45,7 @@ require __DIR__ . '/configdb.php';
 require_once __DIR__ . '/child_panel_lib.php';
 require_once __DIR__ . '/deposit_invoice_lib.php';
 require_once __DIR__ . '/rekber_lib.php';
+require_once __DIR__ . '/rekber_pdf_lib.php';
 if (isset($conn) && $conn instanceof mysqli) {
     $conn->set_charset('utf8mb4');
     $conn->query("SET time_zone = '+07:00'");
@@ -303,6 +306,66 @@ switch ($action) {
             'Link payment dibuat. Total pembayaran ' . rk_rupiah($amount) . ' (harga barang + biaya jasa). Silakan bayar untuk melanjutkan transaksi.',
             ['type' => 'payment_link', 'amount' => $amount, 'checkout_url' => $checkout, 'reference' => $gatewayRef, 'merchant_ref' => $ref]);
         rk_out(['ok' => true, 'room' => rk_view($conn, rk_row($conn, $id), $uid)]);
+    }
+
+    case 'buyer_decision': {
+        $id = rk_clean($in['id'] ?? '', 32);
+        $keputusan = strtolower(rk_clean($in['keputusan'] ?? '', 16));
+        if (!in_array($keputusan, ['done', 'batal'], true)) rk_out(['ok' => false, 'message' => 'Keputusan tidak valid.'], 400);
+        $room = rk_row($conn, $id, true);
+        if (!$room) rk_out(['ok' => false, 'message' => 'Room tidak ditemukan.'], 404);
+        if (rk_member_of($conn, $id, $uid) !== 'pembeli') {
+            rk_out(['ok' => false, 'message' => 'Tombol Done/Batal hanya untuk user dengan peran pembeli.'], 403);
+        }
+        if ($room['payment_status'] !== 'paid') rk_out(['ok' => false, 'message' => 'Pembayaran belum sukses.'], 409);
+        if (!empty($room['buyer_decision'])) rk_out(['ok' => false, 'message' => 'Keputusan pembeli sudah dikirim.'], 409);
+        $item = $room['item_name'];
+        $body = $keputusan === 'done'
+            ? 'Barang/Item ' . $item . ' sudah saya Terima dengan aman. Saya pastikan sudah tidak ada kendala, sekarang admin dapat meneruskan uang ke penjual.'
+            : 'Batalkan transaksi, Barang/Item ' . $item . ' Bermasalah. Saya tidak bisa melanjutkan transaksi ini.';
+        $status = $keputusan === 'done' ? 'selesai' : 'dibatalkan';
+        $conn->begin_transaction();
+        try {
+            cp_q($conn, "UPDATE rekber_rooms SET buyer_decision=?, status=?, updated_at=NOW() WHERE id=?", 'sss', $keputusan, $status, $id)->close();
+            rk_add_message($conn, $id, $uid, $myName, 'user', $body, ['type' => 'buyer_decision', 'decision' => $keputusan]);
+            $conn->commit();
+        } catch (Throwable $e) {
+            $conn->rollback();
+            throw $e;
+        }
+        rk_out(['ok' => true, 'room' => rk_view($conn, rk_row($conn, $id), $uid)]);
+    }
+
+    case 'create_document': {
+        if (!$isAdmin) rk_out(['ok' => false, 'message' => 'Tombol Buat dokumen resmi khusus admin Rekber.'], 403);
+        $id = rk_clean($in['id'] ?? '', 32);
+        $room = rk_row($conn, $id, true);
+        if (!$room) rk_out(['ok' => false, 'message' => 'Room tidak ditemukan.'], 404);
+        if (rk_member_of($conn, $id, $uid) !== 'admin') rk_out(['ok' => false, 'message' => 'Admin harus bergabung ke room terlebih dahulu.'], 403);
+        if ($room['payment_status'] !== 'paid') rk_out(['ok' => false, 'message' => 'Pembayaran belum sukses.'], 409);
+        if (($room['buyer_decision'] ?? '') !== 'done') rk_out(['ok' => false, 'message' => 'Dokumen resmi dapat dibuat setelah pembeli menyatakan Done.'], 409);
+        $first = $room['document_created_at'] === null;
+        if ($first) {
+            $conn->begin_transaction();
+            try {
+                cp_q($conn, 'UPDATE rekber_rooms SET document_created_at=NOW(), updated_at=NOW() WHERE id=?', 's', $id)->close();
+                rk_add_message($conn, $id, null, 'Sistem', 'system',
+                    'Dokumen resmi sedang dibuat, harap tunggu sebelum meninggalkan room.',
+                    ['type' => 'document_ready']);
+                $conn->commit();
+            } catch (Throwable $e) {
+                $conn->rollback();
+                throw $e;
+            }
+            $room = rk_row($conn, $id);
+        }
+        $pdf = rk_build_document_pdf($room);
+        rk_out([
+            'ok' => true,
+            'filename' => 'Dokumen-Resmi-Rekber-' . $room['id'] . '.pdf',
+            'pdf_base64' => base64_encode($pdf),
+            'room' => rk_view($conn, $room, $uid),
+        ]);
     }
 
     case 'payment_status': {

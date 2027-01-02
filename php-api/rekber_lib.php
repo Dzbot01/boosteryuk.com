@@ -59,6 +59,8 @@ function rk_schema($conn) {
         payment_pay_code VARCHAR(120) NULL,
         payment_json TEXT NULL,
         last_payment_sync INT NOT NULL DEFAULT 0,
+        buyer_decision VARCHAR(16) NOT NULL DEFAULT '',
+        document_created_at DATETIME NULL,
         paid_at DATETIME NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -87,6 +89,8 @@ function rk_schema($conn) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     // Migrasi kolom baru untuk room yang sudah dibuat sebelum pembaruan peran pembuat.
     rk_ensure_column($conn, 'rekber_rooms', 'creator_role', "creator_role VARCHAR(20) NOT NULL DEFAULT 'pembeli' AFTER creator_user_id");
+    rk_ensure_column($conn, 'rekber_rooms', 'buyer_decision', "buyer_decision VARCHAR(16) NOT NULL DEFAULT '' AFTER last_payment_sync");
+    rk_ensure_column($conn, 'rekber_rooms', 'document_created_at', "document_created_at DATETIME NULL AFTER buyer_decision");
 }
 
 /** Total pembayaran = harga barang + biaya jasa (fee admin) + e-Meterai bila ada. */
@@ -207,6 +211,11 @@ function rk_view($conn, $room, $viewerId, $afterId = 0) {
     $isAdminUser = rk_is_admin_user($conn, $viewerId);
     $readyPending = $room['ready_at'] !== null && $room['admin_user_id'] === null && $room['payment_status'] !== 'paid';
     $inviteValid = strtotime((string)$room['invite_expires_at']) > time();
+    $buyerDecision = strtolower((string)($room['buyer_decision'] ?? ''));
+    $paid = $room['payment_status'] === 'paid';
+    $canBuyerDecision = $paid && $buyerDecision === '' && $viewerRole === 'pembeli';
+    $documentReady = $room['document_created_at'] !== null;
+    $canCreateDocument = $paid && $buyerDecision === 'done' && $isAdminUser && $hasAdmin;
 
     return [
         'id' => $room['id'],
@@ -240,6 +249,11 @@ function rk_view($conn, $room, $viewerId, $afterId = 0) {
         'payment_qr_url' => $room['payment_qr_url'],
         'payment_qr_string' => $room['payment_qr_string'],
         'payment_pay_code' => $room['payment_pay_code'],
+        'buyer_decision' => $buyerDecision,
+        'can_buyer_decision' => $canBuyerDecision,
+        'can_create_document' => $canCreateDocument,
+        'document_created_at' => $room['document_created_at'],
+        'document_ready' => $documentReady,
         'paid_at' => $room['paid_at'],
         'created_at' => $room['created_at'],
         'members' => $members,

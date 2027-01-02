@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  AlertCircle, CheckCircle2, Copy, ExternalLink, LoaderCircle, Send, ShieldCheck,
-  Stamp, Trash2, UserPlus, Users, Wallet,
+  AlertCircle, CheckCircle2, Copy, Download, ExternalLink, FileText, LoaderCircle, Send,
+  ShieldCheck, Stamp, Trash2, UserPlus, Users, Wallet, XCircle,
 } from 'lucide-react';
 import Seo from '../components/Seo';
 import { useAuth } from '../context/AuthContext';
@@ -79,6 +79,41 @@ export default function RekberRoomPage() {
   const copyInvite = async () => {
     try { await navigator.clipboard.writeText(inviteUrl); setNotice(`URL undangan sementara (${inviteLabel}) disalin.`); }
     catch { setNoticeError(true); setNotice('Salin URL undangan dari kolom yang tersedia.'); }
+  };
+
+  const decide = async (keputusan: 'done' | 'batal') => {
+    if (!room || busy) return;
+    setBusy(keputusan); setNotice(''); setNoticeError(false);
+    const res = await rekberApi.buyerDecision(room.id, keputusan);
+    if (res.ok && res.room) setRoom(res.room);
+    setNoticeError(!res.ok);
+    setNotice(res.ok ? (keputusan === 'done' ? 'Done terkirim. Admin dapat membuat dokumen resmi.' : 'Transaksi dibatalkan.') : (res.message || 'Gagal mengirim keputusan.'));
+    setBusy('');
+  };
+
+  const downloadPdf = (base64: string, filename: string) => {
+    try {
+      const bin = atob(base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch {
+      setNoticeError(true); setNotice('Gagal membuka berkas PDF. Coba unduh lagi.');
+    }
+  };
+
+  const createDocument = async () => {
+    if (!room || busy) return;
+    setBusy('dokumen'); setNotice(''); setNoticeError(false);
+    const res = await rekberApi.createDocument(room.id);
+    if (res.ok && res.room) setRoom(res.room);
+    if (res.ok && res.pdf_base64) downloadPdf(res.pdf_base64, res.filename || `Dokumen-Resmi-Rekber-${room.id}.pdf`);
+    setNoticeError(!res.ok);
+    setNotice(res.ok ? 'Dokumen resmi PDF dibuat & diunduh.' : (res.message || 'Gagal membuat dokumen resmi.'));
+    setBusy('');
   };
 
   const bubarkan = async () => {
@@ -188,6 +223,15 @@ export default function RekberRoomPage() {
                       <p className="mt-1.5 text-[10.5px]" style={{ color: COLOR.secondary }}>URL undangan sesi sementara berlaku sampai {room.invite_expires_at ? new Date(room.invite_expires_at.replace(' ', 'T') + 'Z').toLocaleString('id-ID') : '24 jam'} · Pengguna yang diundang otomatis masuk ke room ini.</p>
                     </div>
                   )}
+                  {m.meta?.type === 'document_ready' && (
+                    <div className="mt-2 flex justify-center">
+                      <button type="button" data-rekber-unduh-dokumen="true" disabled={busy === 'dokumen'}
+                        onClick={() => void createDocument()}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-3 py-1.5 text-[12px] font-bold text-white hover:bg-cyan-500 disabled:opacity-60">
+                        <Download className="h-3.5 w-3.5" /> Unduh Dokumen Resmi (PDF)
+                      </button>
+                    </div>
+                  )}
                   {isPaymentLink && room.payment_checkout_url && room.payment_status !== 'paid' && (
                     <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
                       <a href={room.payment_checkout_url} target="_blank" rel="noreferrer" data-rekber-checkout="true"
@@ -226,6 +270,28 @@ export default function RekberRoomPage() {
               placeholder="Tulis pesan ke room chat…" maxLength={2000} data-rekber-chat-input="true"
               className="min-w-0 flex-1 rounded-xl border px-3 py-2.5 text-[13px] outline-none"
               style={{ borderColor: COLOR.border, background: 'transparent', color: COLOR.dark }} />
+            {room.can_buyer_decision && (
+              <>
+                <button type="button" data-rekber-done="true" disabled={busy === 'done' || busy === 'batal'}
+                  onClick={() => void decide('done')}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-[12.5px] font-extrabold text-white hover:bg-emerald-500 disabled:opacity-60">
+                  <CheckCircle2 className="h-4 w-4" /> Done
+                </button>
+                <button type="button" data-rekber-batal="true" disabled={busy === 'done' || busy === 'batal'}
+                  onClick={() => void decide('batal')}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2.5 text-[12.5px] font-extrabold text-white hover:bg-rose-500 disabled:opacity-60">
+                  <XCircle className="h-4 w-4" /> Batal
+                </button>
+              </>
+            )}
+            {room.can_create_document && (
+              <button type="button" data-rekber-buat-dokumen="true" disabled={busy === 'dokumen'}
+                onClick={() => void createDocument()}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-cyan-700 px-3.5 py-2.5 text-[12.5px] font-extrabold text-white hover:bg-cyan-600 disabled:opacity-60">
+                {busy === 'dokumen' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+                Buat dokumen resmi
+              </button>
+            )}
             {room.can_payment && (
               <button type="button" data-rekber-payment="true" disabled={busy === 'payment'}
                 onClick={() => void act('payment', () => rekberApi.payment(room.id), 'Link payment berhasil dibuat.')}

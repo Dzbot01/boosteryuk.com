@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const { Engine } = require('/tmp/test-deps/node_modules/php-parser');
 const read = (p) => fs.readFileSync(p, 'utf8');
 
-for (const f of ['php-api/rekber_lib.php', 'php-api/rekber.php', 'php-api/callback.php']) {
+for (const f of ['php-api/rekber_lib.php', 'php-api/rekber_pdf_lib.php', 'php-api/rekber.php', 'php-api/callback.php']) {
   new Engine({ parser: { php7: true }, ast: { withPositions: true } }).parseCode(read(f), f);
 }
 
@@ -21,6 +21,7 @@ const roomPage = read('src/pages/RekberRoomPage.tsx');
 const invitePage = read('src/pages/RekberInvitePage.tsx');
 const adminPage = read('src/pages/admin/AdminRekberPage.tsx');
 const lib = read('php-api/rekber_lib.php');
+const pdfLib = read('php-api/rekber_pdf_lib.php');
 const php = read('php-api/rekber.php');
 const callback = read('php-api/callback.php');
 const depositLib = read('php-api/deposit_invoice_lib.php');
@@ -156,5 +157,46 @@ assert.ok(paidFn.indexOf('Pembayaran sukses!') < paidFn.indexOf('Silakan lanjutk
 assert.match(paidFn, /rk_add_message\(\$conn, \$roomId, null, 'Sistem', 'system',\s*'Silakan lanjutkan/ , 'pesan tambahan berupa pesan sistem otomatis di room');
 assert.match(lib, /rk_add_message\(\$conn, \$roomId, null, 'Sistem', 'payment'/, 'pesan sukses otomatis masuk ke room chat');
 assert.ok(!/UPDATE users SET balance[\s\S]{0,200}?RK/.test(callback), 'callback Rekber tidak mengkredit saldo user');
+
+
+// --- Done / Batal khusus pembeli setelah pembayaran sukses ---
+assert.match(lib, /\$canBuyerDecision = \$paid && \$buyerDecision === '' && \$viewerRole === 'pembeli'[\s\S]{0,3000}'can_buyer_decision' => \$canBuyerDecision/, 'tombol Done/Batal hanya untuk peran pembeli setelah pembayaran sukses');
+assert.match(php, /case 'buyer_decision':/, 'endpoint keputusan pembeli');
+assert.match(php, /rk_member_of\(\$conn, \$id, \$uid\) !== 'pembeli'/, 'aksi Done/Batal ditolak bila bukan pembeli');
+assert.match(php, /\$room\['payment_status'\] !== 'paid'/, 'aksi Done/Batal hanya setelah pembayaran sukses');
+assert.ok(php.includes("'Barang/Item ' . $item . ' sudah saya Terima dengan aman. Saya pastikan sudah tidak ada kendala, sekarang admin dapat meneruskan uang ke penjual.'"), 'pesan Done persis sesuai permintaan');
+assert.ok(php.includes("'Batalkan transaksi, Barang/Item ' . $item . ' Bermasalah. Saya tidak bisa melanjutkan transaksi ini.'"), 'pesan Batal persis sesuai permintaan');
+assert.match(php, /rk_add_message\(\$conn, \$id, \$uid, \$myName, 'user', \$body/, 'keputusan muncul sebagai pesan di room chat');
+assert.match(roomPage, /\{room\.can_buyer_decision && \(\s*<>[\s\S]{0,500}?data-rekber-done="true"/, 'tombol Done tampil saat can_buyer_decision');
+assert.match(roomPage, /data-rekber-batal="true"[\s\S]{0,600}?Batal/, 'tombol Batal berdampingan dengan Done');
+assert.match(api, /buyerDecision: \(id: string, keputusan: 'done' \| 'batal'\)/, 'klien mengirim keputusan done/batal');
+
+// --- Buat dokumen resmi (khusus admin setelah Done) + PDF otomatis ---
+assert.match(lib, /\$canCreateDocument = \$paid && \$buyerDecision === 'done' && \$isAdminUser && \$hasAdmin[\s\S]{0,3000}'can_create_document' => \$canCreateDocument/, 'tombol Buat dokumen resmi khusus admin setelah pembeli Done');
+assert.match(php, /case 'create_document':/, 'endpoint pembuatan dokumen resmi');
+assert.match(php, /if \(!\$isAdmin\) rk_out\(\['ok' => false, 'message' => 'Tombol Buat dokumen resmi khusus admin Rekber.'\]/, 'dokumen resmi hanya untuk admin Rekber');
+assert.ok(php.includes("'Dokumen resmi sedang dibuat, harap tunggu sebelum meninggalkan room.'"), 'pesan sistem otomatis persis sesuai permintaan');
+assert.match(php, /rk_build_document_pdf\(\$room\)/, 'PDF dibuat otomatis dari data room');
+assert.match(php, /'pdf_base64' => base64_encode\(\$pdf\)/, 'PDF dikembalikan untuk diunduh');
+assert.match(roomPage, /\{room\.can_create_document && \(\s*<button type="button" data-rekber-buat-dokumen="true"/, 'tombol Buat dokumen resmi tampil untuk admin setelah Done');
+assert.match(roomPage, /Buat dokumen resmi/, 'label tombol persis');
+assert.match(roomPage, /downloadPdf\(res\.pdf_base64/, 'PDF otomatis terunduh setelah dibuat');
+assert.match(roomPage, /data-rekber-unduh-dokumen="true"/, 'tombol unduh ulang dokumen pada pesan sistem');
+for (const teks of [
+  'SURAT PERNYATAAN TRANSAKSI JASA REKBER',
+  'Nama Lengkap Penjual',
+  'Nama Lengkap Pembeli',
+  'Nama Barang/Item',
+  'Harga Barang',
+  'Tanggal Transaksi',
+  'PERNYATAAN AKHIR',
+  'Tanda Tangan Digital Penjual',
+  'Tanda Tangan Digital Pembeli',
+  'KOTAK MATRAI',
+  'Dokumen ini dibuat oleh Boosteryuk',
+  'Dibuat otomatis oleh Boosteryuk',
+]) assert.ok(pdfLib.includes(teks), `isi PDF: ${teks}`);
+assert.ok(pdfLib.includes('%PDF-1.4'), 'berkas PDF valid');
+assert.match(pdfLib, /\/BaseFont \/Helvetica/, 'font PDF Type1 tanpa library eksternal');
 
 console.log('rekber: ALL PASS');
