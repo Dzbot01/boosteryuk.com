@@ -3,14 +3,16 @@
  * rekber.php — API Jasa Rekber (Rekening Bersama).
  *
  * POST {token, action, ...}:
- *   create          : buat room + pesan sistem berisi URL undangan sementara
+ *   create          : buat room + pesan sistem berisi URL undangan sementara (peran sebaliknya)
  *   room            : ambil state room + pesan baru (polling)
  *   join            : {invite_token, peran:'penjual'|'pembeli'} → user yang diundang otomatis masuk room
  *   send            : {id, body} → kirim pesan chat
  *   ready           : {id} → pembuat room panggil admin via email Resend ke boosteryukid@gmail.com
  *   admin_list      : (admin) daftar room aktif + penanda ready "segera bergabung"
  *   admin_join      : (admin, id) → admin Rekber bergabung ke room
- *   payment         : (admin, id) → buat invoice Tripay nominal total biaya jasa
+ *   bubarkan        : (admin, id) → hapus room beserta riwayat chatnya
+ *   my_rooms        : room aktif yang diikuti user (untuk masuk kembali setelah refresh)
+ *   payment         : (admin, id) → buat link payment nominal harga barang + biaya jasa
  *   payment_status  : (id) → sinkronisasi status pembayaran live ke gateway
  *
  * Pembayaran sukses juga masuk lewat callback.php → rk_mark_paid() → pesan sukses otomatis di room.
@@ -75,6 +77,9 @@ switch ($action) {
         $item   = rk_clean($in['item_name'] ?? '', 255);
         $price  = filter_var($in['item_price'] ?? null, FILTER_VALIDATE_INT);
         $wantMeterai = !empty($in['with_meterai']);
+        $peran = strtolower(rk_clean($in['peran'] ?? 'pembeli', 20));
+        if (!in_array($peran, ['penjual', 'pembeli'], true)) $peran = 'pembeli';
+        $inviteRole = $peran === 'penjual' ? 'pembeli' : 'penjual';
         if (mb_strlen($seller) < 2 || mb_strlen($seller) > 120 || mb_strlen($buyer) < 2 || mb_strlen($buyer) > 120 ||
             mb_strlen($item) < 2 || mb_strlen($item) > 255) {
             rk_out(['ok' => false, 'message' => 'Lengkapi nama penjual, nama pembeli, dan item/barang dengan benar.'], 400);
@@ -95,13 +100,15 @@ switch ($action) {
         $conn->begin_transaction();
         try {
             cp_q($conn, 'INSERT INTO rekber_rooms
-                (id,creator_user_id,seller_name,buyer_name,item_name,item_price,with_meterai,service_fee,meterai_fee,total_fee,status,invite_token,invite_expires_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,\'menunggu\',?,DATE_ADD(NOW(), INTERVAL ' . RK_INVITE_HOURS . ' HOUR))',
-                'siissiiiiis', $id, $uid, $seller, $buyer, $item, $price, $wantMeterai ? 1 : 0, $serviceFee, $meteraiFee, $totalFee, $token)->close();
-            cp_q($conn, "INSERT INTO rekber_members (room_id,user_id,role) VALUES (?,?,'creator')", 'si', $id, $uid)->close();
+                (id,creator_user_id,creator_role,seller_name,buyer_name,item_name,item_price,with_meterai,service_fee,meterai_fee,total_fee,status,invite_token,invite_expires_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,\'menunggu\',?,DATE_ADD(NOW(), INTERVAL ' . RK_INVITE_HOURS . ' HOUR))',
+                'sissssiiiiis', $id, $uid, $peran, $seller, $buyer, $item, $price, $wantMeterai ? 1 : 0, $serviceFee, $meteraiFee, $totalFee, $token)->close();
+            cp_q($conn, 'INSERT INTO rekber_members (room_id,user_id,role) VALUES (?,?,?)', 'sis', $id, $uid, $peran)->close();
             rk_add_message($conn, $id, null, 'Sistem', 'system',
                 'Undang Penjual/Pembeli ke sessi Room ini untuk melanjutkan transaksi',
-                ['type' => 'invite', 'invite_token' => $token, 'invite_path' => '/rekber/undang/' . rawurlencode($token)]);
+                ['type' => 'invite', 'invite_token' => $token, 'invite_role' => $inviteRole,
+                 'invite_label' => 'Undang ' . ($inviteRole === 'penjual' ? 'Penjual' : 'Pembeli'),
+                 'invite_path' => '/rekber/undang/' . rawurlencode($token) . '?peran=' . $inviteRole]);
             $conn->commit();
         } catch (Throwable $e) {
             $conn->rollback();
@@ -127,10 +134,10 @@ switch ($action) {
 
     case 'join': {
         $token = rk_clean($in['invite_token'] ?? '', 64);
-        $peran = strtolower(rk_clean($in['peran'] ?? 'pembeli', 20));
-        if (!in_array($peran, ['penjual', 'pembeli'], true)) $peran = 'pembeli';
         $room = rk_row_by_invite($conn, $token);
         if (!$room) rk_out(['ok' => false, 'message' => 'Tautan undangan tidak valid.'], 404);
+        // Peran undangan selalu kebalikan dari peran pembuat room (tidak bisa dipilih user).
+        $peran = rk_invite_role($room);
         if (!$room['invite_expires_at'] || strtotime($room['invite_expires_at']) <= time()) {
             rk_out(['ok' => false, 'message' => 'Tautan undangan sementara sudah kedaluwarsa. Minta tautan baru ke pembuat room.'], 410);
         }
@@ -209,6 +216,28 @@ switch ($action) {
         rk_out(['ok' => true, 'rooms' => $rooms, 'server_time' => time()]);
     }
 
+    case 'my_rooms': {
+        $st = cp_q($conn, 'SELECT r.* FROM rekber_rooms r INNER JOIN rekber_members m ON m.room_id=r.id WHERE m.user_id=? ORDER BY r.updated_at DESC LIMIT 50', 'i', $uid);
+        $rooms = [];
+        $result = $st->get_result();
+        while ($r = $result->fetch_assoc()) {
+            $view = rk_view($conn, $r, $uid);
+            unset($view['messages']);
+            $rooms[] = $view;
+        }
+        $st->close();
+        rk_out(['ok' => true, 'rooms' => $rooms, 'server_time' => time()]);
+    }
+
+    case 'bubarkan': {
+        if (!$isAdmin) rk_out(['ok' => false, 'message' => 'Tombol Bubarkan khusus admin Rekber.'], 403);
+        $id = rk_clean($in['id'] ?? '', 32);
+        $room = rk_row($conn, $id);
+        if (!$room) rk_out(['ok' => false, 'message' => 'Room tidak ditemukan.'], 404);
+        rk_bubarkan($conn, $id);
+        rk_out(['ok' => true, 'deleted' => $id, 'message' => 'Room beserta riwayat chatnya telah dihapus.']);
+    }
+
     case 'admin_join': {
         if (!$isAdmin) rk_out(['ok' => false, 'message' => 'Hanya admin Rekber yang dapat bergabung.'], 403);
         $id = rk_clean($in['id'] ?? '', 32);
@@ -242,12 +271,12 @@ switch ($action) {
             rk_out(['ok' => false, 'message' => 'Penjual, pembeli, dan admin harus sudah bergabung sebelum pembayaran.'], 409);
         }
         if ($room['payment_status'] === 'paid') rk_out(['ok' => false, 'message' => 'Pembayaran untuk room ini sudah sukses.'], 409);
-        if ($room['payment_merchant_ref'] !== null && $room['payment_checkout_url']) {
-            rk_out(['ok' => true, 'room' => $view, 'message' => 'Link pembayaran sudah dibuat.']);
+        if ($view['payment_merchant_ref'] !== null && $view['payment_checkout_url']) {
+            rk_out(['ok' => true, 'room' => $view, 'message' => 'Link payment sudah dibuat.']);
         }
         if (!function_exists('curl_init')) rk_out(['ok' => false, 'message' => 'Ekstensi cURL server diperlukan.'], 500);
         $ref = 'RK-' . $uid . '-' . bin2hex(random_bytes(12));
-        $amount = (int)$room['total_fee'];
+        $amount = rk_total_amount($room); // harga barang + biaya jasa/fee admin (+ e-Meterai)
         cp_q($conn, "UPDATE rekber_rooms SET payment_merchant_ref=?, payment_amount=?, payment_status='unpaid', status='menunggu_pembayaran' WHERE id=? AND payment_merchant_ref IS NULL",
             'sii', $ref, $amount, $id)->close();
         try {
@@ -271,7 +300,7 @@ switch ($action) {
             'ssssssss', $gatewayRef, (string)($data['payment_method'] ?? 'QRIS'), $checkout, $qrUrl, $qrString, $payCode,
             json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $id)->close();
         rk_add_message($conn, $id, null, 'Sistem', 'payment',
-            'Link pembayaran Tripay dibuat. Total biaya jasa ' . rk_rupiah($amount) . '. Silakan bayar untuk melanjutkan transaksi.',
+            'Link payment dibuat. Total pembayaran ' . rk_rupiah($amount) . ' (harga barang + biaya jasa). Silakan bayar untuk melanjutkan transaksi.',
             ['type' => 'payment_link', 'amount' => $amount, 'checkout_url' => $checkout, 'reference' => $gatewayRef, 'merchant_ref' => $ref]);
         rk_out(['ok' => true, 'room' => rk_view($conn, rk_row($conn, $id), $uid)]);
     }

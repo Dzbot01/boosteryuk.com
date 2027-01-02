@@ -31,6 +31,8 @@ export interface RekberMessage {
     type?: string;
     invite_token?: string;
     invite_path?: string;
+    invite_role?: string;
+    invite_label?: string;
     checkout_url?: string;
     reference?: string;
     merchant_ref?: string;
@@ -49,6 +51,9 @@ export interface RekberMember {
 export interface RekberRoom {
   id: string;
   creator_user_id: number;
+  creator_role: 'penjual' | 'pembeli';
+  invite_role: 'penjual' | 'pembeli';
+  invite_label: string;
   seller_name: string;
   buyer_name: string;
   item_name: string;
@@ -57,6 +62,8 @@ export interface RekberRoom {
   service_fee: number;
   meterai_fee: number;
   total_fee: number;
+  /** Harga total = harga barang + biaya jasa/fee admin (+ e-Meterai). */
+  total_amount: number;
   status: string;
   invite_token: string;
   invite_path: string;
@@ -91,7 +98,7 @@ export interface RekberRoom {
 }
 
 export const rekberApi = {
-  create: (data: { seller_name: string; buyer_name: string; item_name: string; item_price: number; with_meterai: boolean }) =>
+  create: (data: { seller_name: string; buyer_name: string; item_name: string; item_price: number; with_meterai: boolean; peran: 'penjual' | 'pembeli' }) =>
     post<{ room?: RekberRoom }>('create', data),
   room: (id: string, after_id = 0) => post<{ room?: RekberRoom }>('room', { id, after_id }),
   join: (invite_token: string, peran: 'penjual' | 'pembeli' = 'pembeli') =>
@@ -100,6 +107,8 @@ export const rekberApi = {
   ready: (id: string) => post<{ room?: RekberRoom; email_sent?: boolean }>('ready', { id }),
   adminList: () => post<{ rooms?: RekberRoom[] }>('admin_list'),
   adminJoin: (id: string) => post<{ room?: RekberRoom }>('admin_join', { id }),
+  myRooms: () => post<{ rooms?: RekberRoom[] }>('my_rooms'),
+  bubarkan: (id: string) => post<{ deleted?: string }>('bubarkan', { id }),
   payment: (id: string) => post<{ room?: RekberRoom }>('payment', { id }),
   paymentStatus: (id: string) => post<{ room?: RekberRoom }>('payment_status', { id }),
 };
@@ -117,3 +126,7 @@ export const rekberMeteraiRequired = (price: number) => price >= 1000000;
 
 export const rupiah = (n: number) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(n) || 0);
+
+/** Harga total yang dibayar = harga barang + biaya jasa/fee admin (+ e-Meterai bila ada). */
+export const rekberTotalAmount = (price: number, withMeterai: boolean) =>
+  (Number(price) || 0) + rekberServiceFee(Number(price) || 0) + (withMeterai ? REKBER_METERAI_FEE : 0);

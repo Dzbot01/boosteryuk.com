@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, LoaderCircle, ShieldCheck, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRight, LoaderCircle, ShieldCheck, Trash2, Users } from 'lucide-react';
 import AdminShell, { adminCard } from './AdminShell';
 import { rekberApi, rupiah, type RekberRoom } from '../../services/rekberApi';
 
@@ -18,6 +18,7 @@ export default function AdminRekberPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [joining, setJoining] = useState('');
+  const [bubarking, setBubarking] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -32,6 +33,14 @@ export default function AdminRekberPage() {
     const timer = window.setInterval(() => { void load(); }, 4000);
     return () => window.clearInterval(timer);
   }, [load]);
+
+  const bubarkan = async (room: RekberRoom) => {
+    setBubarking(room.id); setError('');
+    const res = await rekberApi.bubarkan(room.id);
+    if (res.ok) setRooms((prev) => prev.filter((r) => r.id !== room.id));
+    else setError(res.message || 'Gagal membubarkan room.');
+    setBubarking('');
+  };
 
   const join = async (room: RekberRoom) => {
     setJoining(room.id); setError('');
@@ -105,7 +114,7 @@ export default function AdminRekberPage() {
                   Penjual: <b>{room.seller_name}</b> · Pembeli: <b>{room.buyer_name}</b>
                 </p>
                 <p className="mt-1 text-[11.5px] text-slate-500 dark:text-slate-400">
-                  Harga: <b>{rupiah(room.item_price)}</b> · Total biaya jasa: <b className="text-rose-600 dark:text-rose-400">{rupiah(room.total_fee)}</b>
+                  Harga barang: <b>{rupiah(room.item_price)}</b> · Biaya jasa: <b>{rupiah(room.total_fee)}</b> · Harga total: <b className="text-rose-600 dark:text-rose-400">{rupiah(room.total_amount)}</b>
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10.5px]">
                   <Users className="h-3.5 w-3.5 text-slate-400" />
@@ -115,6 +124,12 @@ export default function AdminRekberPage() {
                     </span>
                   )) : <span className="text-slate-400">Belum ada peserta</span>}
                 </div>
+                <button type="button" data-rekber-bubarkan={room.id} disabled={bubarking === room.id}
+                  onClick={() => void bubarkan(room)}
+                  className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-rose-300 px-3 py-1.5 text-[11.5px] font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-60 dark:border-rose-800 dark:hover:bg-rose-950/40">
+                  {bubarking === room.id ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                  Bubarkan
+                </button>
                 <button type="button" data-rekber-admin-join={room.id} disabled={joining === room.id}
                   onClick={() => void join(room)}
                   className={`mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-bold text-white transition disabled:opacity-60 ${alert ? 'bg-rose-600 hover:bg-rose-500' : 'bg-cyan-600 hover:bg-cyan-500'}`}>

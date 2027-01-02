@@ -9,7 +9,7 @@
  *
  * Catatan keamanan:
  *   - Semua aksi diautentikasi lewat token sesi (cp_user_id).
- *   - Pembayaran Tripay dibuat HANYA oleh admin yang sudah bergabung, dengan
+ *   - Link payment dibuat HANYA oleh admin yang sudah bergabung, dengan
  *     merchant_ref ketat RK-<uid>-<24 hex> dan diverifikasi live ke gateway.
  *   - Email Ready memakai fungsi Resend bersama cp_send_email() di child_panel_lib.php.
  */
@@ -19,6 +19,13 @@ const RK_READY_EMAIL   = 'boosteryukid@gmail.com';
 const RK_INVITE_HOURS  = 24;
 const RK_ROOM_TTL_DAYS = 30;
 
+function rk_ensure_column($conn, $table, $col, $ddl) {
+    $st = cp_q($conn, "SHOW COLUMNS FROM `$table` LIKE ?", 's', $col);
+    $exists = (bool)$st->get_result()->fetch_assoc();
+    $st->close();
+    if (!$exists) $conn->query("ALTER TABLE `$table` ADD COLUMN $ddl");
+}
+
 function rk_schema($conn) {
     static $done = false;
     if ($done) return;
@@ -26,6 +33,7 @@ function rk_schema($conn) {
     $conn->query("CREATE TABLE IF NOT EXISTS rekber_rooms (
         id VARCHAR(32) NOT NULL PRIMARY KEY,
         creator_user_id INT NOT NULL,
+        creator_role VARCHAR(20) NOT NULL DEFAULT 'pembeli',
         seller_name VARCHAR(120) NOT NULL,
         buyer_name VARCHAR(120) NOT NULL,
         item_name VARCHAR(255) NOT NULL,
@@ -77,6 +85,18 @@ function rk_schema($conn) {
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         KEY idx_rkmsg_room (room_id, id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Migrasi kolom baru untuk room yang sudah dibuat sebelum pembaruan peran pembuat.
+    rk_ensure_column($conn, 'rekber_rooms', 'creator_role', "creator_role VARCHAR(20) NOT NULL DEFAULT 'pembeli' AFTER creator_user_id");
+}
+
+/** Total pembayaran = harga barang + biaya jasa (fee admin) + e-Meterai bila ada. */
+function rk_total_amount($room) {
+    return (int)$room['item_price'] + (int)$room['service_fee'] + (int)$room['meterai_fee'];
+}
+
+/** Peran undangan selalu kebalikan dari peran pembuat room. */
+function rk_invite_role($room) {
+    return strtolower((string)($room['creator_role'] ?? 'pembeli')) === 'penjual' ? 'pembeli' : 'penjual';
 }
 
 /** Biaya jasa dari harga barang: 10rb→3rb, 50rb+→5rb, 1jt+→15rb. */
@@ -178,9 +198,11 @@ function rk_view($conn, $room, $viewerId, $afterId = 0) {
         else $nonAdmin++;
         if ((int)$m['user_id'] === (int)$viewerId) $viewerRole = $m['role'];
     }
-    $hasParties = $nonAdmin >= 2;
+    $roles = array_column($members, 'role');
+    $hasParties = in_array('penjual', $roles, true) && in_array('pembeli', $roles, true);
     $hasAdmin = $adminMember !== null;
     $allJoined = $hasParties && $hasAdmin;
+    $inviteRole = rk_invite_role($room);
     $isCreator = (int)$viewerId === (int)$room['creator_user_id'];
     $isAdminUser = rk_is_admin_user($conn, $viewerId);
     $readyPending = $room['ready_at'] !== null && $room['admin_user_id'] === null && $room['payment_status'] !== 'paid';
@@ -189,6 +211,9 @@ function rk_view($conn, $room, $viewerId, $afterId = 0) {
     return [
         'id' => $room['id'],
         'creator_user_id' => (int)$room['creator_user_id'],
+        'creator_role' => strtolower((string)($room['creator_role'] ?? 'pembeli')),
+        'invite_role' => $inviteRole,
+        'invite_label' => 'Undang ' . ($inviteRole === 'penjual' ? 'Penjual' : 'Pembeli'),
         'seller_name' => $room['seller_name'],
         'buyer_name' => $room['buyer_name'],
         'item_name' => $room['item_name'],
@@ -197,9 +222,10 @@ function rk_view($conn, $room, $viewerId, $afterId = 0) {
         'service_fee' => (int)$room['service_fee'],
         'meterai_fee' => (int)$room['meterai_fee'],
         'total_fee' => (int)$room['total_fee'],
+        'total_amount' => rk_total_amount($room),
         'status' => $room['status'],
         'invite_token' => $room['invite_token'],
-        'invite_path' => '/rekber/undang/' . rawurlencode($room['invite_token']),
+        'invite_path' => '/rekber/undang/' . rawurlencode($room['invite_token']) . '?peran=' . $inviteRole,
         'invite_expires_at' => $room['invite_expires_at'],
         'invite_valid' => $inviteValid,
         'ready_at' => $room['ready_at'],
@@ -233,7 +259,7 @@ function rk_view($conn, $room, $viewerId, $afterId = 0) {
 function rk_send_ready_email($conn, $room) {
     $u = rk_user_name($conn, (int)$room['creator_user_id']);
     $h = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); };
-    $total = rk_rupiah((int)$room['total_fee']);
+    $total = rk_rupiah(rk_total_amount($room));
     $meterai = $room['with_meterai'] ? 'Ya (e-Meterai Peruri + Rp15.000)' : 'Tidak';
     $roomUrl = 'https://boosteryuk.com/rekber/room/' . rawurlencode($room['id']);
     $adminUrl = 'https://boosteryuk.com/admin/rekber';
@@ -249,7 +275,7 @@ function rk_send_ready_email($conn, $room) {
         . '<tr><td style="background:#f8fafc"><b>Harga Item</b></td><td>' . $h(rk_rupiah($room['item_price'])) . '</td></tr>'
         . '<tr><td style="background:#f8fafc"><b>Biaya Jasa</b></td><td>' . $h(rk_rupiah($room['service_fee'])) . '</td></tr>'
         . '<tr><td style="background:#f8fafc"><b>e-Meterai Peruri</b></td><td>' . $h($meterai) . '</td></tr>'
-        . '<tr><td style="background:#f8fafc"><b>Total Biaya Jasa</b></td><td><b>' . $h($total) . '</b></td></tr>'
+        . '<tr><td style="background:#f8fafc"><b>Total Pembayaran (Harga Barang + Biaya Jasa)</b></td><td><b>' . $h($total) . '</b></td></tr>'
         . '</table>'
         . '<p style="margin-top:16px"><a href="' . $h($adminUrl) . '" style="display:inline-block;padding:10px 16px;background:#e11d48;color:#fff;text-decoration:none;border-radius:8px">Buka Admin Jasa Rekber</a> '
         . '<a href="' . $h($roomUrl) . '" style="display:inline-block;padding:10px 16px;background:#0f172a;color:#fff;text-decoration:none;border-radius:8px">Buka Room Chat</a></p>'
@@ -270,7 +296,7 @@ function rk_mark_paid($conn, $roomId, $reference, $amount, $merchantRef = null) 
         cp_q($conn, "UPDATE rekber_rooms SET payment_status='paid', status='dibayar', paid_at=NOW(), updated_at=NOW(), payment_reference=COALESCE(?,payment_reference) WHERE id=?",
             'ss', $reference, $roomId)->close();
         rk_add_message($conn, $roomId, null, 'Sistem', 'payment',
-            'Pembayaran sukses! Total biaya jasa ' . rk_rupiah($amount) . ' telah diterima. Transaksi Rekber dapat dilanjutkan.',
+            'Pembayaran sukses! Total pembayaran ' . rk_rupiah($amount) . ' (harga barang + biaya jasa) telah diterima. Transaksi Rekber dapat dilanjutkan.',
             ['type' => 'payment_success', 'amount' => (int)$amount, 'reference' => $reference]);
         $conn->commit();
         return true;
@@ -280,7 +306,7 @@ function rk_mark_paid($conn, $roomId, $reference, $amount, $merchantRef = null) 
     }
 }
 
-/** Verifikasi live status pembayaran Tripay untuk room yang punya invoice. */
+/** Verifikasi live status payment untuk room yang punya invoice. */
 function rk_sync_payment($conn, $room) {
     if (empty($room['payment_merchant_ref']) || empty($room['payment_reference'])) return false;
     if ($room['payment_status'] === 'paid') return true;
@@ -297,4 +323,21 @@ function rk_sync_payment($conn, $room) {
         return rk_mark_paid($conn, $room['id'], $room['payment_reference'], $amount);
     }
     return false;
+}
+
+/** Bubarkan room beserta seluruh riwayat chat dan pesertanya (khusus admin Rekber). */
+function rk_bubarkan($conn, $roomId) {
+    $conn->begin_transaction();
+    try {
+        $room = rk_row($conn, $roomId, true);
+        if (!$room) throw new Exception('Room tidak ditemukan.');
+        cp_q($conn, 'DELETE FROM rekber_messages WHERE room_id=?', 's', $roomId)->close();
+        cp_q($conn, 'DELETE FROM rekber_members WHERE room_id=?', 's', $roomId)->close();
+        cp_q($conn, 'DELETE FROM rekber_rooms WHERE id=?', 's', $roomId)->close();
+        $conn->commit();
+        return true;
+    } catch (Throwable $e) {
+        $conn->rollback();
+        throw $e;
+    }
 }
